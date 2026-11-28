@@ -209,6 +209,11 @@ export default function ListingCard({ item, isBest, rarity, modelImages = [], on
   const backdropName = item.attributes?.Backdrop
   const backdropColor = backdropName ? backdropCss(backdropName) : null
   const isFragment = item.marketplace === 'Fragment'
+  // маркет Telegram: продавец выбрал звёзды (не «только TON») — показываем цену в звёздах.
+  // За TON — обычная цена в TON. В списке лот всё равно стоит по своей цене в TON
+  // (Telegram сам даёт её рядом со звёздами), чтобы сортировка была общей
+  const starsPrice = item.marketplace === 'Telegram' && !item.attributes?.tg_ton_only && item.attributes?.tg_stars
+    ? Number(item.attributes.tg_stars) : null
   // Слаг подарка: "Voodoo Doll #11490" → "VoodooDoll-11490"
   const giftUrl = `https://t.me/nft/${item.name.replace(/[\s']/g, '').replace('#', '-')}`
   const isAuction = isFragment && item.attributes?.fragment_status === 'On auction'
@@ -281,13 +286,26 @@ export default function ListingCard({ item, isBest, rarity, modelImages = [], on
 
         {/* right: price + badges */}
         <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px' }}>
-              {Number(item.price_ton).toFixed(2)}
-            </span>
-            {/* логотип GRAM вместо подписи «TON» */}
-            <img src={gramLogo} alt="GRAM" title="GRAM" style={{ width: 15, height: 15, display: 'block', flexShrink: 0 }} />
-          </div>
+          {starsPrice ? (
+            // лот маркета Telegram продаётся за звёзды — цена в звёздах вместо TON
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px', fontVariantNumeric: 'tabular-nums' }}>
+                {starsPrice.toLocaleString('en-US')}
+              </span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="#f5c451" role="img" aria-label="Stars" style={{ display: 'block', flexShrink: 0 }}>
+                <title>Stars</title>
+                <polygon points="12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9" />
+              </svg>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px' }}>
+                {Number(item.price_ton).toFixed(2)}
+              </span>
+              {/* логотип GRAM вместо подписи «TON» */}
+              <img src={gramLogo} alt="GRAM" title="GRAM" style={{ width: 15, height: 15, display: 'block', flexShrink: 0 }} />
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 4 }}>
             {isBest && (
               <span style={{
@@ -307,13 +325,6 @@ export default function ListingCard({ item, isBest, rarity, modelImages = [], on
                 fontWeight: 600,
                 color: '#ffffff',
               }}>Auction</span>
-            )}
-            {/* у лота с маркета Telegram — его цена в звёздах (Telegram сам даёт и цену в TON) */}
-            {item.marketplace === 'Telegram' && item.attributes?.tg_stars && (
-              <span style={{ ...PILL, color: 'rgba(255,255,255,0.75)', background: 'rgba(255,255,255,0.07)', fontVariantNumeric: 'tabular-nums' }}>
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="#f5c451" aria-hidden="true"><polygon points="12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9" /></svg>
-                {Number(item.attributes.tg_stars).toLocaleString('en-US')}
-              </span>
             )}
             <MarketBadge name={item.marketplace} />
           </div>
