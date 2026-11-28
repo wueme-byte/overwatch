@@ -67,6 +67,9 @@ class NFTOrchestrator:
     def __init__(self, redis: Redis):
         self.redis = redis
         self._inflight: dict[str, asyncio.Task] = {}
+        # последний известный курс TON/USD — для общей сортировки, когда в выдачу
+        # подмешиваются лоты не из кэша (маркет Telegram по фильтру)
+        self.ton_price: Decimal = TON_PRICE_FALLBACK
         # В1: slug → (версия данных, готовый список NFTListing). Раньше на КАЖДЫЙ запрос
         # из Redis приходил JSON (у Myth Masks 15 МБ) и разбирался заново: ~0.7–0.85 с
         # на сервере с одним ядром, и всё это время API больше никому не отвечал.
@@ -251,6 +254,8 @@ class NFTOrchestrator:
 
         gg_results = results[0]
         ton_price = results[1] if isinstance(results[1], Decimal) else TON_PRICE_FALLBACK
+        if isinstance(results[1], Decimal):
+            self.ton_price = ton_price
         frag_results = results[frag_idx] if frag_idx is not None else []
         tg_results = results[tg_idx] if tg_idx is not None else []
 

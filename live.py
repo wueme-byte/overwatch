@@ -160,7 +160,7 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
             return None
 
 
-async def live_status(redis, listings, items: list[dict]) -> dict[str, str]:
+async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
     items: [{"address", "name", "price_ton"}] — то, что сейчас на экране.
@@ -186,7 +186,7 @@ async def live_status(redis, listings, items: list[dict]) -> dict[str, str]:
             result[addr] = GONE
         elif ev == "sold":
             result[addr] = SOLD
-        elif addr not in present:
+        elif addr not in present and addr not in (also_present or ()):
             need_tme.append((0, it))           # пропал из выдачи: сгорел или продан/снят?
         elif ev == "cancelSale":
             result[addr] = GONE                # снят, а выдача ещё не обновилась

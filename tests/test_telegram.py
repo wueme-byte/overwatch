@@ -70,3 +70,55 @@ def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redi
     out = asyncio.run(o._do_fetch("EQ" + "x" * 46))
     names = [(l.name, l.marketplace) for l in out]
     assert names == [("Myth Mask #1", Marketplace.GETGEMS), ("Myth Mask #43880", Marketplace.TELEGRAM)]
+
+
+def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
+    """Фильтр по модели: дорогие лоты Telegram (не вошедшие в общую выдачу) встают на место по цене."""
+    import asyncio, api
+    from decimal import Decimal as D
+    gg_cheap = make_listing(name="Myth Mask #1", nft_address="EQ1", price_ton=D("100"), model="Red Eye")
+    gg_dup = make_listing(name="Myth Mask #2", nft_address="EQ2", price_ton=D("300"), model="Red Eye")
+    tg_mid = make_listing(name="Myth Mask #3", nft_address="tg:MythMask-3", price_ton=D("200"), model="Red Eye",
+                          marketplace=Marketplace.TELEGRAM, uid="telegram:MythMask-3")
+    tg_dup = make_listing(name="Myth Mask #2", nft_address="tg:MythMask-2", price_ton=D("300"), model="Red Eye",
+                          marketplace=Marketplace.TELEGRAM, uid="telegram:MythMask-2")
+
+    async def canon(n): return "Myth Masks"
+    async def fetch(_): return [gg_cheap, gg_dup]
+    async def no_hidden(_): return set()
+    async def tgf(*a, **k): return [tg_mid, tg_dup]
+    monkeypatch.setattr(api, "_canon_collection", canon)
+    monkeypatch.setattr(api.orchestrator, "fetch_listings", fetch)
+    monkeypatch.setattr(api, "hidden_set", no_hidden)
+    monkeypatch.setattr(api, "_telegram_filtered", tgf)
+    monkeypatch.setattr(api.telegram_market, "enabled", True)
+
+    class R:
+        def pipeline(self):
+            class P:
+                def sadd(self, *a): return self
+                def expire(self, *a): return self
+                async def execute(self): return []
+            return P()
+    monkeypatch.setattr(api, "redis", R())
+    out = asyncio.run(api.get_listings(collection="Myth Masks", model=["Red Eye"], backdrop=None,
+                                       min_ton=None, max_ton=None, page=1, page_size=20))
+    got = [(i["name"], i["marketplace"]) for i in out["items"]]
+    assert got == [("Myth Mask #1", "GetGems"), ("Myth Mask #3", "Telegram"), ("Myth Mask #2", "Telegram")]
+    assert out["total"] == 3
+
+
+def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
+    """Лот Telegram, показанный по фильтру, отсутствует в общей выдаче — это не «продан»."""
+    import asyncio, live
+
+    class R:
+        async def zrangebyscore(self, *a): return []
+        async def mget(self, keys): return ["1"] * len(keys)      # «жив» по t.me
+        async def zadd(self, *a): pass
+        async def zremrangebyscore(self, *a): pass
+    item = {"address": "tg:MythMask-3", "name": "Myth Mask #3", "price_ton": "200"}
+    sold_without = asyncio.run(live.live_status(R(), [], [item]))
+    kept_with = asyncio.run(live.live_status(R(), [], [item], also_present={"tg:MythMask-3"}))
+    assert sold_without == {"tg:MythMask-3": "sold"}
+    assert kept_with == {}

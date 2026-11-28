@@ -64,6 +64,8 @@ class TelegramMarket:
         self._last = 0.0
         self._catalog: dict[str, int] = {}      # нормализованное название → gift_id
         self._catalog_at = 0.0
+        # gift_id → {"models": {имя: document_id}, "backdrops": {имя: backdrop_id}, "at": время}
+        self._attrs: dict[int, dict] = {}
         self.enabled = False
 
     async def start(self) -> None:
@@ -144,6 +146,52 @@ class TelegramMarket:
                 break
         log.info(f"{collection_name}: {len(listings)} лотов (всего на маркете {getattr(r, 'count', '?')})")
         return listings
+
+    async def _attr_index(self, gift_id: int) -> dict:
+        """Номера моделей и фонов коллекции: фильтр Telegram принимает не имена, а id.
+        Telegram отдаёт полный список атрибутов в ответе при attributes_hash=0."""
+        from pyrogram.raw import functions as F
+        cur = self._attrs.get(gift_id)
+        if cur and time.time() - cur["at"] < CATALOG_TTL:
+            return cur
+        r = await self._invoke(F.payments.GetResaleStarGifts(
+            gift_id=gift_id, offset="", limit=1, sort_by_price=True, attributes_hash=0))
+        models, backdrops = {}, {}
+        for a in getattr(r, "attributes", None) or []:
+            kind = type(a).__name__
+            if kind == "StarGiftAttributeModel" and getattr(a, "document", None):
+                models[a.name] = a.document.id
+            elif kind == "StarGiftAttributeBackdrop":
+                backdrops[a.name] = a.backdrop_id
+        cur = {"models": models, "backdrops": backdrops, "at": time.time()}
+        self._attrs[gift_id] = cur
+        log.info(f"атрибуты gift {gift_id}: моделей {len(models)}, фонов {len(backdrops)}")
+        return cur
+
+    async def get_filtered(self, collection_address: str, collection_name: str,
+                           models: list[str], backdrops: list[str], limit: int = 100) -> list[NFTListing]:
+        """Самые дешёвые лоты Telegram с выбранными моделями/фонами (фильтр делает сам Telegram).
+        Нужно, потому что в общей выдаче только MAX_LISTINGS самых дешёвых лотов коллекции,
+        а редкие модели обычно дороже и туда не попадают."""
+        if not self.enabled or not (models or backdrops):
+            return []
+        from pyrogram.raw import functions as F, types as T
+        gift_id = await self._gift_id(collection_name)
+        if gift_id is None:
+            return []
+        idx = await self._attr_index(gift_id)
+        attrs = [T.StarGiftAttributeIdModel(document_id=idx["models"][m]) for m in models if m in idx["models"]]
+        attrs += [T.StarGiftAttributeIdBackdrop(backdrop_id=idx["backdrops"][b]) for b in backdrops if b in idx["backdrops"]]
+        # выбранного нет в Telegram (например, модель только на других маркетах) — нечего спрашивать
+        if (models and not any(m in idx["models"] for m in models)) or \
+           (backdrops and not any(b in idx["backdrops"] for b in backdrops)):
+            return []
+        r = await self._invoke(F.payments.GetResaleStarGifts(
+            gift_id=gift_id, offset="", limit=limit, sort_by_price=True, attributes=attrs))
+        now = time.time()
+        out = [l for l in (_to_listing(g, collection_name, collection_address, now) for g in r.gifts) if l]
+        log.info(f"{collection_name}: по фильтру {len(out)} лотов (models={len(models)}, backdrops={len(backdrops)})")
+        return out
 
     async def floor_ton(self, collection_name: str) -> Decimal | None:
         """Самая дешёвая цена коллекции на маркете Telegram (в TON) — для флора."""

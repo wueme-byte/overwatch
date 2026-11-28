@@ -1,3 +1,4 @@
+import hashlib
 import json
 import asyncio
 from pathlib import Path
@@ -6,7 +7,8 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import from_url
-from orchestrator import NFTOrchestrator
+from orchestrator import NFTOrchestrator, _usd_sort_key, _deserialize_listing
+from models import Marketplace
 from filters import apply_filters
 from fetchers.getgems import split_twins, fetch_gift_collections
 from fetchers.telegram import telegram_market
@@ -93,6 +95,31 @@ def _internal_error(e: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail="Internal error")
 
 
+TG_FILTER_TTL = 120     # ответ Telegram по фильтру держим 2 минуты: бережём аккаунт
+TG_SEEN_TTL = 15 * 60
+
+
+async def _telegram_filtered(collection: str, col_addr: str, models: list[str], backdrops: list[str]):
+    key_src = json.dumps([sorted(models), sorted(backdrops)], ensure_ascii=False)
+    key = f"nft:tgf:{collection}:{hashlib.sha1(key_src.encode()).hexdigest()[:16]}"
+    try:
+        cached = await redis.get(key)
+        if cached is not None:
+            return [_deserialize_listing(i) for i in json.loads(cached)]
+    except Exception:
+        pass
+    try:
+        res = await asyncio.wait_for(telegram_market.get_filtered(col_addr, collection, models, backdrops), timeout=15)
+    except Exception as e:
+        log.warning(f"Telegram по фильтру ({collection}): {type(e).__name__}: {e!r}")
+        return []
+    try:
+        await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(l) for l in res], default=str))
+    except Exception:
+        pass
+    return res
+
+
 async def _canon_collection(name: str) -> str:
     """К3: принимаем только коллекции из нашего списка /collections (по имени или адресу,
     без учёта регистра) и возвращаем каноническое имя. Иначе любой мог бы перебором
@@ -154,9 +181,41 @@ async def get_listings(
 
     filtered = apply_filters(listings, model, min_ton, max_ton, attrs={}, backdrop=backdrop)
 
+    # Маркет Telegram: в общей выдаче только самые дешёвые лоты коллекции, а редкие
+    # модели/фоны дороже и туда не попадают. При фильтре спрашиваем Telegram именно их.
+    if (model or backdrop) and telegram_market.enabled:
+        col_addr = listings[0].collection_address if listings else ""
+        extra = await _telegram_filtered(collection, col_addr, model or [], backdrop or [])
+        extra = [l for l in extra if not (hidden and is_hidden(l, hidden))]
+        extra = apply_filters(extra, model, min_ton, max_ton, attrs={}, backdrop=backdrop)
+        if extra:
+            merged = list(filtered)
+            pos = {l.name: i for i, l in enumerate(merged)}
+            for l in extra:
+                i = pos.get(l.name)
+                if i is None:
+                    pos[l.name] = len(merged)
+                    merged.append(l)
+                elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
+                    merged[i] = l   # тот же подарок, который GetGems видит как свой
+            merged.sort(key=lambda l: _usd_sort_key(l, orchestrator.ton_price))
+            filtered = merged
+
     total = len(filtered)
     start = (page - 1) * page_size
     page_items = filtered[start:start + page_size]
+
+    # показанные лоты Telegram запоминаем: живой опрос не должен считать «проданным»
+    # лот, которого нет среди самых дешёвых (его просто не было в общей выдаче)
+    tg_shown = [l.nft_address for l in page_items if (l.nft_address or "").startswith("tg:")]
+    if tg_shown:
+        try:
+            pipe = redis.pipeline()
+            pipe.sadd(f"nft:tgseen:{collection}", *tg_shown)
+            pipe.expire(f"nft:tgseen:{collection}", TG_SEEN_TTL)
+            await pipe.execute()
+        except Exception as e:
+            log.warning(f"tgseen: {type(e).__name__}: {e!r}")
 
     return {
         "total": total,
@@ -189,7 +248,11 @@ async def listings_live(body: LiveCheck):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise _internal_error(e)
-    status = await live_status(redis, listings, [i.model_dump() for i in body.items])
+    try:
+        tg_seen = set(await redis.smembers(f"nft:tgseen:{body.collection}"))
+    except Exception:
+        tg_seen = set()
+    status = await live_status(redis, listings, [i.model_dump() for i in body.items], also_present=tg_seen)
     return {"status": status}
 
 
