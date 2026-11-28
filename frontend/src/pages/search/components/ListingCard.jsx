@@ -9,6 +9,7 @@ import getgemsPattern from '../../../assets/markets/getgems-pattern.jpg'
 import portalsPattern from '../../../assets/markets/portals-pattern.png'
 import mrktPattern from '../../../assets/markets/mrkt-pattern.png'
 import telegramLogo from '../../../assets/markets/telegram.svg'
+import telegramPattern from '../../../assets/markets/telegram-pattern.svg'
 
 // Фирменный стиль площадок (цвета сняты с их логотипов).
 // Маркет обозначают полоска слева, лёгкий оттенок фона и бейдж под ценой.
@@ -40,6 +41,8 @@ const MARKETS = {
     badge: { top: '#ffffff', bottom: '#dbe7f3', edge: '#8a9bb0', color: '#1d8fd8' },
     logo: telegramLogo,
     bold: true,
+    // круглый логотип в синих тонах — как узоры MRKT/Portals (наклон впечён в картинку)
+    pattern: { src: telegramPattern, size: 40, opacity: 0.16, brick: true },
   },
   // оранжевый, а не янтарный — иначе сливается с жёлтым MRKT
   Fragment: {
@@ -86,7 +89,9 @@ function MarketPattern({ pattern }) {
       position: 'absolute', inset: 0,
       pointerEvents: 'none',
       opacity,
-      backgroundImage: brick ? `url(${src}), url(${src})` : `url(${src})`,
+      // адрес в кавычках: маленькие SVG сборщик встраивает прямо в код (data:…),
+      // а скобки внутри них, например rotate(…), без кавычек ломают url(…)
+      backgroundImage: brick ? `url("${src}"), url("${src}")` : `url("${src}")`,
       backgroundSize: `${size}px ${size}px`,
       backgroundPosition: brick ? `0 0, ${size / 2}px ${size / 2}px` : '0 0',
       backgroundRepeat: 'repeat',
