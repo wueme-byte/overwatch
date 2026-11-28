@@ -42,7 +42,7 @@ const MARKETS = {
     logo: telegramLogo,
     bold: true,
     // круглый логотип в синих тонах — как узоры MRKT/Portals (наклон впечён в картинку)
-    pattern: { src: telegramPattern, size: 54, opacity: 0.16, brick: true },
+    pattern: { src: telegramPattern, size: 56, opacity: 0.18, brick: true },
   },
   // оранжевый, а не янтарный — иначе сливается с жёлтым MRKT
   Fragment: {
