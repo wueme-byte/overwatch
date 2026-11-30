@@ -531,10 +531,15 @@ export default function Home() {
 
         {/* ── 3D carousel + dots ── */}
         <div style={{ position: 'relative', zIndex: 1, height: 370 }}>
+          {/* Окно карусели обрезает свечение карточки (overflow: hidden). Чтобы сверху
+              не было ровной линии среза: окно на 40px выше (карточка на прежнем месте),
+              а края окна растворяются маской — свечение гаснет плавно, как внизу. */}
           <div ref={carouselRef} style={{
-            position: 'absolute', top: -30, left: 0, right: 0, height: 350, paddingTop: 10,
+            position: 'absolute', top: -70, left: 0, right: 0, height: 430, paddingTop: 50,
             perspective: '1000px', perspectiveOrigin: '50% 50%',
             overflow: 'hidden', touchAction: 'none',
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
           }}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
