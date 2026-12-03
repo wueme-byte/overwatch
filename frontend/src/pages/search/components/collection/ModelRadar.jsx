@@ -3,7 +3,7 @@ import ModelIcon from '../ModelIcon'
 import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } from '../../../../lib/radarLayout'
 
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
-// в центре «BEST» (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
+// в центре самые редкие (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
 // крафтовые — отдельно, переключатель сверху (уровни Legendary / Epic / Rare / Uncommon).
 // Ведёшь пальцем — маски под ним увеличиваются (лупа), отпустил на маске — выбрал/снял.
 // Выбор применяется кнопкой внизу; закрыть крестиком — без изменений.
@@ -228,17 +228,11 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
               animation: 'ow-radar-sweep 6s linear infinite', animationPlayState: touching ? 'paused' : 'running' }} />
 
             {grp.hub.length > 0 && (
-              <>
-                <div style={{ position: 'absolute', left: BOX / 2 - L.hubR, top: BOX / 2 - L.hubR, width: L.hubR * 2, height: L.hubR * 2,
-                  boxSizing: 'border-box', borderRadius: '50%', pointerEvents: 'none',
-                  border: `1.5px solid ${hg === -1 ? PURPLE : 'rgba(167,139,250,0.55)'}`,
-                  background: 'radial-gradient(circle, rgba(139,92,246,0.35), rgba(23,18,42,0.95) 75%)',
-                  boxShadow: hg === -1 ? '0 0 28px rgba(139,92,246,0.85)' : '0 0 16px rgba(139,92,246,0.35)' }} />
-                <span style={{ position: 'absolute', left: BOX / 2, top: BOX / 2 + L.hubR - 14, transform: 'translate(-50%, -50%)', zIndex: 41,
-                  padding: '1px 7px', borderRadius: 999, background: '#8b5cf6', fontSize: 9.5, fontWeight: 800, whiteSpace: 'nowrap', pointerEvents: 'none' }}>
-                  {grp.hubLabel}
-                </span>
-              </>
+              <div style={{ position: 'absolute', left: BOX / 2 - L.hubR, top: BOX / 2 - L.hubR, width: L.hubR * 2, height: L.hubR * 2,
+                boxSizing: 'border-box', borderRadius: '50%', pointerEvents: 'none',
+                border: `1.5px solid ${hg === -1 ? PURPLE : 'rgba(167,139,250,0.55)'}`,
+                background: 'radial-gradient(circle, rgba(139,92,246,0.35), rgba(23,18,42,0.95) 75%)',
+                boxShadow: hg === -1 ? '0 0 28px rgba(139,92,246,0.85)' : '0 0 16px rgba(139,92,246,0.35)' }} />
             )}
 
             {labels.map((l, i) => (
