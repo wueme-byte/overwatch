@@ -182,7 +182,7 @@ const EYE_LEFT = 122
 
 // fate: 'burned' | 'sold' | 'gone' — лот пропал, играем анимацию и схлопываем место,
 // потом onFateDone(). entering — карточка добралась снизу после пропажи другой.
-export default function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, fate, entering, onFateDone }) {
+export default function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone }) {
   const hostRef = useRef(null)
   const fateRef = useRef(null)
   // свежий onFateDone без перезапуска анимации, если родитель передал новую функцию
@@ -343,6 +343,7 @@ export default function ListingCard({ item, isBest, rarity, modelIcons, onRarity
       }}>
         <a
           href={giftUrl}
+          onClick={() => onEye?.(item)}
           aria-label={`Показать подарок ${item.name}`}
           style={{
             width: 24, height: 24,

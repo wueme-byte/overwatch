@@ -24,13 +24,15 @@ export async function fetchRarity(collection) {
 }
 
 // Живые статусы карточек на экране: { адрес: "burned" | "sold" | "gone" } — только пропавшие
-export async function checkLive(collection, items) {
+// checkNow — адреса, по которым только что нажали глазик: сервер спросит t.me сразу
+export async function checkLive(collection, items, checkNow = []) {
   const res = await fetch(`${BASE}/listings/live`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       collection,
       items: items.map(x => ({ address: x.nft_address, name: x.name, price_ton: x.price_ton, model: x.model || null })),
+      check_now: checkNow,
     }),
   })
   if (!res.ok) return {}

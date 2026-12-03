@@ -122,3 +122,28 @@ def test_live_crafted_never_asks_tme(monkeypatch, make_listing):
     res = asyncio.run(live.live_status(_LiveRedis(), [on_screen], items, crafted={"Fatality"}))
     assert res == {"a2": live.SOLD, "a3": live.SOLD}      # обычный: t.me сказал «жив» → продан
     assert asked == ["Myth Mask #3"]                       # про крафтовые t.me не спрашивали
+
+
+def test_live_check_now_ignores_alive_cache(monkeypatch, make_listing):
+    """Глазик: t.me спрашиваем сразу, даже если «жив» помнится, и сверх лимита запросов."""
+    import asyncio
+    import live
+    asked = []
+
+    async def fake_tme(session, name):
+        asked.append(name)
+        return True
+
+    async def no_history(redis, col_addr):
+        return {}
+    monkeypatch.setattr(live, "_tme_burned", fake_tme)
+    monkeypatch.setattr(live, "_history", no_history)
+    monkeypatch.setattr(live, "TME_PER_CALL", 0)            # обычный лимит исчерпан
+    r = _LiveRedis()
+    r.kv["nft:tme:alive:a1"] = "1"                           # «жив» помнится
+    lots = [make_listing(uid="p:1", nft_address="a1", name="Myth Mask #1", model="Zorro"),
+            make_listing(uid="p:2", nft_address="a2", name="Myth Mask #2", model="Zorro")]
+    items = [{"address": "a1", "name": "Myth Mask #1", "price_ton": "5", "model": "Zorro"},
+             {"address": "a2", "name": "Myth Mask #2", "price_ton": "5", "model": "Zorro"}]
+    res = asyncio.run(live.live_status(r, lots, items, check_now={"a1"}))
+    assert res == {"a1": live.BURNED} and asked == ["Myth Mask #1"]

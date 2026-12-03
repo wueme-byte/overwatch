@@ -252,6 +252,8 @@ class LiveItem(BaseModel):
 class LiveCheck(BaseModel):
     collection: str
     items: list[LiveItem] = Field(default_factory=list, max_length=60)
+    # глазик: эти карточки проверить в t.me прямо сейчас (не больше 3 за раз)
+    check_now: list[str] = Field(default_factory=list, max_length=3)
 
 
 @app.post("/listings/live")
@@ -274,7 +276,7 @@ async def listings_live(body: LiveCheck):
     except Exception:
         crafted = set()
     status = await live_status(redis, listings, [i.model_dump() for i in body.items],
-                               also_present=tg_seen, crafted=crafted)
+                               also_present=tg_seen, crafted=crafted, check_now=set(body.check_now))
     return {"status": status}
 
 

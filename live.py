@@ -170,14 +170,17 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
 
 
 async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None,
-                      crafted: set[str] | None = None) -> dict[str, str]:
+                      crafted: set[str] | None = None, check_now: set[str] | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
     items: [{"address", "name", "price_ton", "model"?}] — то, что сейчас на экране.
     listings: текущая выдача коллекции (orchestrator.fetch_listings).
     crafted: крафтовые модели коллекции — они не сгорают: t.me про них не спрашиваем,
     пропал с продажи — сразу SOLD.
+    check_now: адреса, по которым пользователь только что нажал глазик, — спрашиваем t.me
+    сразу, вне очереди и без памяти «жив» (сгорел — карточка сгорит у всех).
     """
+    check_now = check_now or set()
     if not items:
         return {}
     present = {l.nft_address: l for l in listings}
@@ -206,7 +209,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         elif ev == "cancelSale":
             result[addr] = GONE                # снят, а выдача ещё не обновилась
         elif it.get("model") not in (crafted or ()):
-            need_tme.append((1, it))           # на месте, но мог сгореть (MRKT/Portals)
+            need_tme.append((-1 if addr in check_now else 1, it))   # на месте, но мог сгореть (MRKT/Portals)
 
     if need_tme:
         # «жив» недавно проверяли — t.me не дёргаем
@@ -220,13 +223,14 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         async with aiohttp.ClientSession() as session:
             for (prio, it), alive in zip(need_tme, alive_flags):
                 addr = it["address"]
-                if alive:
+                if alive and prio >= 0:
                     if prio == 0:
                         result[addr] = SOLD    # жив, но пропал из выдачи — считаем проданным
                     continue
-                if budget <= 0:
-                    continue                   # не успели — проверим на следующем опросе
-                budget -= 1
+                if prio >= 0:
+                    if budget <= 0:
+                        continue               # не успели — проверим на следующем опросе
+                    budget -= 1
                 burned = await _tme_burned(session, it["name"])
                 if burned is True:
                     result[addr] = BURNED
