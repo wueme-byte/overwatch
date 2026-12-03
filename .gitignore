@@ -21,3 +21,6 @@ INTERNALS.md
 tg-data/
 *.session
 *.session-journal
+
+# история флора (SQLite) — данные, не код
+data/

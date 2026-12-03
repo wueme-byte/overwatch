@@ -16,6 +16,9 @@ services:
     # TG_HOST_DIR=/root/overwatch-tg задан в .env; локально — пустая ./tg-data, маркет выключен)
     volumes:
       - ${TG_HOST_DIR:-./tg-data}:/tg
+      # история флора (history.py, SQLite) — на диске сервера, переживает пересборку.
+      # Папка должна принадлежать uid 1000 (в контейнере USER app): chown 1000:1000
+      - ${DATA_DIR:-./data}:/data
     # В6: Docker раз в минуту спрашивает /health; три неудачи подряд — контейнер помечается unhealthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
