@@ -14,30 +14,48 @@ import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } fro
 const PURPLE = '#c4b5fd'
 const PRESS_SCALE = 1.9
 
-// Крупная модель в карточке сверху: сразу — кусок общей картинки, а когда палец задержался
-// на модели (BIG_DELAY), поверх — чёткая картинка 256 px (не качаем каждую, мимо которой провели)
-const BIG = 104, BIG_DELAY = 150
+// Крупная модель в карточке сверху. Чёткие картинки 256 px радар подгружает заранее
+// (preloadSharp, как только открылся), так что обычно она сразу чёткая. Не успела — пока
+// показываем кусок общей картинки и плавно проявляем чёткую поверх, без рывка.
+const BIG = 104
+const sharpReady = new Set()       // url чётких картинок, которые браузер уже скачал
+const SHADOW = 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))'
+
 function BigModel({ collection, name, icons }) {
-  const [sharp, setSharp] = useState(null)   // модель, чья чёткая картинка уже скачалась
   const url = modelImageUrl(collection, name)
-  useEffect(() => {
-    let alive = true
-    const timer = setTimeout(() => {
-      const img = new Image()
-      img.onload = () => alive && setSharp(name)
-      img.src = url
-    }, BIG_DELAY)
-    return () => { alive = false; clearTimeout(timer) }
-  }, [name, url])
+  const [loaded, setLoaded] = useState(null)        // url, догрузившийся уже при показе
+  const ready = sharpReady.has(url) || loaded === url
   return (
     <div style={{ position: 'relative', width: BIG, height: BIG, flexShrink: 0 }}>
-      <ModelIcon name={name} size={BIG} icons={icons} style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))' }} />
-      {sharp === name && (
-        <img src={url} alt={name} style={{ position: 'absolute', inset: 0, width: BIG, height: BIG, objectFit: 'contain',
-          filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))' }} />
+      {!sharpReady.has(url) && (
+        <ModelIcon name={name} size={BIG} icons={icons} style={{ filter: SHADOW, opacity: ready ? 0 : 1, transition: 'opacity .2s ease' }} />
       )}
+      <img
+        key={url}
+        src={url}
+        alt={name}
+        onLoad={() => { sharpReady.add(url); setLoaded(url) }}
+        style={{ position: 'absolute', inset: 0, width: BIG, height: BIG, objectFit: 'contain', filter: SHADOW,
+          opacity: ready ? 1 : 0, transition: sharpReady.has(url) && loaded !== url ? 'none' : 'opacity .2s ease' }}
+      />
     </div>
   )
+}
+
+// Заранее, в фоне, по 3 за раз — чёткие картинки всех моделей на круге (~14 КБ каждая)
+function preloadSharp(urls) {
+  let alive = true
+  const queue = urls.filter(u => !sharpReady.has(u))
+  const next = () => {
+    if (!alive || !queue.length) return
+    const url = queue.shift()
+    const img = new Image()
+    img.onload = () => { sharpReady.add(url); next() }
+    img.onerror = next
+    img.src = url
+  }
+  for (let i = 0; i < 3; i++) next()
+  return () => { alive = false }
 }
 
 const fmtTon = v => v == null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(2)} TON`
@@ -61,6 +79,10 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const crafted = mode === 'craft'
   const grp = useMemo(() => groupModels(crafted ? craftNames : regNames, rarity, crafted), [crafted, craftNames, regNames, rarity])
   const L = useMemo(() => layoutRadar(grp), [grp])
+  // чёткие картинки для карточки — заранее: сначала самые редкие (центр), потом остальные
+  useEffect(() => preloadSharp(
+    [...L.points].sort((p, q) => (p.g === -1 ? -1 : 0) - (q.g === -1 ? -1 : 0)).map(p => modelImageUrl(title, p.name)),
+  ), [L, title])
   const labels = useMemo(() => rimLabels(grp.groups, L.spans), [grp, L])
   const hoverPoint = L.points.find(p => p.name === hover) || L.points.find(p => p.g === -1) || L.points[0]
   const available = n => (info[n]?.count || 0) > 0
