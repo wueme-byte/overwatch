@@ -34,3 +34,42 @@ def test_memory_cache_reparses_only_on_new_version(make_listing, fake_redis):
     fake_redis.data[o._ver_key(slug)] = "v2"            # пришли свежие данные
     third = asyncio.run(o.fetch_listings(slug))
     assert [l.nft_address for l in third] == ["x"]
+
+
+def test_tme_stub_page_is_not_alive(monkeypatch):
+    """200 без таблицы подарка — заглушка t.me (тормозит), а не «жив»; 302 на telegram.org — сгорел."""
+    import asyncio
+    import live
+
+    class Resp:
+        def __init__(self, status, body=b"", location=""):
+            self.status, self.headers = status, {"Location": location}
+            self.content = type("C", (), {"read": staticmethod(lambda n=-1: _aret(body))})()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    async def _aret(v):
+        return v
+
+    class Session:
+        def __init__(self, resp):
+            self.resp = resp
+
+        def get(self, *a, **k):
+            return self.resp
+
+    async def run(resp):
+        live._tme_pause_until = 0.0
+        live._tme_last = 0.0
+        return await live._tme_burned(Session(resp), "Myth Mask #1")
+
+    real = b"<table><tr><th>Model</th><td>Zorro <mark>1%</mark></td></tr></table>"
+    stub = b"<html><title>Telegram: Collectible Gift</title></html>"
+    assert asyncio.run(run(Resp(200, real))) is False
+    assert asyncio.run(run(Resp(200, stub))) is None
+    assert live._tme_pause_until > 0                      # заглушка — пауза для t.me
+    assert asyncio.run(run(Resp(302, location="https://telegram.org/"))) is True

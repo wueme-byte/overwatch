@@ -13,7 +13,10 @@
     cancelSale для лотов на самом GetGems. Один запрос на коллекцию раз в 20 с,
     общий для всех пользователей.
   * Страница t.me/nft/<slug>: у сгоревшего подарка t.me отвечает редиректом на
-    telegram.org (у живого — 200). Это нужно для MRKT/Portals: их подарки
+    telegram.org, у живого — 200 со страницей подарка (таблица Model/Backdrop/…).
+    Осторожно: когда t.me притормаживает, он и на сгоревший отдаёт 200 — заглушку
+    «Collectible Gift» без таблицы. Её за «жив» не считаем (03.12.2026: сгоревший
+    Myth Mask #84387 из-за этого висел, а потом ушёл как «продан»). Это нужно для MRKT/Portals: их подарки
     лежат внутри Telegram, в истории GetGems их сжигание не видно, а лот
     после сжигания ещё долго висит в выдаче GetGems.
 
@@ -39,7 +42,7 @@ HIDDEN_KEY = "nft:hidden"          # zset: член → до какого вре
 FOREVER = 4102444800.0             # 2100 год — «навсегда» для сгоревших
 HIDE_GONE = 30 * 60                # проданные/снятые прячем на 30 минут
 HIST_TTL = 20                      # история коллекции кэшируется на 20 с
-ALIVE_TTL = 15 * 60                # «подарок жив» по t.me помним 15 минут
+ALIVE_TTL = 5 * 60                 # «подарок жив» по t.me помним 5 минут (общая для всех: ~3 запроса/мин на открытую коллекцию)
 TME_PER_CALL = 4                   # не больше 4 запросов к t.me на один опрос
 TME_GAP = 0.5                      # между запросами к t.me не меньше 0.5 с
 TME_COOLDOWN = 90                  # t.me начал отказывать — пауза 90 с
@@ -150,7 +153,12 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
                 timeout=aiohttp.ClientTimeout(total=8),
             ) as resp:
                 if resp.status == 200:
-                    return False
+                    page = await resp.content.read(200_000)
+                    if b"<th>Model</th>" in page:
+                        return False               # настоящая страница подарка — жив
+                    # заглушка «Collectible Gift»: t.me тормозит, ничего не знаем
+                    _tme_pause_until = time.monotonic() + TME_COOLDOWN
+                    return None
                 if resp.status in (301, 302) and "telegram.org" in resp.headers.get("Location", ""):
                     return True
                 if resp.status == 429 or resp.status >= 500:
