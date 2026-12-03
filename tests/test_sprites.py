@@ -1,0 +1,65 @@
+"""Общая картинка моделей (sprites.py)."""
+import asyncio
+import io
+import json
+
+from PIL import Image
+
+import sprites
+
+
+def _png(color, size=(200, 160)):
+    out = io.BytesIO()
+    Image.new("RGBA", size, color).save(out, "PNG")
+    return out.getvalue()
+
+
+def test_compose_grid_and_missing():
+    icons = [_png((255, 0, 0, 255)), None, b"not an image"] + [_png((0, 0, 255, 255))] * 10
+    data, missing = sprites.compose(icons)
+    assert missing == [1, 2]
+    im = Image.open(io.BytesIO(data))
+    assert im.format == "WEBP"
+    assert im.size == (sprites.COLS * sprites.TILE, 2 * sprites.TILE)   # 13 иконок → 2 ряда
+    # картинка вписана в клетку по центру: в середине первой клетки — красный
+    r, g, b, a = im.convert("RGBA").getpixel((sprites.TILE // 2, sprites.TILE // 2))
+    assert r > 200 and b < 60 and a > 200
+
+
+def test_version_depends_on_models_only():
+    a = sprites._version(["A", "B"])
+    assert a == sprites._version(["A", "B"]) and a != sprites._version(["A", "B", "C"])
+
+
+def test_file_path_rejects_foreign_names(tmp_path, monkeypatch):
+    monkeypatch.setattr(sprites, "DIR", tmp_path)
+    (tmp_path / "myth-masks-0123456789ab.webp").write_bytes(b"x")
+    assert sprites.file_path("myth-masks-0123456789ab.webp") is not None
+    for bad in ["../etc/passwd", "myth-masks-0123456789ab.json", "x.webp", "myth-masks-0123456789ab.webp/.."]:
+        assert sprites.file_path(bad) is None
+
+
+def test_build_then_ready_and_old_removed(tmp_path, monkeypatch):
+    monkeypatch.setattr(sprites, "DIR", tmp_path)
+
+    async def fake_fetch(address, gift, models):
+        return [_png((0, 255, 0, 255)) for _ in models]
+    monkeypatch.setattr(sprites, "_fetch_icons", fake_fetch)
+    # старая картинка этой коллекции и чужая с похожим началом имени
+    (tmp_path / "pet-snakes-aaaaaaaaaaaa.webp").write_bytes(b"old")
+    (tmp_path / "pet-snakes-aaaaaaaaaaaa.json").write_text("{}")
+    (tmp_path / "pet-snakes-2-bbbbbbbbbbbb.webp").write_bytes(b"other")
+
+    async def run():
+        first = await sprites.sprite_info("Pet Snakes", "EQ", "Pet Snake", ["B", "A"])
+        assert first == {"ready": False}
+        while sprites._building:
+            await asyncio.sleep(0.01)
+        return await sprites.sprite_info("Pet Snakes", "EQ", "Pet Snake", ["A", "B"])
+    info = asyncio.run(run())
+    assert info["ready"] and info["models"] == {"A": 0, "B": 1} and info["missing"] == []
+    name = info["url"].rsplit("/", 1)[1]
+    assert sprites.file_path(name) is not None
+    assert not (tmp_path / "pet-snakes-aaaaaaaaaaaa.webp").exists()      # старая убрана
+    assert (tmp_path / "pet-snakes-2-bbbbbbbbbbbb.webp").exists()         # чужая не тронута
+    assert json.loads((tmp_path / name.replace(".webp", ".json")).read_text())["tile"] == sprites.TILE

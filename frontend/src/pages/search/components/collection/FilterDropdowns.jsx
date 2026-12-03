@@ -1,5 +1,6 @@
 import { backdropCss } from '../../../../lib/backdropColors'
 import { rarityColor } from '../../../../lib/rarity'
+import ModelIcon from '../ModelIcon'
 
 // Выпадающие списки фильтров экрана коллекции: цвет фона и модель.
 // (В8: вынесено из CollectionListings.jsx без изменений вёрстки)
@@ -127,7 +128,7 @@ export function ColorDropdown({ backdrops, backdropFilter, backdropQuery, setBac
   )
 }
 
-export function ModelDropdown({ models, sortedModels, modelFilter, modelQuery, setModelQuery, handleModelFilter, modelImageUrl, modelImageFallback, rarity }) {
+export function ModelDropdown({ models, sortedModels, modelFilter, modelQuery, setModelQuery, handleModelFilter, modelIcons, rarity }) {
   return (
     <div style={{
       position: 'absolute', top: 'calc(100% + 6px)', right: 16, left: 16,
@@ -173,23 +174,9 @@ export function ModelDropdown({ models, sortedModels, modelFilter, modelQuery, s
             display: 'flex', alignItems: 'center', gap: 10,
           }}
         >
-          {/* Картинку пробуем всегда: у многих моделей GetGems не присылает m.image,
-              хотя иконка есть (у Hoarse Horses — у 36 из 91). Нет у GetGems — запасной
-              источник, нет и там — пустое место того же размера. */}
-          {(modelImageUrl(m.name) || modelImageFallback(m.name))
-            ? <img
-                src={modelImageUrl(m.name) || modelImageFallback(m.name)}
-                alt={m.name}
-                loading="lazy"
-                onError={e => {
-                  const img = e.currentTarget, fb = modelImageFallback(m.name)
-                  if (fb && img.src !== fb) img.src = fb
-                  else img.style.visibility = 'hidden'
-                }}
-                style={{ width: 32, height: 32, objectFit: 'contain', flexShrink: 0 }}
-              />
-            : <div style={{ width: 32, height: 32, flexShrink: 0 }} />
-          }
+          {/* картинку пробуем всегда, даже если GetGems не прислал m.image (у Hoarse Horses —
+              у 36 из 91): общая картинка коллекции или иконки по одной (ModelIcon) */}
+          <ModelIcon name={m.name} size={32} icons={modelIcons} />
           <span style={{ flex: 1 }}>{m.name}</span>
           {rarity[m.name] && (
             <span style={{ fontSize: 12, fontWeight: 700, color: rarityColor(rarity[m.name]), flexShrink: 0 }}>

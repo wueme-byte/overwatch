@@ -3,6 +3,7 @@ import { fetchListings, checkLive } from '../../../api/listings'
 import { trackVisit } from '../../../api/visit'
 import { rarityRank } from '../../../lib/rarity'
 import { useRarity } from '../../../hooks/useRarity'
+import { useModelSprite } from '../../../hooks/useModelSprite'
 import ListingCard from './ListingCard'
 import ModelsSheet from './ModelsSheet'
 import CollectionHeader from './collection/CollectionHeader'
@@ -90,6 +91,9 @@ export default function CollectionListings({ col, onBack }) {
     ? `https://cdn.changes.tg/gifts/models/${encodeURIComponent(giftBase)}/png/${encodeURIComponent(name)}.png`
     : null
   const modelImageSources = name => [modelImageUrl(name), modelImageFallback(name)].filter(Boolean)
+  // общая картинка всех моделей (одна на коллекцию); пока её нет — иконки по одной (ModelIcon)
+  const sprite = useModelSprite(col.name)
+  const modelIcons = { sprite, sources: modelImageSources }
 
   // в фильтре модели идут от самой редкой к обычной; пока редкость
   // не пришла (или её нет) — такие модели в конце, по алфавиту
@@ -214,7 +218,7 @@ export default function CollectionListings({ col, onBack }) {
           rarity={rarity}
           available={models.map(m => m.name)}
           selected={sheetModel}
-          imageSources={modelImageSources}
+          icons={modelIcons}
           onPick={m => { setModelFilter([m]); setPage(1); setSheetModel(null) }}
           onClose={() => setSheetModel(null)}
         />
@@ -223,7 +227,7 @@ export default function CollectionListings({ col, onBack }) {
       <CollectionHeader
         col={col} total={total} onBack={onBack}
         models={models} sortedModels={sortedModels} backdrops={backdrops} rarity={rarity}
-        modelImageUrl={modelImageUrl} modelImageFallback={modelImageFallback}
+        modelIcons={modelIcons}
         modelFilter={modelFilter} backdropFilter={backdropFilter}
         handleModelFilter={handleModelFilter} handleBackdropFilter={handleBackdropFilter} resetFilters={resetFilters}
         dropdownOpen={dropdownOpen} backdropOpen={backdropOpen} openModel={openModel} openColor={openColor}
@@ -260,7 +264,7 @@ export default function CollectionListings({ col, onBack }) {
                   item={item}
                   isBest={i === 0 && page === 1}
                   rarity={item.model ? rarity[item.model] : undefined}
-                  modelImages={modelImageSources(item.model)}
+                  modelIcons={modelIcons}
                   onRarityClick={setSheetModel}
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}

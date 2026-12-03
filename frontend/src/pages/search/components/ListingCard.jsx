@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { FATE_ANIM, collapse, enter } from './fate'
 import { backdropCss } from '../../../lib/backdropColors'
 import { rarityColor } from '../../../lib/rarity'
+import ModelIcon from './ModelIcon'
 import getgemsLogo from '../../../assets/markets/getgems.png'
 import portalsLogo from '../../../assets/markets/portals.png'
 import gramLogo from '../../../assets/markets/gram.png'
@@ -181,7 +182,7 @@ const EYE_LEFT = 122
 
 // fate: 'burned' | 'sold' | 'gone' — лот пропал, играем анимацию и схлопываем место,
 // потом onFateDone(). entering — карточка добралась снизу после пропажи другой.
-export default function ListingCard({ item, isBest, rarity, modelImages = [], onRarityClick, fate, entering, onFateDone }) {
+export default function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, fate, entering, onFateDone }) {
   const hostRef = useRef(null)
   const fateRef = useRef(null)
   // свежий onFateDone без перезапуска анимации, если родитель передал новую функцию
@@ -200,12 +201,6 @@ export default function ListingCard({ item, isBest, rarity, modelImages = [], on
   // въезд снизу играем один раз — по значению entering в момент появления карточки
   const [enterOnMount] = useState(entering)
   useEffect(() => { if (enterOnMount && hostRef.current) enter(hostRef.current) }, [enterOnMount])
-  // номер текущего источника картинки модели; при ошибке берём следующий.
-  // Сменилась модель — снова с первого источника (считаем при отрисовке, без эффекта)
-  const firstSrc = modelImages[0]
-  const [img, setImg] = useState({ first: firstSrc, idx: 0 })
-  const imgIdx = img.first === firstSrc ? img.idx : 0
-  const modelImage = modelImages[imgIdx]
   const backdropName = item.attributes?.Backdrop
   const backdropColor = backdropName ? backdropCss(backdropName) : null
   const isFragment = item.marketplace === 'Fragment'
@@ -392,21 +387,12 @@ export default function ListingCard({ item, isBest, rarity, modelImages = [], on
         )}
 
         {/* иконка модели подарка; если картинки нет — просто не показываем */}
-        {modelImage && (
-          <img
-            src={modelImage}
-            alt={item.model}
-            loading="lazy"
-            onError={() => setImg({ first: firstSrc, idx: imgIdx + 1 })}
-            style={{
-              width: 38, height: 38,
-              objectFit: 'contain',
-              flexShrink: 0,
-              marginLeft: 2,
-              filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))',
-              pointerEvents: 'none',
-            }}
-          />
+        {item.model && (
+          <ModelIcon name={item.model} size={38} icons={modelIcons} placeholder={false} style={{
+            marginLeft: 2,
+            filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))',
+            pointerEvents: 'none',
+          }} />
         )}
       </div>
     </div>

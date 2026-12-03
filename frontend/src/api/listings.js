@@ -37,3 +37,12 @@ export async function checkLive(collection, items) {
   const data = await res.json()
   return data.status || {}
 }
+
+// Одна картинка со всеми моделями коллекции (сервер собирает её сам, первый раз — в фоне):
+// { ready: true, url, tile, cols, rows, models: { модель: клетка }, missing: [...] } | { ready: false }
+export async function fetchModelSprite(collection) {
+  const res = await fetch(`${BASE}/models/sprite?${new URLSearchParams({ collection })}`)
+  if (!res.ok) return { ready: false }
+  const data = await res.json()
+  return data.ready ? { ...data, url: `${BASE}${data.url}` } : data
+}

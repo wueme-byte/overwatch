@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { rarityColor, rarityRank } from '../../../lib/rarity'
+import ModelIcon from './ModelIcon'
 
 // Шторка «все модели коллекции» — как окно в Telegram по тапу на процент.
 // Сетка моделей с картинкой и редкостью, от самых редких; крафтовые (уровень
@@ -8,25 +9,7 @@ import { rarityColor, rarityRank } from '../../../lib/rarity'
 
 const isCrafted = r => r && !String(r).trim().endsWith('%')
 
-function ModelImg({ sources, alt }) {
-  // сменился список источников — снова с первого (считаем при отрисовке, без эффекта)
-  const first = sources[0]
-  const [state, setState] = useState({ first, idx: 0 })
-  const idx = state.first === first ? state.idx : 0
-  const src = sources[idx]
-  if (!src) return <div style={{ width: 56, height: 56 }} />
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setState({ first, idx: idx + 1 })}
-      style={{ width: 56, height: 56, objectFit: 'contain', display: 'block', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))' }}
-    />
-  )
-}
-
-export default function ModelsSheet({ title, rarity, available, selected, imageSources, onPick, onClose }) {
+export default function ModelsSheet({ title, rarity, available, selected, icons, onPick, onClose }) {
   const all = Object.keys(rarity)
   // модели в продаже, у которых редкость ещё не пришла, тоже показываем
   for (const m of available) if (!(m in rarity)) all.push(m)
@@ -144,7 +127,7 @@ export default function ModelsSheet({ title, rarity, available, selected, imageS
                     color: rarityColor(r),
                   }}>{r}</span>
                 )}
-                <ModelImg sources={imageSources(m)} alt={m} />
+                <ModelIcon name={m} size={56} icons={icons} style={{ filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))' }} />
                 <span style={{
                   fontSize: 12, fontWeight: 500, color: '#fff',
                   maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

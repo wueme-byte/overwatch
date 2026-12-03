@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import from_url
@@ -18,6 +19,7 @@ from floor import floor_loop, get_all as get_floor
 from live import live_status, hidden_set, is_hidden
 from stats import record as record_visit, verify_init_data
 from warm import warm_loop, NEW_COLLECTIONS
+import sprites
 from config.settings import settings
 import logging
 from logsetup import setup_logging
@@ -296,6 +298,39 @@ async def get_rarity(collection: str = Query(...)):
     if not listings:
         return {}
     return await model_rarity(redis, listings[0].collection_name, listings)
+
+
+@app.get("/models/sprite")
+async def get_model_sprite(collection: str = Query(...)):
+    """Одна картинка со всеми моделями коллекции (sprites.py): {"ready": True, "url",
+    "tile", "cols", "models": {модель: клетка}, ...}. Первый раз — {"ready": False},
+    картинка собирается в фоне; фронт пока показывает иконки по одной."""
+    collection = await _canon_collection(collection)
+    try:
+        listings = await orchestrator.fetch_listings(collection)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise _internal_error(e)
+    if not listings:
+        return {"ready": False}
+    name = listings[0].collection_name
+    rarity = await model_rarity(redis, name, listings)
+    models = set(rarity) | {l.model for l in listings if l.model}
+    address = next((c["address"] for c in await _collections_list() if c["name"] == name),
+                   listings[0].collection_address)
+    gift = listings[0].name.split(" #")[0].strip()
+    return await sprites.sprite_info(name, address, gift, list(models))
+
+
+@app.get("/models/sprite/{file_name}")
+async def get_model_sprite_file(file_name: str):
+    path = sprites.file_path(file_name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    # имя файла меняется вместе с содержимым — браузер может хранить его сколько угодно
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/collections")

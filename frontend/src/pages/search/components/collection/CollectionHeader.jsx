@@ -37,7 +37,7 @@ function CollectionAvatar({ col }) {
 
 export default function CollectionHeader({
   col, total, onBack,
-  models, sortedModels, backdrops, rarity, modelImageUrl, modelImageFallback,
+  models, sortedModels, backdrops, rarity, modelIcons,
   modelFilter, backdropFilter, handleModelFilter, handleBackdropFilter, resetFilters,
   dropdownOpen, backdropOpen, openModel, openColor,
   modelQuery, setModelQuery, backdropQuery, setBackdropQuery,
@@ -224,7 +224,7 @@ export default function CollectionHeader({
         {dropdownOpen && (
         <ModelDropdown models={models} sortedModels={sortedModels} modelFilter={modelFilter}
           modelQuery={modelQuery} setModelQuery={setModelQuery} handleModelFilter={handleModelFilter}
-          modelImageUrl={modelImageUrl} modelImageFallback={modelImageFallback} rarity={rarity} />
+          modelIcons={modelIcons} rarity={rarity} />
       )}
     </div>
   )
