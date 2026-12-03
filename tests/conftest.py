@@ -45,3 +45,14 @@ class FakeRedis:
 @pytest.fixture
 def fake_redis():
     return FakeRedis()
+
+
+@pytest.fixture(autouse=True)
+def no_first_page(monkeypatch):
+    """В тестах первую страницу GetGems (firstpage.py) не качаем из сети.
+    Тесты первой страницы подменяют live.first_page сами."""
+    import live
+
+    async def _none(redis, col_addr):
+        return None
+    monkeypatch.setattr(live, "first_page", _none)

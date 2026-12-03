@@ -19,6 +19,10 @@
     Myth Mask #84387 из-за этого висел, а потом ушёл как «продан»). Это нужно для MRKT/Portals: их подарки
     лежат внутри Telegram, в истории GetGems их сжигание не видно, а лот
     после сжигания ещё долго висит в выдаче GetGems.
+  * Первая страница GetGems (firstpage.py) — 100 самых дешёвых лотов раз в 30 с.
+    Лот, который мы там видели, а теперь его нет (и граница страницы выросла), —
+    пропал с продажи, не дожидаясь полного обновления (5 мин). Дальше — как с любым
+    пропавшим: t.me решает, сгорел он или продан (04.12.2026).
 
 Пропавшие лоты сервер запоминает в Redis (zset nft:hidden) и больше не отдаёт
 в /listings: сгоревшие — навсегда, проданные/снятые — на 30 минут и только
@@ -31,6 +35,7 @@ import time
 import aiohttp
 
 from config.settings import settings
+from firstpage import first_page, dropped
 import logging
 log = logging.getLogger("Live")
 
@@ -186,6 +191,9 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     present = {l.nft_address: l for l in listings}
     col_addr = listings[0].collection_address if listings else ""
     history = await _history(redis, col_addr) if col_addr else {}
+    # пропали из первой страницы GetGems — уже не на продаже, хотя полная выдача ещё старая
+    page = await first_page(redis, col_addr) if col_addr else None
+    fp_gone = dropped(page, listings, {it["address"] for it in items})
     hidden = await hidden_set(redis)
 
     result: dict[str, str] = {}
@@ -201,7 +209,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
             result[addr] = GONE
         elif ev == "sold":
             result[addr] = SOLD
-        elif addr not in present and addr not in (also_present or ()):
+        elif (addr not in present or addr in fp_gone) and addr not in (also_present or ()):
             if it.get("model") in (crafted or ()):
                 result[addr] = SOLD            # крафтовые не сгорают — пропал, значит продан/снят
             else:
@@ -241,6 +249,11 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
                         pass
                     if prio == 0:
                         result[addr] = SOLD
+
+    # замер: как быстро первая страница замечает продажи MRKT/Portals
+    for addr in fp_gone:
+        if result.get(addr):
+            log.info(f"first page: {addr[:10]}... {result[addr]} (в полной выдаче ещё висит)")
 
     # запоминаем, чтобы /listings их больше не отдавал
     if result:
