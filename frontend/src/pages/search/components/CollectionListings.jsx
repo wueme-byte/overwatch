@@ -14,7 +14,6 @@ import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListS
 
 const PAGE_SIZE = 15
 // как часто спрашиваем сервер, не сгорели/не продались ли карточки на экране
-const EYE_FATE_DELAY_MS = 1500   // после глазика: окно Telegram успевают закрыть
 const LIVE_POLL_MS = 6000   // сервер отвечает за миллисекунды, а сгорание/продажа видны раньше
 const LIVE_FIRST_MS = 3000
 
@@ -139,20 +138,14 @@ export default function CollectionListings({ col, onBack }) {
   useEffect(() => () => clearTimeout(refillTimer.current), [])
 
   // Глазик: Telegram открывает подарок поверх приложения, а у сгоревшего — окно «сгорел».
-  // Сразу просим сервер проверить именно этот подарок; анимацию запускаем чуть позже,
-  // чтобы она не прошла под окном Telegram, пока человек его закрывает.
-  const eyeTimer = useRef(0)
+  // Сразу просим сервер проверить именно этот подарок и показываем ответ без пауз
+  // (04.12.2026: пауза 1.5 с ощущалась как лаг).
   const checkOnEye = item => {
     if (!item.nft_address) return
     checkLive(col.name, [item], [item.nft_address])
-      .then(st => {
-        if (!Object.keys(st).length) return
-        clearTimeout(eyeTimer.current)
-        eyeTimer.current = setTimeout(() => setFates(f => ({ ...f, ...st })), EYE_FATE_DELAY_MS)
-      })
+      .then(st => { if (Object.keys(st).length) setFates(f => ({ ...f, ...st })) })
       .catch(() => {})
   }
-  useEffect(() => () => clearTimeout(eyeTimer.current), [])
 
   // карточка доиграла анимацию и схлопнулась — убираем её и добираем список с сервера
   const handleFateDone = addr => {
