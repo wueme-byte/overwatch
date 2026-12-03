@@ -8,7 +8,7 @@ import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } fro
 // крафтовые — отдельно, переключатель сверху (уровни Legendary / Epic / Rare / Uncommon).
 // Нажал на маску — она увеличивается, пока палец на ней (провёл на соседнюю — увеличится
 // она); отпустил — выбрал/снял. На мышке наведение только показывает модель в карточке.
-// Выбор применяется кнопкой внизу; закрыть крестиком — без изменений.
+// Выбор применяется кнопкой внизу; стрелка «назад» — закрыть без изменений.
 // Без размытия фона и теней у каждой маски; луч радара замирает под пальцем.
 
 const PURPLE = '#c4b5fd'
@@ -167,15 +167,15 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         }
       `}</style>
 
-      {/* шапка: закрыть (слева, как «назад» на страницах) и Models / Crafted, если есть крафтовые */}
+      {/* шапка: назад (слева, как на страницах) и Models / Crafted, если есть крафтовые */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-        <button onClick={onClose} aria-label="Close" style={{
+        <button onClick={onClose} aria-label="Back" style={{
           width: 32, height: 32, borderRadius: '50%', flexShrink: 0, cursor: 'pointer', padding: 0,
           background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)',
           color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
-            <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <polyline points="15 18 9 12 15 6" />
           </svg>
         </button>
         {hasCraft ? (
