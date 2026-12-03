@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import ModelIcon from '../ModelIcon'
+import { modelImageUrl } from '../../../../api/listings'
 import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } from '../../../../lib/radarLayout'
 
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
@@ -13,6 +14,32 @@ import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } fro
 
 const PURPLE = '#c4b5fd'
 const LENS_R = 70
+
+// Крупная модель в карточке сверху: сразу — кусок общей картинки, а когда палец задержался
+// на модели (BIG_DELAY), поверх — чёткая картинка 256 px (не качаем каждую, мимо которой провели)
+const BIG = 104, BIG_DELAY = 150
+function BigModel({ collection, name, icons }) {
+  const [sharp, setSharp] = useState(null)   // модель, чья чёткая картинка уже скачалась
+  const url = modelImageUrl(collection, name)
+  useEffect(() => {
+    let alive = true
+    const timer = setTimeout(() => {
+      const img = new Image()
+      img.onload = () => alive && setSharp(name)
+      img.src = url
+    }, BIG_DELAY)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [name, url])
+  return (
+    <div style={{ position: 'relative', width: BIG, height: BIG, flexShrink: 0 }}>
+      <ModelIcon name={name} size={BIG} icons={icons} style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))' }} />
+      {sharp === name && (
+        <img src={url} alt={name} style={{ position: 'absolute', inset: 0, width: BIG, height: BIG, objectFit: 'contain',
+          filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))' }} />
+      )}
+    </div>
+  )
+}
 
 const fmtTon = v => v == null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(2)} TON`
 const fmtNum = n => n.toLocaleString('en-US').replace(/,/g, ' ')
@@ -37,7 +64,6 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const L = useMemo(() => layoutRadar(grp), [grp])
   const labels = useMemo(() => rimLabels(grp.groups, L.spans), [grp, L])
   const hoverPoint = L.points.find(p => p.name === hover) || L.points.find(p => p.g === -1) || L.points[0]
-  const hg = hoverPoint ? hoverPoint.g : null
   const available = n => (info[n]?.count || 0) > 0
 
   // размер круга — сколько помещается между шапкой и низом (на маленьких экранах меньше)
@@ -126,9 +152,6 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
 
   const hv = hoverPoint ? hoverPoint.name : null
   const hvInfo = hv ? info[hv] : null
-  const wedge = hg !== null && hg >= 0
-    ? `conic-gradient(from ${L.spans[hg][0]}deg, rgba(139,92,246,0.42) 0deg, rgba(124,58,237,0.22) ${L.spans[hg][1]}deg, transparent ${L.spans[hg][1]}deg)`
-    : 'none'
 
   return (
     <div style={{
@@ -147,8 +170,17 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         }
       `}</style>
 
-      {/* шапка: Models / Crafted (если есть крафтовые) и крестик */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+      {/* шапка: закрыть (слева, как «назад» на страницах) и Models / Crafted, если есть крафтовые */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+        <button onClick={onClose} aria-label="Close" style={{
+          width: 32, height: 32, borderRadius: '50%', flexShrink: 0, cursor: 'pointer', padding: 0,
+          background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)',
+          color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
+            <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
+          </svg>
+        </button>
         {hasCraft ? (
           <div style={{ flex: 1, display: 'flex', padding: 3, borderRadius: 999, background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)' }}>
             {[['reg', `Models · ${regNames.length}`], ['craft', `Crafted · ${craftNames.length}`]].map(([m, label]) => (
@@ -165,39 +197,29 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             {title} <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.45)' }}>· {allNames.length} models</span>
           </div>
         )}
-        <button onClick={onClose} aria-label="Close" style={{
-          width: 40, height: 40, borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
-          background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
-          color: 'rgba(255,255,255,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-            <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
-          </svg>
-        </button>
       </div>
 
-      {/* модель под пальцем */}
+      {/* модель под пальцем — крупно, чтобы рассмотреть (на круге маски мелкие) */}
       <div style={{
-        marginTop: 10, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px',
-        borderRadius: 18, background: 'rgba(23,18,42,0.92)', border: '1px solid rgba(139,92,246,0.35)', minHeight: 52,
+        marginTop: 12, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px',
+        borderRadius: 20, background: 'radial-gradient(circle at 18% 50%, rgba(139,92,246,0.28), rgba(23,18,42,0.94) 60%)',
+        border: '1px solid rgba(139,92,246,0.35)', minHeight: BIG + 24, boxSizing: 'border-box',
       }}>
-        {hv && <ModelIcon name={hv} size={52} icons={icons} />}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            {hv && rarity[hv] && (
-              <span style={{ padding: '2px 7px', borderRadius: 6, background: 'rgba(139,92,246,0.25)', color: PURPLE, fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                {isCrafted(rarity[hv]) ? String(rarity[hv]).toUpperCase() : rarity[hv]}
-              </span>
-            )}
-            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textTransform: 'capitalize' }}>{hv || '—'}</span>
-          </div>
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
+        {hv && <BigModel collection={title} name={hv} icons={icons} />}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {hv && rarity[hv] && (
+            <span style={{ alignSelf: 'flex-start', padding: '3px 9px', borderRadius: 7, background: 'rgba(139,92,246,0.25)', color: PURPLE, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
+              {isCrafted(rarity[hv]) ? String(rarity[hv]).toUpperCase() : rarity[hv]}
+            </span>
+          )}
+          <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', textTransform: 'capitalize' }}>{hv || '—'}</span>
+          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
             {hvInfo?.count ? <>floor <b style={{ color: '#fff' }}>{fmtTon(hvInfo.floor)}</b> · {hvInfo.count} on sale</> : 'not on sale now'}
           </span>
+          <span style={{ fontSize: 11, fontWeight: 800, color: hv && picked.has(hv) ? PURPLE : 'rgba(255,255,255,0.4)' }}>
+            {hv && picked.has(hv) ? 'SELECTED · TAP TO REMOVE' : hv && available(hv) ? 'TAP TO ADD' : ''}
+          </span>
         </div>
-        <span style={{ fontSize: 10, fontWeight: 800, textAlign: 'right', width: 56, color: hv && picked.has(hv) ? PURPLE : 'rgba(255,255,255,0.4)' }}>
-          {hv && picked.has(hv) ? 'SELECTED' : hv && available(hv) ? 'TAP TO ADD' : ''}
-        </span>
       </div>
 
       {/* круг */}
@@ -215,9 +237,6 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', pointerEvents: 'none',
               background: 'radial-gradient(circle, rgba(23,18,42,0) 0 19px, rgba(23,18,42,0.92) 20px 193px, rgba(23,18,42,0) 194px)',
               boxShadow: '0 0 0 1px rgba(139,92,246,0.25), 0 0 60px rgba(124,58,237,0.25)' }} />
-            <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', pointerEvents: 'none', background: wedge,
-              WebkitMaskImage: 'radial-gradient(circle, transparent 20px, #000 21px, #000 193px, transparent 194px)',
-              maskImage: 'radial-gradient(circle, transparent 20px, #000 21px, #000 193px, transparent 194px)' }} />
             {grp.groups.length > 1 && L.spans.map(([a0], i) => {
               const from = L.hubR ? L.hubR + 2 : 21
               return <div key={i} style={{ position: 'absolute', left: BOX / 2, top: BOX / 2, width: 1.5, height: 193 - from,
@@ -230,15 +249,15 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             {grp.hub.length > 0 && (
               <div style={{ position: 'absolute', left: BOX / 2 - L.hubR, top: BOX / 2 - L.hubR, width: L.hubR * 2, height: L.hubR * 2,
                 boxSizing: 'border-box', borderRadius: '50%', pointerEvents: 'none',
-                border: `1.5px solid ${hg === -1 ? PURPLE : 'rgba(167,139,250,0.55)'}`,
+                border: '1.5px solid rgba(167,139,250,0.55)',
                 background: 'radial-gradient(circle, rgba(139,92,246,0.35), rgba(23,18,42,0.95) 75%)',
-                boxShadow: hg === -1 ? '0 0 28px rgba(139,92,246,0.85)' : '0 0 16px rgba(139,92,246,0.35)' }} />
+                boxShadow: '0 0 16px rgba(139,92,246,0.35)' }} />
             )}
 
-            {labels.map((l, i) => (
+            {labels.map(l => (
               <span key={l.label} style={{ position: 'absolute', left: l.x, top: l.y, transform: `translate(-50%, -50%) rotate(${l.rot}deg)`,
                 fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', pointerEvents: 'none',
-                color: i === hg ? '#fff' : 'rgba(196,181,253,0.75)' }}>{l.label}</span>
+                color: 'rgba(196,181,253,0.8)' }}>{l.label}</span>
             ))}
 
             {L.points.map(p => {
@@ -289,8 +308,8 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         })}
       </div>
 
-      {/* выбранные и кнопка */}
-      <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px', minHeight: 46, boxSizing: 'border-box',
+      {/* выбранные — только когда что-то выбрано */}
+      {pickedList.length > 0 && <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px', minHeight: 46, boxSizing: 'border-box',
         borderRadius: 16, background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
           {pickedList.slice(0, 12).map(n => (
@@ -301,7 +320,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         <button onClick={() => setPicked(new Set())} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', fontSize: 12, fontWeight: 600, padding: '8px 2px', cursor: 'pointer' }}>
           Clear
         </button>
-      </div>
+      </div>}
       <button onClick={() => onApply(pickedList)} style={{
         flexShrink: 0, marginTop: 10, width: '100%', padding: 15, borderRadius: 16, border: 'none', cursor: 'pointer',
         background: 'linear-gradient(90deg, #7c3aed, #8b5cf6)', color: '#fff', fontSize: 15, fontWeight: 800,

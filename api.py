@@ -336,6 +336,32 @@ async def get_model_sprite(collection: str = Query(...)):
     return await sprites.sprite_info(name, address, gift, list(models))
 
 
+@app.get("/models/image")
+async def get_model_image(collection: str = Query(...), model: str = Query(..., max_length=100)):
+    """Крупная картинка одной модели (256 px) — карточка «под пальцем» в радаре.
+    Только модели этой коллекции: чужие имена не превращаются в запросы к источникам."""
+    collection = await _canon_collection(collection)
+    try:
+        listings = await orchestrator.fetch_listings(collection)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise _internal_error(e)
+    if not listings:
+        raise HTTPException(status_code=404, detail="Not found")
+    name = listings[0].collection_name
+    rarity = await model_rarity(redis, name, listings)
+    if model not in rarity and model not in {l.model for l in listings}:
+        raise HTTPException(status_code=404, detail="Unknown model")
+    address = next((c["address"] for c in await _collections_list() if c["name"] == name),
+                   listings[0].collection_address)
+    gift = listings[0].name.split(" #")[0].strip()
+    path = await sprites.model_image(name, address, gift, model)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No image")
+    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "public, max-age=604800"})
+
+
 @app.get("/models/sprite/{file_name}")
 async def get_model_sprite_file(file_name: str):
     path = sprites.file_path(file_name)

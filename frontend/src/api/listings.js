@@ -46,3 +46,8 @@ export async function fetchModelSprite(collection) {
   const data = await res.json()
   return data.ready ? { ...data, url: `${BASE}${data.url}` } : data
 }
+
+// Крупная картинка одной модели (256 px) — для карточки «под пальцем» в радаре моделей
+export function modelImageUrl(collection, model) {
+  return `${BASE}/models/image?${new URLSearchParams({ collection, model })}`
+}

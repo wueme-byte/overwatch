@@ -17,6 +17,10 @@
   другой, картинка пересоберётся сама; старый файл удаляется после сборки новой;
 - файлы на диске сервера (SPRITES_DIR, в контейнере /data/sprites) — переживают
   пересборку контейнера; браузер кэширует их навсегда (имя меняется при изменении).
+
+Крупная картинка одной модели (model_image) — для карточки «под пальцем» в радаре:
+96 px из общей картинки на большом экране телефона мутные. Берём оригинал с
+cdn.changes.tg (PNG ~300 КБ), уменьшаем до LARGE px (~20 КБ), храним в /data/sprites/large.
 """
 import asyncio
 import base64
@@ -51,6 +55,8 @@ LOOP_START_DELAY = 60      # фон начинает через минуту п�
 LOOP_PAUSE = 3             # между коллекциями — сервер и источники не нагружаем
 LOOP_REFRESH = 6 * 3600    # потом раз в 6 часов: новые модели и коллекции
 FILE_RE = re.compile(r"^[a-z0-9-]+-[0-9a-f]{12}\.webp$")
+LARGE = 256          # px крупной картинки модели
+_large_jobs: dict[str, asyncio.Task] = {}
 
 GETGEMS_ICON = "https://ddejfvww7sqtk.cloudfront.net/images/attrs/{address}/{b64}.webp"
 CHANGES_PNG = "https://cdn.changes.tg/gifts/models/{gift}/png/{model}.png"
@@ -250,3 +256,50 @@ async def _build(collection: str, address: str, gift: str, models: list[str]) ->
     except Exception as e:
         _failed_at[webp.name] = time.time()
         log.warning(f"{collection}: sprite not built: {type(e).__name__}: {e}")
+
+
+async def model_image(collection: str, address: str, gift: str, model: str) -> Path | None:
+    """Крупная картинка модели: готовая — сразу, нет — скачать один раз (параллельные
+    запросы одной и той же ждут одну загрузку). None — источник не отдал картинку."""
+    path = DIR / "large" / _slug(collection) / f"{hashlib.sha1(f'{LARGE}|{model}'.encode()).hexdigest()[:16]}.webp"
+    if path.is_file():
+        return path
+    key = str(path)
+    task = _large_jobs.get(key)
+    if task is None or task.done():
+        task = asyncio.ensure_future(_build_large(path, address, gift, model))
+        _large_jobs[key] = task
+        task.add_done_callback(lambda t: _large_jobs.pop(key, None))
+    return await asyncio.shield(task)
+
+
+async def _build_large(path: Path, address: str, gift: str, model: str) -> Path | None:
+    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as session:
+        # оригинал changes.tg крупный; иконка GetGems (128 px) — запасной вариант
+        data = None
+        if gift:
+            data = await _download(session, CHANGES_PNG.format(gift=quote(gift), model=quote(model.replace("’", "'"))))
+        if data is None:
+            b64 = base64.b64encode(model.encode()).decode()
+            data = await _download(session, GETGEMS_ICON.format(address=address, b64=b64))
+    if data is None:
+        return None
+    try:
+        out = await asyncio.to_thread(_shrink, data)
+    except Exception as e:
+        log.warning(f"{model}: large image: {type(e).__name__}: {e}")
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(out)
+    tmp.replace(path)
+    return path
+
+
+def _shrink(data: bytes) -> bytes:
+    with Image.open(io.BytesIO(data)) as im:
+        im = im.convert("RGBA")
+        im.thumbnail((LARGE, LARGE), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "WEBP", quality=85, alpha_quality=80, method=6)
+        return out.getvalue()

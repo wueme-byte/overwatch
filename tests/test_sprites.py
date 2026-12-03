@@ -97,3 +97,24 @@ def test_prebuild_all_builds_missing_and_skips_ready(tmp_path, monkeypatch):
     # второй проход: всё уже готово — ничего не качает
     assert asyncio.run(sprites.prebuild_all(FakeRedis(), cols)) == 0
     assert built == ["Pet Snake", "Pool Float"]
+
+
+def test_model_image_downloads_once_and_shrinks(tmp_path, monkeypatch):
+    monkeypatch.setattr(sprites, "DIR", tmp_path)
+    calls = []
+
+    async def fake_download(session, url):
+        calls.append(url)
+        return _png((255, 0, 0, 255), size=(800, 600))
+    monkeypatch.setattr(sprites, "_download", fake_download)
+
+    async def run():
+        a, b = await asyncio.gather(sprites.model_image("Myth Masks", "EQ", "Myth Mask", "Dark Knight"),
+                                    sprites.model_image("Myth Masks", "EQ", "Myth Mask", "Dark Knight"))
+        c = await sprites.model_image("Myth Masks", "EQ", "Myth Mask", "Dark Knight")
+        return a, b, c
+    a, b, c = asyncio.run(run())
+    assert a == b == c and a.is_file()
+    assert len(calls) == 1                                   # одна загрузка на всех
+    im = Image.open(a)
+    assert im.format == "WEBP" and max(im.size) == sprites.LARGE
