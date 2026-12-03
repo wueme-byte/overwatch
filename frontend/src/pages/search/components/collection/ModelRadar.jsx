@@ -6,14 +6,13 @@ import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } fro
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
 // в центре самые редкие (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
 // крафтовые — отдельно, переключатель сверху (уровни Legendary / Epic / Rare / Uncommon).
-// Ведёшь пальцем — маски под ним увеличиваются (лупа), отпустил на маске — выбрал/снял.
+// Нажал на маску — она увеличивается, пока палец на ней (провёл на соседнюю — увеличится
+// она); отпустил — выбрал/снял. На мышке наведение только показывает модель в карточке.
 // Выбор применяется кнопкой внизу; закрыть крестиком — без изменений.
-//
-// Быстродействие: лупа меняет стили масок напрямую (без перерисовки React), не чаще
-// раза за кадр; без размытия фона и теней у каждой маски; луч радара замирает под пальцем.
+// Без размытия фона и теней у каждой маски; луч радара замирает под пальцем.
 
 const PURPLE = '#c4b5fd'
-const LENS_R = 70
+const PRESS_SCALE = 1.9
 
 // Крупная модель в карточке сверху: сразу — кусок общей картинки, а когда палец задержался
 // на модели (BIG_DELAY), поверх — чёткая картинка 256 px (не качаем каждую, мимо которой провели)
@@ -57,7 +56,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const [picked, setPicked] = useState(() => new Set(selected))
   const [focus, setFocus] = useState(null)       // сектор, подсвеченный подписью снизу
   const [hover, setHover] = useState(null)       // модель под пальцем
-  const [touching, setTouching] = useState(false)
+  const [pressed, setPressed] = useState(null)   // маска под нажатым пальцем — она увеличена
 
   const crafted = mode === 'craft'
   const grp = useMemo(() => groupModels(crafted ? craftNames : regNames, rarity, crafted), [crafted, craftNames, regNames, rarity])
@@ -87,55 +86,31 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // ── лупа: напрямую в стили, раз за кадр ──
-  const dotRefs = useRef(new Map())
-  const frame = useRef(0)
-  const applyLens = (x, y) => {
-    for (const p of L.points) {
-      const el = dotRefs.current.get(p.name)
-      if (!el) continue
-      let s = p.base
-      if (x !== null) {
-        const d = Math.hypot(p.x - x, p.y - y)
-        if (d < LENS_R) s *= 1 + (1 - d / LENS_R) ** 2
-      }
-      el.style.transform = `scale(${s.toFixed(3)})`
-      el.style.zIndex = String(Math.round(s * 10))
-    }
-  }
-  const lensAt = (x, y) => {
-    cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(() => applyLens(x, y))
-  }
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-
   const toLocal = e => {
     const r = e.currentTarget.getBoundingClientRect()
     return { x: (e.clientX - r.left) * BOX / r.width, y: (e.clientY - r.top) * BOX / r.height }
   }
-  const track = e => {
-    const { x, y } = toLocal(e)
-    lensAt(x, y)
-    const p = nearestPoint(L.points, x, y, L.size, focus)
-    if (p && p.name !== hover) setHover(p.name)
-  }
+  const pointAt = e => { const { x, y } = toLocal(e); return nearestPoint(L.points, x, y, L.size, focus) }
   const onDown = e => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    setTouching(true)
-    track(e)
+    const p = pointAt(e)
+    setPressed(p ? p.name : '')
+    if (p) setHover(p.name)
   }
-  const onMove = e => { if (touching || e.pointerType === 'mouse') track(e) }
+  const onMove = e => {
+    if (pressed === null && e.pointerType !== 'mouse') return
+    const p = pointAt(e)
+    if (p && p.name !== hover) setHover(p.name)
+    if (pressed !== null && (p ? p.name : '') !== pressed) setPressed(p ? p.name : '')
+  }
   const onUp = e => {
-    const { x, y } = toLocal(e)
-    const p = nearestPoint(L.points, x, y, L.size, focus)
+    const p = pointAt(e)
     if (p && available(p.name)) {
       setPicked(prev => { const s = new Set(prev); if (s.has(p.name)) s.delete(p.name); else s.add(p.name); return s })
       setHover(p.name)
     }
-    setTouching(false)
-    if (e.pointerType !== 'mouse') lensAt(null, null)
+    setPressed(null)
   }
-  const onLeave = e => { if (e.pointerType === 'mouse') lensAt(null, null) }
   const switchMode = m => { setMode(m); setFocus(null); setHover(null) }
 
   // ── подписи групп внизу ──
@@ -163,7 +138,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
       <style>{`
         @keyframes ow-radar-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
         @keyframes ow-radar-sweep { to { transform: rotate(360deg); } }
-        .ow-radar-dot { transition: transform .12s ease-out, opacity .2s; }
+        .ow-radar-dot { transition: transform .14s ease-out, opacity .2s; }
         @media (prefers-reduced-motion: reduce) {
           .ow-radar-sweep { animation: none !important; }
           .ow-radar-dot { transition: none; }
@@ -226,8 +201,8 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
       <div ref={areaRef} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ width: box, height: box, position: 'relative' }}>
           <div
-            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onLeave}
-            onPointerCancel={() => { setTouching(false); lensAt(null, null) }}
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
+            onPointerCancel={() => setPressed(null)}
             style={{
               position: 'absolute', left: 0, top: 0, width: BOX, height: BOX,
               transform: `scale(${box / BOX})`, transformOrigin: '0 0',
@@ -244,7 +219,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             })}
             <div className="ow-radar-sweep" style={{ position: 'absolute', inset: 3, borderRadius: '50%', pointerEvents: 'none',
               background: 'conic-gradient(from 0deg, rgba(255,255,255,0.10), rgba(255,255,255,0) 50deg, rgba(255,255,255,0) 360deg)',
-              animation: 'ow-radar-sweep 6s linear infinite', animationPlayState: touching ? 'paused' : 'running' }} />
+              animation: 'ow-radar-sweep 6s linear infinite', animationPlayState: pressed !== null ? 'paused' : 'running' }} />
 
             {grp.hub.length > 0 && (
               <div style={{ position: 'absolute', left: BOX / 2 - L.hubR, top: BOX / 2 - L.hubR, width: L.hubR * 2, height: L.hubR * 2,
@@ -263,15 +238,15 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             {L.points.map(p => {
               const on = picked.has(p.name)
               const dim = focus !== null && p.g !== focus
+              const big = pressed === p.name
               return (
                 <span
                   key={p.name}
-                  ref={el => { if (el) dotRefs.current.set(p.name, el); else dotRefs.current.delete(p.name) }}
                   className="ow-radar-dot"
                   style={{
                     position: 'absolute', left: p.x - L.size / 2, top: p.y - L.size / 2, width: L.size, height: L.size,
                     borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
-                    transform: `scale(${p.base})`,
+                    transform: `scale(${big ? p.base * PRESS_SCALE : p.base})`, zIndex: big ? 30 : on ? 2 : 1,
                     opacity: dim ? 0.15 : available(p.name) ? 1 : 0.35,
                     background: on ? 'rgba(139,92,246,0.45)' : 'transparent',
                     boxShadow: on ? `0 0 0 1.5px ${PURPLE}, 0 0 12px rgba(139,92,246,0.9)` : 'none',
