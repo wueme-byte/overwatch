@@ -42,7 +42,7 @@ HIDDEN_KEY = "nft:hidden"          # zset: член → до какого вре
 FOREVER = 4102444800.0             # 2100 год — «навсегда» для сгоревших
 HIDE_GONE = 30 * 60                # проданные/снятые прячем на 30 минут
 HIST_TTL = 20                      # история коллекции кэшируется на 20 с
-ALIVE_TTL = 5 * 60                 # «подарок жив» по t.me помним 5 минут (общая для всех: ~3 запроса/мин на открытую коллекцию)
+ALIVE_TTL = 2 * 60                 # «подарок жив» по t.me помним 2 минуты — сгорание на экране видно не позже (общая память для всех)
 TME_PER_CALL = 4                   # не больше 4 запросов к t.me на один опрос
 TME_GAP = 0.5                      # между запросами к t.me не меньше 0.5 с
 TME_COOLDOWN = 90                  # t.me начал отказывать — пауза 90 с
@@ -158,6 +158,7 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
                         return False               # настоящая страница подарка — жив
                     # заглушка «Collectible Gift»: t.me тормозит, ничего не знаем
                     _tme_pause_until = time.monotonic() + TME_COOLDOWN
+                    log.info(f"t.me stub — pause {TME_COOLDOWN}s")
                     return None
                 if resp.status in (301, 302) and "telegram.org" in resp.headers.get("Location", ""):
                     return True
@@ -168,11 +169,14 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
             return None
 
 
-async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None) -> dict[str, str]:
+async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None,
+                      crafted: set[str] | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
-    items: [{"address", "name", "price_ton"}] — то, что сейчас на экране.
+    items: [{"address", "name", "price_ton", "model"?}] — то, что сейчас на экране.
     listings: текущая выдача коллекции (orchestrator.fetch_listings).
+    crafted: крафтовые модели коллекции — они не сгорают: t.me про них не спрашиваем,
+    пропал с продажи — сразу SOLD.
     """
     if not items:
         return {}
@@ -195,10 +199,13 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         elif ev == "sold":
             result[addr] = SOLD
         elif addr not in present and addr not in (also_present or ()):
-            need_tme.append((0, it))           # пропал из выдачи: сгорел или продан/снят?
+            if it.get("model") in (crafted or ()):
+                result[addr] = SOLD            # крафтовые не сгорают — пропал, значит продан/снят
+            else:
+                need_tme.append((0, it))       # пропал из выдачи: сгорел или продан/снят?
         elif ev == "cancelSale":
             result[addr] = GONE                # снят, а выдача ещё не обновилась
-        else:
+        elif it.get("model") not in (crafted or ()):
             need_tme.append((1, it))           # на месте, но мог сгореть (MRKT/Portals)
 
     if need_tme:

@@ -73,3 +73,52 @@ def test_tme_stub_page_is_not_alive(monkeypatch):
     assert asyncio.run(run(Resp(200, stub))) is None
     assert live._tme_pause_until > 0                      # заглушка — пауза для t.me
     assert asyncio.run(run(Resp(302, location="https://telegram.org/"))) is True
+
+
+class _LiveRedis:
+    """Хватает для live_status: история, hidden, флаги «жив»."""
+    def __init__(self):
+        self.kv, self.z = {}, {}
+
+    async def get(self, k):
+        return self.kv.get(k)
+
+    async def setex(self, k, ttl, v):
+        self.kv[k] = v
+
+    async def mget(self, keys):
+        return [self.kv.get(k) for k in keys]
+
+    async def zrangebyscore(self, key, lo, hi):
+        return [m for m, s in self.z.items() if s >= lo]
+
+    async def zadd(self, key, mapping):
+        self.z.update(mapping)
+
+    async def zremrangebyscore(self, key, lo, hi):
+        self.z = {m: s for m, s in self.z.items() if not (lo <= s <= hi)}
+
+
+def test_live_crafted_never_asks_tme(monkeypatch, make_listing):
+    """Крафтовые не сгорают: t.me не спрашиваем; пропал из выдачи — сразу SOLD."""
+    import asyncio
+    import live
+    asked = []
+
+    async def fake_tme(session, name):
+        asked.append(name)
+        return False
+
+    async def no_history(redis, col_addr):
+        return {}
+    monkeypatch.setattr(live, "_tme_burned", fake_tme)
+    monkeypatch.setattr(live, "_history", no_history)
+    on_screen = make_listing(uid="p:1", nft_address="a1", name="Myth Mask #1", model="Fatality")
+    items = [
+        {"address": "a1", "name": "Myth Mask #1", "price_ton": "5", "model": "Fatality"},    # крафт, на месте
+        {"address": "a2", "name": "Myth Mask #2", "price_ton": "5", "model": "Fatality"},    # крафт, пропал
+        {"address": "a3", "name": "Myth Mask #3", "price_ton": "5", "model": "Kitsune"},     # обычный, пропал
+    ]
+    res = asyncio.run(live.live_status(_LiveRedis(), [on_screen], items, crafted={"Fatality"}))
+    assert res == {"a2": live.SOLD, "a3": live.SOLD}      # обычный: t.me сказал «жив» → продан
+    assert asked == ["Myth Mask #3"]                       # про крафтовые t.me не спрашивали

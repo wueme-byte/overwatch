@@ -13,7 +13,7 @@ from models import Marketplace
 from filters import apply_filters
 from fetchers.getgems import split_twins, fetch_gift_collections
 from fetchers.telegram import telegram_market
-from rarity import model_rarity, load_seed
+from rarity import model_rarity, load_seed, KEY as RARITY_KEY
 from supply import load_supply_seed, supply_loop, get_all as get_supply
 from floor import floor_loop, get_all as get_floor
 from live import live_status, hidden_set, is_hidden
@@ -246,6 +246,7 @@ class LiveItem(BaseModel):
     address: str
     name: str
     price_ton: str
+    model: str | None = Field(None, max_length=100)   # крафтовые не сгорают (live.py)
 
 
 class LiveCheck(BaseModel):
@@ -267,7 +268,13 @@ async def listings_live(body: LiveCheck):
         tg_seen = set(await redis.smembers(f"nft:tgseen:{body.collection}"))
     except Exception:
         tg_seen = set()
-    status = await live_status(redis, listings, [i.model_dump() for i in body.items], also_present=tg_seen)
+    try:
+        rarity = await redis.hgetall(RARITY_KEY.format(body.collection))
+        crafted = {m for m, v in rarity.items() if not m.startswith("__") and not v.endswith("%")}
+    except Exception:
+        crafted = set()
+    status = await live_status(redis, listings, [i.model_dump() for i in body.items],
+                               also_present=tg_seen, crafted=crafted)
     return {"status": status}
 
 

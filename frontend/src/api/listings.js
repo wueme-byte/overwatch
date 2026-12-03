@@ -30,7 +30,7 @@ export async function checkLive(collection, items) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       collection,
-      items: items.map(x => ({ address: x.nft_address, name: x.name, price_ton: x.price_ton })),
+      items: items.map(x => ({ address: x.nft_address, name: x.name, price_ton: x.price_ton, model: x.model || null })),
     }),
   })
   if (!res.ok) return {}

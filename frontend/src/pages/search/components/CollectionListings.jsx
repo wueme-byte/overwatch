@@ -14,7 +14,7 @@ import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListS
 
 const PAGE_SIZE = 15
 // как часто спрашиваем сервер, не сгорели/не продались ли карточки на экране
-const LIVE_POLL_MS = 12000
+const LIVE_POLL_MS = 6000   // сервер отвечает за миллисекунды, а сгорание/продажа видны раньше
 const LIVE_FIRST_MS = 3000
 
 const BG = (
