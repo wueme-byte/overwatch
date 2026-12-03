@@ -147,3 +147,30 @@ def test_live_check_now_ignores_alive_cache(monkeypatch, make_listing):
              {"address": "a2", "name": "Myth Mask #2", "price_ton": "5", "model": "Zorro"}]
     res = asyncio.run(live.live_status(r, lots, items, check_now={"a1"}))
     assert res == {"a1": live.BURNED} and asked == ["Myth Mask #1"]
+
+
+def test_fresh_cache_saved_under_collection_key(monkeypatch, make_listing, fake_redis):
+    """Свежая выдача ложится под nft:listings:<коллекция>, а не под именем подарка.
+    28.11–04.12.2026 ключ затирался в цикле склейки карточек — свежий кэш не находился,
+    и коллекция перекачивалась целиком на каждый опрос (429 от GetGems)."""
+    import orchestrator as orch
+    from decimal import Decimal
+
+    async def search(self, q):
+        return ("EQcol", "Myth Masks")
+
+    async def gg_lots(self, gg, col_addr, name):
+        return [make_listing(uid="g:a1", nft_address="a1", name="Myth Mask #1"),
+                make_listing(uid="g:a2", nft_address="a2", name="Myth Mask #2")]
+
+    async def price(session):
+        return Decimal("3")
+    monkeypatch.setattr(orch.GetGemsClient, "search_collection", search)
+    monkeypatch.setattr(orch.NFTOrchestrator, "_getgems_with_twins", gg_lots)
+    monkeypatch.setattr(orch, "_fetch_ton_price", price)
+    monkeypatch.setattr(orch, "get_fragment_cookies", lambda: None)
+    monkeypatch.setattr(orch.telegram_market, "enabled", False, raising=False)
+
+    asyncio.run(NFTOrchestrator(fake_redis)._do_fetch("Myth Masks"))
+    assert "nft:listings:Myth Masks" in fake_redis.data
+    assert not any("#" in k for k in fake_redis.data)

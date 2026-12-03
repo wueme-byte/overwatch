@@ -212,7 +212,7 @@ class NFTOrchestrator:
         return await asyncio.shield(self._start_fetch(collection_slug))
 
     async def _do_fetch(self, collection_slug: str) -> list[NFTListing]:
-        key = self._cache_key(collection_slug)
+        cache_key = self._cache_key(collection_slug)
         async with aiohttp.ClientSession() as session:
             gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
 
@@ -301,21 +301,21 @@ class NFTOrchestrator:
         rank = {Marketplace.FRAGMENT: 0, Marketplace.TELEGRAM: 1}
         seen: dict[str, NFTListing] = {}
         for listing in all_listings:
-            key = listing.name if "#" in (listing.name or "") else listing.nft_address
-            cur = seen.get(key)
+            card = listing.name if "#" in (listing.name or "") else listing.nft_address
+            cur = seen.get(card)
             if cur is None:
-                seen[key] = listing
+                seen[card] = listing
                 continue
             a, b = rank.get(listing.marketplace, 9), rank.get(cur.marketplace, 9)
             if a < b or (a == b and _usd_sort_key(listing, ton_price) < _usd_sort_key(cur, ton_price)):
-                seen[key] = listing
+                seen[card] = listing
 
         deduped = sorted(seen.values(), key=lambda x: _usd_sort_key(x, ton_price))
 
         payload = json.dumps([vars(l) for l in deduped], default=str)
         ver = f"{time.time():.6f}"
         pipe = self.redis.pipeline()
-        pipe.setex(key, CACHE_TTL, payload)
+        pipe.setex(cache_key, CACHE_TTL, payload)
         pipe.setex(self._stale_key(collection_slug), STALE_TTL, payload)
         pipe.setex(self._ver_key(collection_slug), STALE_TTL, ver)
         await pipe.execute()
