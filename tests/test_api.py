@@ -59,3 +59,35 @@ def test_failed_getgems_does_not_cache_empty_list(monkeypatch):
     monkeypatch.setattr(real, "fetch_gift_collections", boom)
     assert asyncio.run(real._collections_list()) == []
     assert stored == {}
+
+
+def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
+    """/listings: у каждой модели число лотов и самый дешёвый в TON (лоты в USDT не считаются)."""
+    import asyncio
+    from decimal import Decimal
+    import api
+
+    lots = [
+        make_listing(uid="g:1", nft_address="a1", name="M #1", model="Alpha", price_ton=Decimal("7")),
+        make_listing(uid="g:2", nft_address="a2", name="M #2", model="Alpha", price_ton=Decimal("5.5")),
+        make_listing(uid="g:3", nft_address="a3", name="M #3", model="Alpha", price_ton=Decimal("1"), currency="USDT"),
+        make_listing(uid="g:4", nft_address="a4", name="M #4", model="Beta", price_ton=Decimal("9")),
+    ]
+
+    async def fake_canon(name):
+        return name
+
+    async def fake_fetch(collection):
+        return lots
+
+    async def fake_hidden(redis):
+        return set()
+    monkeypatch.setattr(api, "_canon_collection", fake_canon)
+    monkeypatch.setattr(api.orchestrator, "fetch_listings", fake_fetch)
+    monkeypatch.setattr(api, "hidden_set", fake_hidden)
+    monkeypatch.setattr(api.telegram_market, "enabled", False, raising=False)
+    res = asyncio.run(api.get_listings(collection="Myth Masks", model=None, backdrop=None,
+                                       min_ton=None, max_ton=None, page=1, page_size=20))
+    models = {m["name"]: m for m in res["models"]}
+    assert models["Alpha"]["count"] == 3 and models["Alpha"]["floor"] == 5.5
+    assert models["Beta"]["count"] == 1 and models["Beta"]["floor"] == 9.0

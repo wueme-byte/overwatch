@@ -1,8 +1,6 @@
 import { backdropCss } from '../../../../lib/backdropColors'
-import { rarityColor } from '../../../../lib/rarity'
-import ModelIcon from '../ModelIcon'
 
-// Выпадающие списки фильтров экрана коллекции: цвет фона и модель.
+// Выпадающий список фильтра экрана коллекции: цвет фона (модели — радар, ModelRadar.jsx).
 // (В8: вынесено из CollectionListings.jsx без изменений вёрстки)
 
 // строка поиска вверху выпадающего списка (модели / цвета).
@@ -118,72 +116,6 @@ export function ColorDropdown({ backdrops, backdropFilter, backdropQuery, setBac
           }} />
           <span style={{ flex: 1 }}>{b}</span>
           {backdropFilter.includes(b) && (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
-          )}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function ModelDropdown({ models, sortedModels, modelFilter, modelQuery, setModelQuery, handleModelFilter, modelIcons, rarity }) {
-  return (
-    <div style={{
-      position: 'absolute', top: 'calc(100% + 6px)', right: 16, left: 16,
-      zIndex: 30,
-      background: 'rgba(12,5,30,0.97)',
-      border: '1px solid rgba(139,92,246,0.2)',
-      borderRadius: 16,
-      maxHeight: 260,
-      overflowY: 'auto',
-    }}>
-      <FilterSearch value={modelQuery} onChange={setModelQuery} placeholder="Search model" />
-      <button
-        onClick={() => handleModelFilter(null)}
-        style={{
-          width: '100%', textAlign: 'left', padding: '11px 16px', fontSize: 13,
-          color: !modelFilter.length ? '#a78bfa' : 'rgba(255,255,255,0.55)',
-          background: !modelFilter.length ? 'rgba(139,92,246,0.1)' : 'transparent',
-          borderBottom: '1px solid rgba(255,255,255,0.05)',
-          cursor: 'pointer',
-          display: 'flex', alignItems: 'center',
-        }}
-      >
-        <span style={{ flex: 1 }}>All models</span>
-        {!modelFilter.length && (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12"/>
-          </svg>
-        )}
-      </button>
-
-      {modelQuery.trim() && !sortedModels.some(m => matches(m.name, modelQuery)) && <NoMatches />}
-      {sortedModels.map((m, i) => !matches(m.name, modelQuery) ? null : (
-        <button
-          key={m.name}
-          onClick={() => handleModelFilter(m.name)}
-          style={{
-            width: '100%', textAlign: 'left', padding: '8px 16px', fontSize: 13,
-            textTransform: 'capitalize',
-            color: modelFilter.includes(m.name) ? '#a78bfa' : 'rgba(255,255,255,0.55)',
-            background: modelFilter.includes(m.name) ? 'rgba(139,92,246,0.1)' : 'transparent',
-            borderBottom: i < models.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
-            cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 10,
-          }}
-        >
-          {/* картинку пробуем всегда, даже если GetGems не прислал m.image (у Hoarse Horses —
-              у 36 из 91): общая картинка коллекции или иконки по одной (ModelIcon) */}
-          <ModelIcon name={m.name} size={32} icons={modelIcons} />
-          <span style={{ flex: 1 }}>{m.name}</span>
-          {rarity[m.name] && (
-            <span style={{ fontSize: 12, fontWeight: 700, color: rarityColor(rarity[m.name]), flexShrink: 0 }}>
-              {rarity[m.name]}
-            </span>
-          )}
-          {modelFilter.includes(m.name) && (
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="20 6 9 17 4 12"/>
             </svg>

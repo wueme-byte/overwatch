@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { backdropCss } from '../../../../lib/backdropColors'
-import { ColorDropdown, ModelDropdown } from './FilterDropdowns'
+import { ColorDropdown } from './FilterDropdowns'
 
 // Шапка экрана коллекции: назад, аватар, название + число лотов, сброс и кнопки фильтров,
 // под ней — выпадающие списки. (В8: вынесено из CollectionListings.jsx без изменений вёрстки)
@@ -37,10 +37,10 @@ function CollectionAvatar({ col }) {
 
 export default function CollectionHeader({
   col, total, onBack,
-  models, sortedModels, backdrops, rarity, modelIcons,
-  modelFilter, backdropFilter, handleModelFilter, handleBackdropFilter, resetFilters,
-  dropdownOpen, backdropOpen, openModel, openColor,
-  modelQuery, setModelQuery, backdropQuery, setBackdropQuery,
+  models, backdrops,
+  modelFilter, backdropFilter, handleBackdropFilter, resetFilters,
+  radarOpen, backdropOpen, openModel, openColor,
+  backdropQuery, setBackdropQuery,
 }) {
   return (
       <div style={{
@@ -177,7 +177,7 @@ export default function CollectionHeader({
 
               {models.length > 0 && (
                 <button
-                  onClick={() => { openModel(!dropdownOpen); openColor(false) }}
+                  onClick={() => { openModel(!radarOpen); openColor(false) }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6,
                     padding: '5px 10px', borderRadius: 999,
@@ -197,7 +197,7 @@ export default function CollectionHeader({
                       : `Models · ${modelFilter.length}`
                   }</span>
                   <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
-                    <polyline points={dropdownOpen ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}/>
+                    <polyline points={radarOpen ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}/>
                   </svg>
                 </button>
               )}
@@ -207,7 +207,7 @@ export default function CollectionHeader({
         </div>
 
         {/* тап мимо открытого списка закрывает его (и не открывает карточку под ним) */}
-        {(dropdownOpen || backdropOpen) && (
+        {backdropOpen && (
           <div
             onClick={() => { openModel(false); openColor(false) }}
             style={{ position: 'fixed', inset: 0, zIndex: 25 }}
@@ -218,13 +218,6 @@ export default function CollectionHeader({
         {backdropOpen && (
         <ColorDropdown backdrops={backdrops} backdropFilter={backdropFilter} backdropQuery={backdropQuery}
           setBackdropQuery={setBackdropQuery} handleBackdropFilter={handleBackdropFilter} />
-      )}
-
-      {/* дропдаун моделей */}
-        {dropdownOpen && (
-        <ModelDropdown models={models} sortedModels={sortedModels} modelFilter={modelFilter}
-          modelQuery={modelQuery} setModelQuery={setModelQuery} handleModelFilter={handleModelFilter}
-          modelIcons={modelIcons} rarity={rarity} />
       )}
     </div>
   )

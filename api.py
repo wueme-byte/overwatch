@@ -56,11 +56,14 @@ async def lifespan(app: FastAPI):
     floor_task = asyncio.create_task(floor_loop(redis, _collections_list))
     # коллекции из NEW держим загруженными, чтобы открывались сразу
     warm_task = asyncio.create_task(warm_loop(orchestrator))
+    # картинки моделей всех коллекций — заранее, по одной (sprites.py)
+    sprites_task = asyncio.create_task(sprites.sprites_loop(redis, _collections_list))
     yield
     await telegram_market.stop()
     supply_task.cancel()
     floor_task.cancel()
     warm_task.cancel()
+    sprites_task.cancel()
     await redis.aclose()
 
 
@@ -168,20 +171,30 @@ async def get_listings(
     if hidden:
         listings = [l for l in listings if not is_hidden(l, hidden)]
 
+    # по каждой модели: картинка, сколько лотов в продаже и самый дешёвый (радар моделей на фронте)
     model_images: dict[str, str | None] = {}
+    model_count: dict[str, int] = {}
+    model_floor: dict[str, float] = {}
     all_backdrops: list[str] = []
     seen_backdrops: set[str] = set()
     for l in listings:
-        if l.model and l.model not in model_images:
-            model_images[l.model] = l.image_url
+        if l.model:
+            if l.model not in model_images:
+                model_images[l.model] = l.image_url
+            model_count[l.model] = model_count.get(l.model, 0) + 1
+            if l.currency == "TON" and l.price_ton is not None:   # у лотов в USDT price_ton — сумма в USDT
+                price = float(l.price_ton)
+                if price > 0 and price < model_floor.get(l.model, float("inf")):
+                    model_floor[l.model] = price
         b = l.attributes.get("Backdrop")
         if b and b not in seen_backdrops:
             seen_backdrops.add(b)
             all_backdrops.append(b)
-    all_models = [{"name": m, "image": model_images[m]} for m in sorted(model_images)]
+    all_models = [{"name": m, "image": model_images[m], "count": model_count[m], "floor": model_floor.get(m)}
+                  for m in sorted(model_images)]
     all_backdrops.sort()
 
-    filtered = apply_filters(listings, model, min_ton, max_ton, attrs={}, backdrop=backdrop)
+    filtered = apply_filters(listings, model, min_ton, max_ton, attrs={}, backdrop=backdrop, exact_model=True)
 
     # Маркет Telegram: в общей выдаче только самые дешёвые лоты коллекции, а редкие
     # модели/фоны дороже и туда не попадают. При фильтре спрашиваем Telegram именно их.
@@ -189,7 +202,7 @@ async def get_listings(
         col_addr = listings[0].collection_address if listings else ""
         extra = await _telegram_filtered(collection, col_addr, model or [], backdrop or [])
         extra = [l for l in extra if not (hidden and is_hidden(l, hidden))]
-        extra = apply_filters(extra, model, min_ton, max_ton, attrs={}, backdrop=backdrop)
+        extra = apply_filters(extra, model, min_ton, max_ton, attrs={}, backdrop=backdrop, exact_model=True)
         if extra:
             merged = list(filtered)
             pos = {l.name: i for i, l in enumerate(merged)}

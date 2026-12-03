@@ -7,6 +7,9 @@
 и склеивает в одну webp-картинку ~100–300 КБ — телефон делает 1 запрос и кэширует.
 
 Как устроено:
+- sprites_loop() — фон: после старта API по очереди собирает картинки всех коллекций,
+  дальше раз в 6 часов дособирает новые (новые модели, новые коллекции) — так никто
+  не застаёт «первое открытие»;
 - sprite_info() — по списку моделей коллекции: готовая картинка есть → её описание
   (url, размер клетки, номер клетки каждой модели); нет → запускает сборку в фоне
   и отвечает ready=False (фронт пока показывает иконки по одной, как раньше);
@@ -29,7 +32,10 @@ from urllib.parse import quote
 
 import aiohttp
 from PIL import Image
+from redis.asyncio import Redis
 
+import giftnames
+from rarity import KEY as RARITY_KEY, DONE_MARK, apply_changes
 import logging
 log = logging.getLogger("Sprites")
 
@@ -41,6 +47,9 @@ ALPHA_QUALITY = 60   # прозрачный фон без потерь веси�
 CONCURRENCY = 6      # одновременных скачиваний картинок
 RETRY_AFTER = 600    # сборка не удалась — не чаще раза в 10 минут
 MAX_IMAGE = 5 * 1024 * 1024
+LOOP_START_DELAY = 60      # фон начинает через минуту после старта API
+LOOP_PAUSE = 3             # между коллекциями — сервер и источники не нагружаем
+LOOP_REFRESH = 6 * 3600    # потом раз в 6 часов: новые модели и коллекции
 FILE_RE = re.compile(r"^[a-z0-9-]+-[0-9a-f]{12}\.webp$")
 
 GETGEMS_ICON = "https://ddejfvww7sqtk.cloudfront.net/images/attrs/{address}/{b64}.webp"
@@ -81,14 +90,72 @@ async def sprite_info(collection: str, address: str, gift: str, models: list[str
     if meta.is_file() and webp.is_file():
         return {"ready": True, **json.loads(meta.read_text())}
 
-    key = webp.name
-    task = _building.get(key)
-    recently_failed = time.time() - _failed_at.get(key, 0) < RETRY_AFTER
-    if (task is None or task.done()) and not recently_failed:
-        task = asyncio.ensure_future(_build(collection, address, gift, models))
-        _building[key] = task
-        task.add_done_callback(lambda t: _building.pop(key, None))
+    _start_build(collection, address, gift, models)
     return {"ready": False}
+
+
+def _start_build(collection: str, address: str, gift: str, models: list[str]) -> asyncio.Task | None:
+    """Сборка в фоне; одна на картинку, даже если просят сразу несколько."""
+    key = _paths(collection, models)[0].name
+    task = _building.get(key)
+    if task is not None and not task.done():
+        return task
+    if time.time() - _failed_at.get(key, 0) < RETRY_AFTER:
+        return None
+    task = asyncio.ensure_future(_build(collection, address, gift, models))
+    _building[key] = task
+    task.add_done_callback(lambda t: _building.pop(key, None))
+    return task
+
+
+async def _collection_models(redis: Redis, collection: str, gift: str | None) -> list[str]:
+    """Все модели коллекции — из редкости (тот же список, что видит /models/sprite)."""
+    known = await redis.hgetall(RARITY_KEY.format(collection))
+    if DONE_MARK not in known and gift:
+        known = await apply_changes(redis, collection, gift, known)
+    return sorted({m for m in known if not m.startswith("__")})
+
+
+async def prebuild_all(redis: Redis, collections: list[dict]) -> int:
+    """Собрать недостающие картинки всех коллекций, по одной. Возвращает, сколько собрано."""
+    built = 0
+    async with aiohttp.ClientSession() as session:
+        try:
+            by_norm = await giftnames.fetch_gift_names(session)
+        except Exception as e:
+            log.warning(f"changes.tg gifts: {e}")
+            by_norm = {}
+        for col in collections:
+            name, address = col.get("name", ""), col.get("address", "")
+            if not name or not address:
+                continue
+            try:
+                gift = await giftnames.resolve(session, by_norm, name, address)
+                models = await _collection_models(redis, name, gift)
+                if not models or _paths(name, models)[1].is_file():
+                    continue
+                task = _start_build(name, address, gift or "", models)
+                if task is not None:
+                    await task
+                    built += 1
+            except Exception as e:
+                log.warning(f"{name}: {type(e).__name__}: {e}")
+            await asyncio.sleep(LOOP_PAUSE)
+    return built
+
+
+async def sprites_loop(redis: Redis, get_collections) -> None:
+    await asyncio.sleep(LOOP_START_DELAY)
+    while True:
+        try:
+            cols = await get_collections()
+            n = await prebuild_all(redis, cols)
+            log.info(f"prebuilt {n}, collections {len(cols)}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning(f"loop error: {type(e).__name__}: {e!r}")
+        await asyncio.sleep(LOOP_REFRESH)
 
 
 async def _download(session: aiohttp.ClientSession, url: str) -> bytes | None:

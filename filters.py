@@ -8,18 +8,26 @@ def apply_filters(
     max_ton: float | None,
     attrs: dict,
     backdrop: str | list[str] | None = None,
+    exact_model: bool = False,
 ) -> list[NFTListing]:
     # model/backdrop: одна строка (бот, темы) или список (мультивыбор в приложении).
     # Для списка подходит лот, совпавший с ЛЮБЫМ из значений; правило совпадения то же.
+    # exact_model: модель совпадает целиком (приложение выбирает из точного списка моделей).
+    # Без него — по части названия (темы пишутся вручную: «Ladybug» ищет и «Ladybugs»);
+    # в приложении так «Kitsune» тянула и крафтовую «Mystic Kitsune».
     result = listings
 
     models = [model] if isinstance(model, str) else [m for m in (model or []) if m]
     if models:
         models_lower = [m.lower() for m in models]
-        result = [
-            l for l in result
-            if l.model and any(m in l.model.lower() for m in models_lower)
-        ]
+        if exact_model:
+            wanted = set(models_lower)
+            result = [l for l in result if l.model and l.model.lower() in wanted]
+        else:
+            result = [
+                l for l in result
+                if l.model and any(m in l.model.lower() for m in models_lower)
+            ]
 
     if min_ton is not None:
         result = [l for l in result if float(l.price_ton) >= min_ton]

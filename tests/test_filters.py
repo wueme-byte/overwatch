@@ -20,3 +20,10 @@ def test_price_range_and_backdrop(make_listing):
 def test_empty_filters_return_everything(make_listing):
     ls = [make_listing(nft_address=str(i)) for i in range(3)]
     assert apply_filters(ls, [], None, None, attrs={}) == ls
+
+
+def test_exact_model_does_not_match_longer_names(make_listing):
+    """Приложение: «Kitsune» — только Kitsune, без крафтовой «Mystic Kitsune»; темы — по-старому."""
+    ls = [make_listing(nft_address="1", model="Kitsune"), make_listing(nft_address="2", model="Mystic Kitsune")]
+    assert [l.model for l in apply_filters(ls, ["kitsune"], None, None, {}, exact_model=True)] == ["Kitsune"]
+    assert len(apply_filters(ls, "Kitsune", None, None, {})) == 2

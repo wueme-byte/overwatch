@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { fetchListings, checkLive } from '../../../api/listings'
 import { trackVisit } from '../../../api/visit'
-import { rarityRank } from '../../../lib/rarity'
 import { useRarity } from '../../../hooks/useRarity'
 import { useModelSprite } from '../../../hooks/useModelSprite'
 import ListingCard from './ListingCard'
 import ModelsSheet from './ModelsSheet'
+import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
 import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListStates'
 
@@ -48,10 +48,9 @@ export default function CollectionListings({ col, onBack }) {
   // мультивыбор: массивы выбранных моделей/цветов; пустой массив = «все»
   const [modelFilter, setModelFilter]       = useState([])
   const [backdropFilter, setBackdropFilter] = useState([])
-  const [dropdownOpen, setDropdownOpen]     = useState(false)
+  const [radarOpen, setRadarOpen]           = useState(false)   // радар моделей (кнопка Model)
   const [backdropOpen, setBackdropOpen]     = useState(false)
   // текст в строке поиска внутри списков; стирается при закрытии списка
-  const [modelQuery, setModelQuery]         = useState('')
   const [backdropQuery, setBackdropQuery]   = useState('')
   const [sheetModel, setSheetModel]         = useState(null)   // открыта шторка моделей (для этой модели)
   // живой список: адрес → 'burned' | 'sold' | 'gone' (карточка играет анимацию и пропадает)
@@ -94,11 +93,6 @@ export default function CollectionListings({ col, onBack }) {
   // общая картинка всех моделей (одна на коллекцию); пока её нет — иконки по одной (ModelIcon)
   const sprite = useModelSprite(col.name)
   const modelIcons = { sprite, sources: modelImageSources }
-
-  // в фильтре модели идут от самой редкой к обычной; пока редкость
-  // не пришла (или её нет) — такие модели в конце, по алфавиту
-  const rank = name => rarityRank(rarity[name])
-  const sortedModels = [...models].sort((a, b) => (rank(a.name) - rank(b.name)) || a.name.localeCompare(b.name))
 
   // загрузка страницы списка при смене коллекции / страницы / фильтров / «Try again»
   useEffect(() => {
@@ -177,21 +171,20 @@ export default function CollectionListings({ col, onBack }) {
     }, 300)
   }
 
-  // открыть/закрыть списки фильтров; при закрытии стираем набранный в них поиск
-  const openModel = open => { setDropdownOpen(open); if (!open) setModelQuery('') }
+  // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
+  const openModel = open => setRadarOpen(open)
   const openColor = open => { setBackdropOpen(open); if (!open) setBackdropQuery('') }
 
-  // null — сбросить («All …») и закрыть список; значение — добавить/убрать.
-  // Первый выбор (когда ещё ничего не выбрано) закрывает список — обычно ищут
-  // одну модель/цвет. Если уже что-то выбрано — список остаётся открытым,
-  // чтобы можно было набрать несколько
-  function handleModelFilter(m) {
-    const first = modelFilter.length === 0
-    setModelFilter(prev => m === null ? [] : toggle(prev, m))
+  // радар: выбор применяется разом кнопкой внизу
+  function applyModels(list) {
+    setModelFilter(list)
     setPage(1)
-    if (m === null || first) openModel(false)
+    openModel(false)
   }
 
+  // цвет: null — сбросить («All colors») и закрыть список; значение — добавить/убрать.
+  // Первый выбор (когда ещё ничего не выбрано) закрывает список — обычно ищут один
+  // цвет. Если уже что-то выбрано — список остаётся открытым, чтобы набрать несколько
   function handleBackdropFilter(b) {
     const first = backdropFilter.length === 0
     setBackdropFilter(prev => b === null ? [] : toggle(prev, b))
@@ -212,6 +205,19 @@ export default function CollectionListings({ col, onBack }) {
     <div style={{ background: '#080808', height: '100svh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
       {BG}
 
+      {radarOpen && (
+        <ModelRadar
+          title={col.name}
+          models={models}
+          rarity={rarity}
+          selected={modelFilter}
+          icons={modelIcons}
+          colorActive={backdropFilter.length > 0}
+          onApply={applyModels}
+          onClose={() => openModel(false)}
+        />
+      )}
+
       {sheetModel && (
         <ModelsSheet
           title={col.name}
@@ -226,12 +232,10 @@ export default function CollectionListings({ col, onBack }) {
 
       <CollectionHeader
         col={col} total={total} onBack={onBack}
-        models={models} sortedModels={sortedModels} backdrops={backdrops} rarity={rarity}
-        modelIcons={modelIcons}
+        models={models} backdrops={backdrops}
         modelFilter={modelFilter} backdropFilter={backdropFilter}
-        handleModelFilter={handleModelFilter} handleBackdropFilter={handleBackdropFilter} resetFilters={resetFilters}
-        dropdownOpen={dropdownOpen} backdropOpen={backdropOpen} openModel={openModel} openColor={openColor}
-        modelQuery={modelQuery} setModelQuery={setModelQuery}
+        handleBackdropFilter={handleBackdropFilter} resetFilters={resetFilters}
+        radarOpen={radarOpen} backdropOpen={backdropOpen} openModel={openModel} openColor={openColor}
         backdropQuery={backdropQuery} setBackdropQuery={setBackdropQuery}
       />
 
@@ -239,7 +243,7 @@ export default function CollectionListings({ col, onBack }) {
           карточку под ним. Подложка внутри шапки этого не умеет: из-за backdropFilter шапки её
           position: fixed накрывает только саму шапку. Эта — поверх списка (zIndex 10),
           но под шапкой со списками (zIndex 20). */}
-      {(dropdownOpen || backdropOpen) && (
+      {backdropOpen && (
         <div
           onClick={() => { openModel(false); openColor(false) }}
           style={{ position: 'fixed', inset: 0, zIndex: 15 }}

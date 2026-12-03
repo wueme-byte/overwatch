@@ -63,3 +63,37 @@ def test_build_then_ready_and_old_removed(tmp_path, monkeypatch):
     assert not (tmp_path / "pet-snakes-aaaaaaaaaaaa.webp").exists()      # старая убрана
     assert (tmp_path / "pet-snakes-2-bbbbbbbbbbbb.webp").exists()         # чужая не тронута
     assert json.loads((tmp_path / name.replace(".webp", ".json")).read_text())["tile"] == sprites.TILE
+
+
+def test_prebuild_all_builds_missing_and_skips_ready(tmp_path, monkeypatch):
+    monkeypatch.setattr(sprites, "DIR", tmp_path)
+    monkeypatch.setattr(sprites, "LOOP_PAUSE", 0)
+    built = []
+
+    async def fake_fetch(address, gift, models):
+        built.append(gift)
+        return [_png((0, 0, 255, 255)) for _ in models]
+
+    async def fake_names(session):
+        return {}
+
+    async def fake_resolve(session, by_norm, name, address):
+        return name[:-1]          # "Pet Snakes" → "Pet Snake"
+
+    class FakeRedis:
+        data = {"nft:rarity:Pet Snakes": {"A": "1%", "B": "2%", "__changes": "1"},
+                "nft:rarity:Pool Floats": {"X": "3%", "__changes": "1"},
+                "nft:rarity:Empty Ones": {"__changes": "1"}}
+
+        async def hgetall(self, key):
+            return dict(self.data.get(key, {}))
+    monkeypatch.setattr(sprites, "_fetch_icons", fake_fetch)
+    monkeypatch.setattr(sprites.giftnames, "fetch_gift_names", fake_names)
+    monkeypatch.setattr(sprites.giftnames, "resolve", fake_resolve)
+    cols = [{"name": "Pet Snakes", "address": "EQ1"}, {"name": "Pool Floats", "address": "EQ2"},
+            {"name": "Empty Ones", "address": "EQ3"}]
+    assert asyncio.run(sprites.prebuild_all(FakeRedis(), cols)) == 2
+    assert built == ["Pet Snake", "Pool Float"]
+    # второй проход: всё уже готово — ничего не качает
+    assert asyncio.run(sprites.prebuild_all(FakeRedis(), cols)) == 0
+    assert built == ["Pet Snake", "Pool Float"]

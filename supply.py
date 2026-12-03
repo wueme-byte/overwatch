@@ -20,50 +20,18 @@ from pathlib import Path
 import aiohttp
 from redis.asyncio import Redis
 
-from config.settings import settings
+import giftnames
 import logging
 log = logging.getLogger("Supply")
 
 KEY = "nft:supply"
 SEED_FILE = "supply_seed.json"
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
 
 PAUSE = 1.5            # между запросами к t.me
 COOLDOWN = 90          # t.me отдал заглушку — ждём
 REFRESH_EVERY = 86400  # полный обход раз в сутки
 
 _QTY = re.compile(r"<th>Quantity</th><td>([^<]*)")
-
-
-def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", s.lower().replace("’", "'"))
-
-
-def _slug(gift: str) -> str:
-    # "B-Day Candle" → "BDayCandle", "Durov's Cap" → "DurovsCap"
-    return re.sub(r"[^A-Za-z0-9]", "", gift)
-
-
-async def _gift_names(session: aiohttp.ClientSession) -> dict[str, str]:
-    """Имена подарков в ед. числе (как в ссылках t.me): норма → имя."""
-    async with session.get("https://api.changes.tg/gifts", timeout=aiohttp.ClientTimeout(total=15)) as resp:
-        gifts: list[str] = await resp.json(content_type=None)
-    return {_norm(g): g for g in gifts}
-
-
-async def _gift_from_getgems(session: aiohttp.ClientSession, address: str) -> str | None:
-    """Запасной путь: имя подарка из имени любого лота ("Myth Mask #94303" → "Myth Mask")."""
-    headers = {"Authorization": f"Bearer {settings.GETGEMS_API_KEY}"} if settings.GETGEMS_API_KEY else {}
-    try:
-        async with session.get(f"{GETGEMS_API}/nfts/on-sale/{address}", params={"limit": 1},
-                               headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-            if resp.status != 200:
-                return None
-            items = ((await resp.json()).get("response") or {}).get("items") or []
-    except Exception:
-        return None
-    name = (items[0].get("name") or "") if items else ""
-    return name.split(" #")[0].strip() if "#" in name else None
 
 
 async def _fetch_supply(session: aiohttp.ClientSession, gift: str) -> tuple[str, int | None]:
@@ -94,7 +62,7 @@ async def collect(redis: Redis, collections: list[dict], only_missing: bool = Fa
     found: dict[str, int] = {}
     async with aiohttp.ClientSession() as session:
         try:
-            by_norm = await _gift_names(session)
+            by_norm = await giftnames.fetch_gift_names(session)
         except Exception as e:
             log.warning(f"changes.tg gifts: {e}")
             by_norm = {}
@@ -103,10 +71,7 @@ async def collect(redis: Redis, collections: list[dict], only_missing: bool = Fa
             name, address = col.get("name", ""), col.get("address", "")
             if not name or (only_missing and name in known):
                 continue
-            n = _norm(name)
-            # "Myth Masks" → "Myth Mask", "Hex Pots" → "Hex Pot", "Jingle Bells" как есть
-            gift = by_norm.get(n) or by_norm.get(n[:-1]) or by_norm.get(n[:-2]) \
-                or await _gift_from_getgems(session, address)
+            gift = await giftnames.resolve(session, by_norm, name, address)
             if not gift:
                 log.warning(f"{name}: gift name not resolved")
                 continue
