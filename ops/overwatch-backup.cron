@@ -1,0 +1,3 @@
+# Резервная копия истории флора — каждый день в 03:30 UTC (ops/backup-history.sh).
+# Установка на сервере: cp ops/overwatch-backup.cron /etc/cron.d/overwatch-backup
+30 3 * * * root sh /root/overwatch/ops/backup-history.sh >> /var/log/overwatch-backup.log 2>&1
