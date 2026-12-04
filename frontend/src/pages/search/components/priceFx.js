@@ -94,10 +94,16 @@ export async function playPriceFx(host, dir) {
 export const priceColor = dir => (dir === 'down' ? GREEN : RED)
 
 // цифры бегут от старой цены к новой, как на табло (React потом пишет ту же новую цену)
+// копейки в цене: мельче и тише целой части (ListingCard рисует цену так же)
+export const DEC_STYLE = { fontSize: '.68em', opacity: 0.62, marginLeft: 1 }
+
 // Цифры цены перелистываются, как на табло котировок: подорожал — новые цифры приходят
 // снизу и уходят вверх, подешевел — падают сверху. Листаются только изменившиеся разряды,
-// волной слева направо. Текст цены по-прежнему пишет React — мы на время анимации делаем
-// его прозрачным и кладём поверх слой с колонками цифр (только transform — дёшево для телефона).
+// волной слева направо. Текст цены пишет React — мы на время анимации делаем его прозрачным
+// и кладём поверх слой ТОЙ ЖЕ разметки (целая часть + мелкие копейки), где изменившаяся
+// цифра — окошко с лентой из двух цифр. Окошко — inline-block с невидимой новой цифрой внутри
+// (она держит ширину и базовую линию), лента поверх неё absolute и обрезается clip-path:
+// так мелкие копейки стоят на одной линии с крупными цифрами. Двигается только transform.
 const ROLL_MS = 520
 const ROLL_STEP = 45
 export function rollDigits(el, from, to, dir) {
@@ -106,40 +112,48 @@ export function rollDigits(el, from, to, dir) {
   const a = from.padStart(n), b = to.padStart(n)
   const roll = document.createElement('span')
   Object.assign(roll.style, {
-    position: 'absolute', right: '0', top: '50%', transform: 'translateY(-50%)',
-    display: 'inline-flex', color: '#ffffff', lineHeight: '1.2', whiteSpace: 'pre', pointerEvents: 'none', fontVariantNumeric: 'tabular-nums',
+    position: 'absolute', right: '0', top: '0', lineHeight: '1.2', color: '#ffffff',
+    whiteSpace: 'pre', pointerEvents: 'none', fontVariantNumeric: 'tabular-nums',
   })
+  const intPart = document.createElement('span')
+  const decPart = document.createElement('span')
+  Object.assign(decPart.style, { fontSize: DEC_STYLE.fontSize, opacity: String(DEC_STYLE.opacity), marginLeft: `${DEC_STYLE.marginLeft}px` })
+  roll.append(intPart, decPart)
   let k = 0
   const anims = []
   for (let i = 0; i < n; i++) {
+    const part = i >= n - 3 ? decPart : intPart      // последние 3 знака — «.15»
+    if (a[i] === b[i]) { part.append(b[i]); continue }
     const cell = document.createElement('span')
-    if (a[i] === b[i]) {
-      cell.textContent = b[i]
-      roll.appendChild(cell)
-      continue
-    }
-    Object.assign(cell.style, { display: 'inline-block', height: '1.2em', overflow: 'hidden', verticalAlign: 'top' })
+    Object.assign(cell.style, { position: 'relative', display: 'inline-block', clipPath: 'inset(0)' })
+    const hold = document.createElement('span')
+    hold.style.visibility = 'hidden'
+    hold.textContent = b[i] === ' ' ? '\u00a0' : b[i]
     const strip = document.createElement('span')
-    strip.style.display = 'block'
+    Object.assign(strip.style, { position: 'absolute', left: '0', top: '0', width: '100%' })
     // подорожал: [старая, новая] и едем вверх; подешевел: [новая, старая] и едем вниз
     for (const ch of dir === 'up' ? [a[i], b[i]] : [b[i], a[i]]) {
       const line = document.createElement('span')
-      Object.assign(line.style, { display: 'block', height: '1.2em' })
+      Object.assign(line.style, { display: 'block', height: '1.2em', textAlign: 'center' })
       line.textContent = ch === ' ' ? '\u00a0' : ch
       strip.appendChild(line)
     }
-    cell.appendChild(strip)
-    roll.appendChild(cell)
+    cell.append(hold, strip)
+    part.appendChild(cell)
     const frames = dir === 'up'
       ? [{ transform: 'translateY(0)' }, { transform: 'translateY(-1.2em)' }]
       : [{ transform: 'translateY(-1.2em)' }, { transform: 'translateY(0)' }]
     anims.push(strip.animate(frames, { duration: ROLL_MS, delay: k++ * ROLL_STEP, easing: 'cubic-bezier(.25,1.25,.45,1)', fill: 'both' }))
   }
+  // свечение (у Best Price) переносим на слой: у прозрачного текста оно осталось бы «призраком»
+  roll.style.textShadow = getComputedStyle(el).textShadow
   el.style.color = 'transparent'
+  el.style.textShadow = 'none'
   el.appendChild(roll)
   Promise.allSettled(anims.map(x => x.finished)).then(() => {
     roll.remove()
     el.style.color = ''
+    el.style.textShadow = ''
   })
 }
 

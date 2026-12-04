@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, memo } from 'react'
 import { FATE_ANIM, enter } from './fate'
-import { playPriceFx, priceColor, rollDigits, popIn, shine } from './priceFx'
+import { playPriceFx, priceColor, rollDigits, popIn, shine, DEC_STYLE } from './priceFx'
 import { backdropCss } from '../../../lib/backdropColors'
 import { rarityColor } from '../../../lib/rarity'
 import ModelIcon from './ModelIcon'
@@ -54,6 +54,12 @@ const MARKETS = {
     bold: true,
   },
 }
+
+const OW_PURPLE = '#8b5cf6'
+// шрифт цены: Manrope 800, крупно; копейки — DEC_STYLE (priceFx.js).
+// У Best Price цена крупнее и с мягким фиолетовым свечением (04.12.2026)
+const PRICE_FONT = { fontSize: 19, fontWeight: 800, color: '#ffffff', letterSpacing: '-0.4px' }
+const BEST_PRICE_FONT = { ...PRICE_FONT, fontSize: 22, letterSpacing: '-0.5px', textShadow: '0 0 14px rgba(167,139,250,0.55)' }
 
 const PILL = {
   display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -217,6 +223,7 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
       .catch(() => {})
       .then(() => onFateDoneRef.current?.(item.nft_address))
   }, [fate, item.nft_address])
+  const priceText = Number(item.price_ton).toFixed(2)
   // цена сменилась (item._price от CollectionListings): «хил» или «удар» — один раз на каждую смену
   const priceKey = item._price?.key
   const priceDir = item._price?.dir
@@ -268,10 +275,12 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
           border: isBest
             ? '1px solid rgba(139,92,246,0.35)'
             : '1px solid rgba(255,255,255,0.07)',
-          borderLeft: `3px solid rgba(${market.rgb},0.85)`,
+          // верхняя Best Price — своя фиолетовая полоска Overwatch, какой бы ни был маркет (04.12.2026)
+          borderLeft: isBest ? `3px solid ${OW_PURPLE}` : `3px solid rgba(${market.rgb},0.85)`,
+          boxShadow: isBest ? '-2px 0 12px -4px rgba(139,92,246,0.9)' : 'none',
           overflow: 'hidden',
           textDecoration: 'none',
-          transition: 'background 150ms ease',
+          transition: 'background 150ms ease, border-color 300ms ease, box-shadow 300ms ease',
           WebkitTapHighlightColor: 'transparent',
         }}
         onTouchStart={e => e.currentTarget.style.background = isBest ? 'rgba(109,40,217,0.25)' : 'rgba(255,255,255,0.06)'}
@@ -319,7 +328,7 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
           {starsPrice ? (
             // лот маркета Telegram продаётся за звёзды — цена в звёздах вместо TON
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px', fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ ...(isBest ? BEST_PRICE_FONT : PRICE_FONT), fontVariantNumeric: 'tabular-nums' }}>
                 {starsPrice.toLocaleString('en-US')}
               </span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="#f5c451" role="img" aria-label="Stars" style={{ display: 'block', flexShrink: 0 }}>
@@ -329,12 +338,15 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px' }}>
-                {/* relative — сюда кладётся слой перелистывания цифр (rollDigits) */}
-                <span ref={priceRef} style={{ position: 'relative', display: 'inline-block', fontVariantNumeric: 'tabular-nums' }}>{Number(item.price_ton).toFixed(2)}</span>
+              <span style={isBest ? BEST_PRICE_FONT : PRICE_FONT}>
+                {/* «финансовая» цена: целая часть крупно, копейки мельче и тише (вариант 2, 04.12.2026).
+                    relative — сюда кладётся слой перелистывания цифр (rollDigits) той же разметки */}
+                <span ref={priceRef} style={{ position: 'relative', display: 'inline-block', lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
+                  <span>{priceText.slice(0, -3)}</span><span style={DEC_STYLE}>{priceText.slice(-3)}</span>
+                </span>
               </span>
               {/* логотип GRAM вместо подписи «TON» */}
-              <img src={gramLogo} alt="GRAM" title="GRAM" style={{ width: 15, height: 15, display: 'block', flexShrink: 0 }} />
+              <img src={gramLogo} alt="GRAM" title="GRAM" style={{ width: isBest ? 17 : 15, height: isBest ? 17 : 15, display: 'block', flexShrink: 0 }} />
             </div>
           )}
           <div style={{ display: 'flex', gap: 4 }}>
