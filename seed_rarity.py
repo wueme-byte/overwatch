@@ -16,10 +16,12 @@ import aiohttp
 from redis.asyncio import from_url
 
 from config.settings import settings
+import net
+from net import GETGEMS_API
 from rarity import KEY, DONE_MARK, apply_changes
+from orchestrator import COLLECTIONS_CACHE_KEY
 
 SEED_FILE = "rarity_seed.json"
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
 
 
 def _norm(s: str) -> str:
@@ -28,9 +30,8 @@ def _norm(s: str) -> str:
 
 async def gift_name_from_getgems(session: aiohttp.ClientSession, address: str) -> str | None:
     """Имя подарка из имени любого лота: "Myth Mask #94303" → "Myth Mask"."""
-    headers = {"Authorization": f"Bearer {settings.GETGEMS_API_KEY}"} if settings.GETGEMS_API_KEY else {}
     for path in (f"/nfts/on-sale/{address}", f"/nfts/collection/{address}"):
-        async with session.get(f"{GETGEMS_API}{path}", params={"limit": 1}, headers=headers,
+        async with session.get(f"{GETGEMS_API}{path}", params={"limit": 1}, headers=net.gg_headers(),
                                timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status != 200:
                 continue
@@ -42,7 +43,7 @@ async def gift_name_from_getgems(session: aiohttp.ClientSession, address: str) -
 
 async def main():
     redis = from_url(settings.REDIS_URL, decode_responses=True)
-    collections = json.loads(await redis.get("nft:collections") or "[]")
+    collections = json.loads(await redis.get(COLLECTIONS_CACHE_KEY) or "[]")
     if not collections:
         raise SystemExit("Нет кэша коллекций — открой /collections и запусти снова")
 

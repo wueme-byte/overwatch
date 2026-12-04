@@ -10,9 +10,8 @@ import re
 
 import aiohttp
 
-from config.settings import settings
-
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
+import net
+from net import GETGEMS_API
 
 
 def norm(s: str) -> str:
@@ -28,10 +27,9 @@ async def fetch_gift_names(session: aiohttp.ClientSession) -> dict[str, str]:
 
 async def gift_from_getgems(session: aiohttp.ClientSession, address: str) -> str | None:
     """Запасной путь: имя подарка из имени любого лота коллекции."""
-    headers = {"Authorization": f"Bearer {settings.GETGEMS_API_KEY}"} if settings.GETGEMS_API_KEY else {}
     try:
         async with session.get(f"{GETGEMS_API}/nfts/on-sale/{address}", params={"limit": 1},
-                               headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                               headers=net.gg_headers(), timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status != 200:
                 return None
             items = ((await resp.json()).get("response") or {}).get("items") or []

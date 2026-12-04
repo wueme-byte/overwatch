@@ -39,6 +39,8 @@ from PIL import Image
 from redis.asyncio import Redis
 
 import giftnames
+import net
+from jobs import start_once
 from rarity import KEY as RARITY_KEY, DONE_MARK, apply_changes
 import logging
 log = logging.getLogger("Sprites")
@@ -103,15 +105,9 @@ async def sprite_info(collection: str, address: str, gift: str, models: list[str
 def _start_build(collection: str, address: str, gift: str, models: list[str]) -> asyncio.Task | None:
     """Сборка в фоне; одна на картинку, даже если просят сразу несколько."""
     key = _paths(collection, models)[0].name
-    task = _building.get(key)
-    if task is not None and not task.done():
-        return task
-    if time.time() - _failed_at.get(key, 0) < RETRY_AFTER:
-        return None
-    task = asyncio.ensure_future(_build(collection, address, gift, models))
-    _building[key] = task
-    task.add_done_callback(lambda t: _building.pop(key, None))
-    return task
+    if key not in _building and time.time() - _failed_at.get(key, 0) < RETRY_AFTER:
+        return None                     # недавно не вышло — не долбим источники
+    return start_once(_building, key, lambda: _build(collection, address, gift, models))
 
 
 async def _collection_models(redis: Redis, collection: str, gift: str | None) -> list[str]:
@@ -125,28 +121,28 @@ async def _collection_models(redis: Redis, collection: str, gift: str | None) ->
 async def prebuild_all(redis: Redis, collections: list[dict]) -> int:
     """Собрать недостающие картинки всех коллекций, по одной. Возвращает, сколько собрано."""
     built = 0
-    async with aiohttp.ClientSession() as session:
+    session = net.session()
+    try:
+        by_norm = await giftnames.fetch_gift_names(session)
+    except Exception as e:
+        log.warning(f"changes.tg gifts: {e}")
+        by_norm = {}
+    for col in collections:
+        name, address = col.get("name", ""), col.get("address", "")
+        if not name or not address:
+            continue
         try:
-            by_norm = await giftnames.fetch_gift_names(session)
-        except Exception as e:
-            log.warning(f"changes.tg gifts: {e}")
-            by_norm = {}
-        for col in collections:
-            name, address = col.get("name", ""), col.get("address", "")
-            if not name or not address:
+            gift = await giftnames.resolve(session, by_norm, name, address)
+            models = await _collection_models(redis, name, gift)
+            if not models or _paths(name, models)[1].is_file():
                 continue
-            try:
-                gift = await giftnames.resolve(session, by_norm, name, address)
-                models = await _collection_models(redis, name, gift)
-                if not models or _paths(name, models)[1].is_file():
-                    continue
-                task = _start_build(name, address, gift or "", models)
-                if task is not None:
-                    await task
-                    built += 1
-            except Exception as e:
-                log.warning(f"{name}: {type(e).__name__}: {e}")
-            await asyncio.sleep(LOOP_PAUSE)
+            task = _start_build(name, address, gift or "", models)
+            if task is not None:
+                await task
+                built += 1
+        except Exception as e:
+            log.warning(f"{name}: {type(e).__name__}: {e}")
+        await asyncio.sleep(LOOP_PAUSE)
     return built
 
 
@@ -166,7 +162,7 @@ async def sprites_loop(redis: Redis, get_collections) -> None:
 
 async def _download(session: aiohttp.ClientSession, url: str) -> bytes | None:
     try:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+        async with session.get(url, headers=net.BROWSER_UA, timeout=aiohttp.ClientTimeout(total=20)) as resp:
             if resp.status != 200 or (resp.content_length or 0) > MAX_IMAGE:
                 return None
             # читаем до конца (content.read(n) отдаёт лишь то, что уже пришло — картинка
@@ -185,7 +181,6 @@ async def _download(session: aiohttp.ClientSession, url: str) -> bytes | None:
 async def _fetch_icons(address: str, gift: str, models: list[str]) -> list[bytes | None]:
     """Иконка каждой модели: GetGems (лёгкая webp), нет — cdn.changes.tg (большой PNG)."""
     sem = asyncio.Semaphore(CONCURRENCY)
-    headers = {"User-Agent": "Mozilla/5.0"}
 
     async def one(session, model: str) -> bytes | None:
         async with sem:
@@ -197,13 +192,13 @@ async def _fetch_icons(address: str, gift: str, models: list[str]) -> list[bytes
                     gift=quote(gift), model=quote(model.replace("’", "'"))))
             return data
 
-    async with aiohttp.ClientSession(headers=headers) as session:
-        icons = await asyncio.gather(*(one(session, m) for m in models))
-        # сеть иногда сбоит — не скачавшиеся пробуем ещё раз
-        for i, m in enumerate(models):
-            if icons[i] is None:
-                icons[i] = await one(session, m)
-        return icons
+    session = net.session()
+    icons = await asyncio.gather(*(one(session, m) for m in models))
+    # сеть иногда сбоит — не скачавшиеся пробуем ещё раз
+    for i, m in enumerate(models):
+        if icons[i] is None:
+            icons[i] = await one(session, m)
+    return icons
 
 
 def compose(icons: list[bytes | None]) -> tuple[bytes, list[int]]:
@@ -265,23 +260,18 @@ async def model_image(collection: str, address: str, gift: str, model: str) -> P
     if path.is_file():
         return path
     key = str(path)
-    task = _large_jobs.get(key)
-    if task is None or task.done():
-        task = asyncio.ensure_future(_build_large(path, address, gift, model))
-        _large_jobs[key] = task
-        task.add_done_callback(lambda t: _large_jobs.pop(key, None))
-    return await asyncio.shield(task)
+    return await asyncio.shield(start_once(_large_jobs, key, lambda: _build_large(path, address, gift, model)))
 
 
 async def _build_large(path: Path, address: str, gift: str, model: str) -> Path | None:
-    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as session:
-        # оригинал changes.tg крупный; иконка GetGems (128 px) — запасной вариант
-        data = None
-        if gift:
-            data = await _download(session, CHANGES_PNG.format(gift=quote(gift), model=quote(model.replace("’", "'"))))
-        if data is None:
-            b64 = base64.b64encode(model.encode()).decode()
-            data = await _download(session, GETGEMS_ICON.format(address=address, b64=b64))
+    session = net.session()
+    # оригинал changes.tg крупный; иконка GetGems (128 px) — запасной вариант
+    data = None
+    if gift:
+        data = await _download(session, CHANGES_PNG.format(gift=quote(gift), model=quote(model.replace("’", "'"))))
+    if data is None:
+        b64 = base64.b64encode(model.encode()).decode()
+        data = await _download(session, GETGEMS_ICON.format(address=address, b64=b64))
     if data is None:
         return None
     try:

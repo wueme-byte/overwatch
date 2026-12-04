@@ -30,13 +30,17 @@ import asyncio
 import json
 import time
 from collections import deque
+from contextlib import suppress
 from decimal import Decimal
 
 import aiohttp
 
 from config.settings import settings
-from fetchers.getgems import GETGEMS_API, GetGemsClient, _cursor_price
+import net
+from net import GETGEMS_API
+from fetchers.getgems import GetGemsClient, _cursor_price
 from models import Marketplace
+from jobs import start_once
 import logging
 log = logging.getLogger("FirstPage")
 
@@ -69,13 +73,6 @@ def _take_slot() -> bool:
     return True
 
 
-def _headers() -> dict:
-    h = {"Accept": "application/json"}
-    if settings.GETGEMS_API_KEY:
-        h["Authorization"] = f"Bearer {settings.GETGEMS_API_KEY}"
-    return h
-
-
 def _ton_price(item: dict) -> str | None:
     """Цена лота в TON строкой ('7.65'); None — нет продажи или не в TON."""
     sale = item.get("sale") or {}
@@ -89,7 +86,7 @@ async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list
     цены в TON {адрес: '7.65'})."""
     async with session.get(
         f"{GETGEMS_API}/nfts/on-sale/{col_addr}",
-        params={"limit": 100}, headers=_headers(),
+        params={"limit": 100}, headers=net.gg_headers(),
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
         resp.raise_for_status()
@@ -110,7 +107,7 @@ async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list
 async def _sale_price(session: aiohttp.ClientSession, addr: str) -> str | None:
     """Текущая цена лота по /nft/<адрес>; None — уже не продаётся (или не в TON)."""
     async with session.get(
-        f"{GETGEMS_API}/nft/{addr}", headers=_headers(),
+        f"{GETGEMS_API}/nft/{addr}", headers=net.gg_headers(),
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
         resp.raise_for_status()
@@ -150,41 +147,39 @@ async def _fetch(redis, col_addr: str) -> dict:
         seen, memo = {}, {}
     now = _now()
     memo = {a: v for a, v in memo.items() if now - v[1] < MEMO_TTL}
-    async with aiohttp.ClientSession() as session:
-        try:
-            twins = await GetGemsClient(session, settings.GETGEMS_API_KEY).twin_addresses(col_addr)
-        except Exception:
-            twins = []
-        cols = [col_addr, *twins]
-        results = await asyncio.gather(*(_one_page(session, a) for a in cols), return_exceptions=True)
-        pages, prices = {}, {}
-        for col, r in zip(cols, results):
-            if isinstance(r, Exception):
-                if col == col_addr:
-                    raise r
-                log.warning(f"первая страница двойника {col[:10]}...: {r}")
-            else:
-                pages[col] = (set(r[0]), r[1])
-                prices.update(r[2])
-        candidates, seen = _compare(seen, pages, now)
-
-        # пропал со страницы — продан/снят или просто подорожал? Спрашиваем сам лот.
-        # Не успели проверить (лимит) — не решаем: лот остаётся в seen, проверим в следующий раз
-        for addr in candidates[:MAX_RECHECK]:
-            if not _take_slot():
-                break
-            try:
-                price = await _sale_price(session, addr)
-            except Exception as e:
-                log.warning(f"проверка лота {addr[:10]}...: {e}")
-                break
-            seen.pop(addr, None)               # решили — больше не отслеживаем
-            memo[addr] = [price, now]          # None — снят с продажи, иначе новая цена
+    session = net.session()
     try:
+        twins = await GetGemsClient(session, settings.GETGEMS_API_KEY).twin_addresses(col_addr)
+    except Exception:
+        twins = []
+    cols = [col_addr, *twins]
+    results = await asyncio.gather(*(_one_page(session, a) for a in cols), return_exceptions=True)
+    pages, prices = {}, {}
+    for col, r in zip(cols, results):
+        if isinstance(r, Exception):
+            if col == col_addr:
+                raise r
+            log.warning(f"первая страница двойника {col[:10]}...: {r}")
+        else:
+            pages[col] = (set(r[0]), r[1])
+            prices.update(r[2])
+    candidates, seen = _compare(seen, pages, now)
+
+    # пропал со страницы — продан/снят или просто подорожал? Спрашиваем сам лот.
+    # Не успели проверить (лимит) — не решаем: лот остаётся в seen, проверим в следующий раз
+    for addr in candidates[:MAX_RECHECK]:
+        if not _take_slot():
+            break
+        try:
+            price = await _sale_price(session, addr)
+        except Exception as e:
+            log.warning(f"проверка лота {addr[:10]}...: {e}")
+            break
+        seen.pop(addr, None)               # решили — больше не отслеживаем
+        memo[addr] = [price, now]          # None — снят с продажи, иначе новая цена
+    with suppress(Exception):
         await redis.setex(seen_key, SEEN_TTL, json.dumps(seen))
         await redis.setex(memo_key, MEMO_TTL, json.dumps(memo))
-    except Exception:
-        pass
     gone = [a for a, (price, _) in memo.items() if price is None and a not in prices]
     # свежая цена со страницы важнее запомненной
     return {"gone": gone, "prices": {**{a: p for a, (p, _) in memo.items() if p}, **prices}}
@@ -193,29 +188,22 @@ async def _fetch(redis, col_addr: str) -> dict:
 async def first_page(redis, col_addr: str) -> dict | None:
     """Свежая сверка первой страницы (кэш FIRST_PAGE_TTL, один запрос на всех). None — не вышло."""
     key = f"nft:firstpage:{col_addr}"
-    try:
+    with suppress(Exception):
         cached = await redis.get(key)
         if cached:
             return json.loads(cached)
-    except Exception:
-        pass
-    task = _inflight.get(col_addr)
-    if task is None:
-        if not _take_slot():
-            log.info("первая страница: потолок запросов, пропускаю")
-            return None
-        task = asyncio.ensure_future(_fetch(redis, col_addr))
-        _inflight[col_addr] = task
-        task.add_done_callback(lambda t, a=col_addr: _inflight.pop(a, None))
+    # новую сверку — только если есть место в потолке; идущую ждём без счёта
+    if col_addr not in _inflight and not _take_slot():
+        log.info("первая страница: потолок запросов, пропускаю")
+        return None
+    task = start_once(_inflight, col_addr, lambda: _fetch(redis, col_addr))
     try:
         page = await asyncio.shield(task)
     except Exception as e:
         log.warning(f"первая страница {col_addr[:10]}... не загрузилась: {e}")
         return None
-    try:
+    with suppress(Exception):
         await redis.setex(key, FIRST_PAGE_TTL, json.dumps(page))
-    except Exception:
-        pass
     return page
 
 

@@ -11,6 +11,8 @@ import time
 from urllib.parse import quote
 
 import aiohttp
+import net
+from jobs import start_once
 from redis.asyncio import Redis
 
 from models.nft import NFTListing
@@ -43,7 +45,7 @@ async def _fetch_model_pct(session: aiohttp.ClientSession, name: str) -> tuple[s
     ("throttled", None) — t.me притормаживает, надо подождать."""
     url = f"https://t.me/nft/{gift_slug(name)}"
     try:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as resp:
+        async with session.get(url, headers=net.BROWSER_UA, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as resp:
             if resp.status != 200:
                 return "missing", None   # 302 на telegram.org
             html = await resp.text()
@@ -96,8 +98,8 @@ async def _fill_round(redis: Redis, collection: str, samples: dict[str, list[str
                     stop.set()
                     return
 
-    async with aiohttp.ClientSession(headers={"User-Agent": "Mozilla/5.0"}) as session:
-        await asyncio.gather(*(one(m, n) for m, n in samples.items()))
+    session = net.session()
+    await asyncio.gather(*(one(m, n) for m, n in samples.items()))
 
     if stop.is_set():
         _cooldown_until = time.time() + COOLDOWN
@@ -125,11 +127,10 @@ async def _from_changes(gift_name: str) -> tuple[dict[str, str], set[str]] | Non
     """(модель -> "0.3%" | "Legendary", множество крафтовых) или None при сбое."""
     url = CHANGES_API.format(quote(gift_name))
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-                if resp.status != 200:
-                    return None
-                data = await resp.json(content_type=None)
+        async with net.session().get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json(content_type=None)
     except Exception as e:
         log.warning(f"changes.tg {gift_name}: {e}")
         return None
@@ -189,11 +190,9 @@ async def model_rarity(redis: Redis, collection: str, listings: list[NFTListing]
             if len(names) < TRIES_PER_MODEL:
                 names.append(l.name)
 
-    running = _filling.get(collection)
-    if samples and (running is None or running.done()):
-        task = asyncio.ensure_future(_fill(redis, collection, samples))
-        _filling[collection] = task
-        task.add_done_callback(lambda t: t.cancelled() or t.exception() and log.warning(f"{collection}: fill failed: {t.exception()}"))
+    if samples:
+        start_once(_filling, collection, lambda: _fill(redis, collection, samples),
+                   log=log, what=f"{collection}: сбор редкости")
     return {m: v for m, v in known.items() if not m.startswith("__")}
 
 

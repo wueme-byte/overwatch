@@ -56,3 +56,11 @@ def no_first_page(monkeypatch):
     async def _none(redis, col_addr):
         return None
     monkeypatch.setattr(live, "first_page", _none)
+
+
+@pytest.fixture(autouse=True)
+def no_real_http(monkeypatch):
+    """Тесты в сеть не ходят: вместо общей HTTP-сессии (net.py) — пустышка,
+    чтобы не открывать настоящую сессию и не оставлять её незакрытой."""
+    import net
+    monkeypatch.setattr(net, "session", lambda: object())

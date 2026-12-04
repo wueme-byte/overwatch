@@ -23,14 +23,14 @@ import aiohttp
 from redis.asyncio import Redis
 
 import history
-from config.settings import settings
+import net
+from net import GETGEMS_API
 from fetchers.getgems import _external_marketplace
 from fetchers.telegram import telegram_market
 import logging
 log = logging.getLogger("Floor")
 
 KEY = "nft:floor"
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
 PAUSE = 2.5  # между коллекциями: и GetGems, и Telegram (125 запросов подряд к Telegram ловили FLOOD_WAIT)
 REFRESH = 15 * 60
 PEEK = 100  # лотов на странице
@@ -69,13 +69,12 @@ async def _floors_of(session: aiohttp.ClientSession, address: str) -> dict[str, 
 
 
 async def _on_sale_page(session: aiohttp.ClientSession, address: str, cursor: str | None) -> dict | None:
-    headers = {"Authorization": f"Bearer {settings.GETGEMS_API_KEY}"} if settings.GETGEMS_API_KEY else {}
     params = {"limit": PEEK}
     if cursor:
         params["after"] = cursor
     for attempt in range(3):
         async with session.get(f"{GETGEMS_API}/nfts/on-sale/{address}", params=params,
-                               headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                               headers=net.gg_headers(), timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status == 429:
                 await asyncio.sleep(5 * (attempt + 1))
                 continue
@@ -103,29 +102,29 @@ def _add_prices(out: dict[str, Decimal], items: list[dict]) -> None:
 async def collect(redis: Redis, collections: list[dict]) -> int:
     done = 0
     snapshots: dict[str, dict[str, Decimal]] = {}
-    async with aiohttp.ClientSession() as session:
-        for col in collections:
-            name, address = col.get("name", ""), col.get("address", "")
-            if not name or not address:
-                continue
-            try:
-                floors = await _floors_of(session, address)
-            except Exception as e:
-                log.warning(f"{name}: {e!r}")
-                floors = {}
-            # маркет Telegram — отдельным запросом
-            try:
-                tg = await telegram_market.floor_ton(name)
-                if tg is not None:
-                    floors["Telegram"] = tg
-            except Exception as e:
-                log.warning(f"{name} (Telegram): {type(e).__name__}: {e!r}")
-            snapshots[name] = floors
-            floor = min(floors.values()) if floors else None  # общий флор = самый дешёвый маркет
-            if floor is not None:
-                await redis.hset(KEY, name, f"{floor.normalize():f}")
-                done += 1
-            await asyncio.sleep(PAUSE)
+    session = net.session()
+    for col in collections:
+        name, address = col.get("name", ""), col.get("address", "")
+        if not name or not address:
+            continue
+        try:
+            floors = await _floors_of(session, address)
+        except Exception as e:
+            log.warning(f"{name}: {e!r}")
+            floors = {}
+        # маркет Telegram — отдельным запросом
+        try:
+            tg = await telegram_market.floor_ton(name)
+            if tg is not None:
+                floors["Telegram"] = tg
+        except Exception as e:
+            log.warning(f"{name} (Telegram): {type(e).__name__}: {e!r}")
+        snapshots[name] = floors
+        floor = min(floors.values()) if floors else None  # общий флор = самый дешёвый маркет
+        if floor is not None:
+            await redis.hset(KEY, name, f"{floor.normalize():f}")
+            done += 1
+        await asyncio.sleep(PAUSE)
     # история: ошибка записи не должна ломать флор на карточках
     try:
         rows = await asyncio.to_thread(history.save, snapshots)

@@ -7,7 +7,8 @@ from models import NFTListing, Marketplace
 import logging
 log = logging.getLogger("GetGems")
 
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
+import net
+from net import GETGEMS_API
 
 # Параллельная загрузка больших коллекций (см. GetGemsClient.get_listings)
 SEQUENTIAL_PAGES = 3          # столько страниц грузим по очереди, прежде чем делить по цене
@@ -29,44 +30,22 @@ def _normalize(s: str) -> str:
     return s.lower().replace("\u2019", "'").replace("\u2018", "'")
 
 
-# \u2500\u2500 \u0412\u043d\u0435\u0448\u043d\u0438\u0435 \u043c\u0430\u0440\u043a\u0435\u0442\u044b \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-# GetGems \u043e\u0442\u0434\u0430\u0451\u0442 \u0432 /nfts/on-sale \u0438 \u0447\u0443\u0436\u0438\u0435 \u043b\u043e\u0442\u044b: sale.type == "ExternalSale",
-# sale.link \u2014 \u043f\u0440\u044f\u043c\u0430\u044f \u0441\u0441\u044b\u043b\u043a\u0430 \u043d\u0430 \u043b\u043e\u0442 \u0432 \u043c\u0430\u0440\u043a\u0435\u0442\u0435. fullPrice \u2014 \u0441\u0443\u043c\u043c\u0430 \u0434\u043b\u044f \u043f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u044f
-# (\u0443 MRKT GetGems \u0443\u0436\u0435 \u043f\u0440\u0438\u0431\u0430\u0432\u0438\u043b \u0435\u0433\u043e 2%, \u0443 Portals \u0446\u0435\u043d\u0430 \u043a\u0430\u043a \u043d\u0430 \u0441\u0430\u043c\u043e\u043c \u043c\u0430\u0440\u043a\u0435\u0442\u0435).
 async def fetch_gift_collections(api_key: str = "") -> list[dict]:
     """Все gift-коллекции GetGems (сырые записи, вместе с двойниками).
     Бросает исключение, если GetGems ответил ошибкой или не вернул ничего —
-    чтобы вызывающий НЕ закэшировал пустой список."""
-    headers = {"Accept": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    raw: list[dict] = []
-    cursor = None
-    async with aiohttp.ClientSession() as session:
-        while True:
-            params = {"limit": 100}
-            if cursor:
-                params["after"] = cursor
-            async with session.get(
-                "https://api.getgems.io/public-api/v1/gifts/collections",
-                params=params, headers=headers,
-                timeout=aiohttp.ClientTimeout(total=15),
-            ) as resp:
-                if not resp.ok:
-                    body = (await resp.text())[:200]
-                    raise RuntimeError(f"GetGems collections HTTP {resp.status}: {body}")
-                data = await resp.json()
-            response = data.get("response", {})
-            items = response.get("items") or []
-            cursor = response.get("cursor")
-            raw.extend(items)
-            if not cursor or len(items) < 100:
-                break
+    чтобы вызывающий НЕ закэшировал пустой список.
+    Обход страниц — тот же, что у GetGemsClient (раньше был свой второй экземпляр)."""
+    client = GetGemsClient(net.session(), api_key)
+    raw = [c async for c in client._iter_collections()]
     if not raw:
         raise RuntimeError("GetGems вернул пустой список коллекций")
     return raw
 
 
+# ── Внешние маркеты ────────────────────────────────────────────────────────────
+# GetGems отдаёт в /nfts/on-sale и чужие лоты: sale.type == "ExternalSale",
+# sale.link — прямая ссылка на лот в маркете. fullPrice — сумма для покупателя
+# (у MRKT GetGems уже прибавил его 2%, у Portals цена как на самом маркете).
 # В4: бот маркетплейса на t.me → маркетплейс. Раньше ссылку проверяли «содержит ли
 # она кусок t.me/mrkt» — проходила любая строка с этим куском где угодно, в том числе
 # javascript:-ссылка. Теперь разбираем ссылку: только https, только t.me, бот — первым в пути.
@@ -87,23 +66,23 @@ def _external_marketplace(link: str) -> Marketplace | None:
     return _EXTERNAL_MARKETS.get(bot)
 
 
-# \u2500\u2500 \u041a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438-\u0434\u0432\u043e\u0439\u043d\u0438\u043a\u0438 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-# \u0423 \u043e\u0431\u044b\u0447\u043d\u043e\u0439 gift-\u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 ownerAddress == address. \u041d\u043e GetGems \u0437\u0430\u0432\u043e\u0434\u0438\u0442 \u0438 \u0441\u0432\u043e\u0438
-# \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438-\u0434\u0432\u043e\u0439\u043d\u0438\u043a\u0438 (owner \u2014 \u043a\u043e\u0448\u0435\u043b\u0451\u043a GetGems): \u043f\u043e\u0434\u0430\u0440\u043a\u0438, \u043b\u0435\u0436\u0430\u0449\u0438\u0435 \u043d\u0430 \u0435\u0433\u043e \u0440\u0435\u043b\u0435\u0435\u0440\u0435.
-# \u041f\u0440\u0438\u043c\u0435\u0440: \u00abMyth Mask\u00bb (76 \u043b\u043e\u0442\u043e\u0432, \u0442\u043e\u043b\u044c\u043a\u043e GetGems) \u043f\u0440\u0438 \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439 \u00abMyth Masks\u00bb.
-# \u0414\u0432\u043e\u0439\u043d\u0438\u043a \u043f\u0440\u044f\u0447\u0435\u0442\u0441\u044f \u0438\u0437 \u0441\u043f\u0438\u0441\u043a\u0430, \u0430 \u0435\u0433\u043e \u043b\u043e\u0442\u044b \u043f\u043e\u0434\u043c\u0435\u0448\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u0432 \u043e\u0441\u043d\u043e\u0432\u043d\u0443\u044e \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u044e.
+# ── Коллекции-двойники ─────────────────────────────────────────────────────────
+# У обычной gift-коллекции ownerAddress == address. Но GetGems заводит и свои
+# коллекции-двойники (owner — кошелёк GetGems): подарки, лежащие на его релеере.
+# Пример: «Myth Mask» (76 лотов, только GetGems) при основной «Myth Masks».
+# Двойник прячется из списка, а его лоты подмешиваются в основную коллекцию.
 
 def _stem(name: str) -> str:
-    """\u00abMyth Masks\u00bb \u0438 \u00abMyth Mask\u00bb \u2192 \u00abmyth mask\u00bb."""
+    """«Myth Masks» и «Myth Mask» → «myth mask»."""
     n = _normalize(name).strip()
     return n[:-1] if n.endswith("s") else n
 
 
 def split_twins(cols: list[dict]) -> tuple[list[dict], dict[str, list[str]]]:
-    """\u0414\u0435\u043b\u0438\u0442 \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 \u043d\u0430 \u043e\u0441\u043d\u043e\u0432\u043d\u044b\u0435 \u0438 \u0434\u0432\u043e\u0439\u043d\u0438\u043a\u0438.
+    """Делит коллекции на основные и двойники.
 
-    \u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 (\u043e\u0441\u043d\u043e\u0432\u043d\u044b\u0435 \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438, {\u0430\u0434\u0440\u0435\u0441 \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439: [\u0430\u0434\u0440\u0435\u0441\u0430 \u0434\u0432\u043e\u0439\u043d\u0438\u043a\u043e\u0432]}).
-    \u041a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u044f, \u0443 \u043a\u043e\u0442\u043e\u0440\u043e\u0439 \u043d\u0435 \u043d\u0430\u0448\u043b\u043e\u0441\u044c \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439 \u043f\u0430\u0440\u044b, \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439.
+    Возвращает (основные коллекции, {адрес основной: [адреса двойников]}).
+    Коллекция, у которой не нашлось основной пары, считается основной.
     """
     def is_own(c: dict) -> bool:
         return not c.get("ownerAddress") or c.get("ownerAddress") == c.get("address")
@@ -127,10 +106,7 @@ _collections_cache: tuple[float, list[dict]] | None = None
 class GetGemsClient:
     def __init__(self, session: aiohttp.ClientSession, api_key: str = ""):
         self.session = session
-        self.headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-        } if api_key else {"Accept": "application/json"}
+        self.headers = net.gg_headers(api_key)
 
     async def _iter_collections(self):
         """Постранично отдаёт gift-коллекции GetGems."""

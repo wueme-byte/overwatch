@@ -34,3 +34,10 @@ def test_price_display_with_usd():
         price_usd=Decimal("15.00"),
     )
     assert listing.price_display == "5.00 TON (~$15)"
+
+
+def test_supply_slug():
+    """t.me-адрес подарка для тиража: только буквы и цифры (была потеряна 03.12.2026)."""
+    from supply import _slug
+    assert _slug("B-Day Candle") == "BDayCandle"
+    assert _slug("Durov's Cap") == "DurovsCap"

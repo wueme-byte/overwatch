@@ -6,6 +6,8 @@ from collections import OrderedDict
 import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
+import net
+from jobs import start_once
 from fetchers import GetGemsClient, FragmentClient
 from fetchers.telegram import telegram_market
 from models import NFTListing, Marketplace
@@ -96,17 +98,8 @@ class NFTOrchestrator:
 
     def _start_fetch(self, collection_slug: str) -> asyncio.Task:
         """Запускает загрузку коллекции, если она ещё не идёт; возвращает задачу."""
-        task = self._inflight.get(collection_slug)
-        if task is None:
-            task = asyncio.ensure_future(self._do_fetch(collection_slug))
-            self._inflight[collection_slug] = task
-
-            def _done(t: asyncio.Task, slug=collection_slug):
-                self._inflight.pop(slug, None)
-                if not t.cancelled() and t.exception():
-                    log.warning(f"Загрузка {slug} упала: {t.exception()}")
-            task.add_done_callback(_done)
-        return task
+        return start_once(self._inflight, collection_slug, lambda: self._do_fetch(collection_slug),
+                          log=log, what=f"Загрузка {collection_slug}")
 
     async def _resolve_collection_name(self, gg: GetGemsClient, address: str) -> str:
         """Имя коллекции по адресу: сперва кэш /collections, затем GetGems.
@@ -211,114 +204,112 @@ class NFTOrchestrator:
             log.debug(f"Waiting for inflight request: {collection_slug}")
         return await asyncio.shield(self._start_fetch(collection_slug))
 
+    async def _resolve(self, gg: GetGemsClient, collection_slug: str) -> tuple[str, str]:
+        """(адрес, имя) коллекции: передан адрес — берём его, иначе ищем по имени."""
+        if collection_slug.startswith(("EQ", "UQ")) and len(collection_slug) > 40:
+            return collection_slug, await self._resolve_collection_name(gg, collection_slug)
+        result = await gg.search_collection(collection_slug)
+        if not result:
+            raise ValueError(f"Коллекция «{collection_slug}» не найдена")
+        return result
+
     async def _do_fetch(self, collection_slug: str) -> list[NFTListing]:
-        cache_key = self._cache_key(collection_slug)
-        async with aiohttp.ClientSession() as session:
-            gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
+        session = net.session()
+        gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
+        col_addr, col_name = await self._resolve(gg, collection_slug)
+        display_name = col_name or col_addr[:10] + "..."
 
-            # если передан адрес — используем напрямую, иначе ищем по имени
-            if collection_slug.startswith(("EQ", "UQ")) and len(collection_slug) > 40:
-                col_addr = collection_slug
-                col_name = await self._resolve_collection_name(gg, col_addr)
-            else:
-                result = await gg.search_collection(collection_slug)
-                if not result:
-                    raise ValueError(f"Коллекция «{collection_slug}» не найдена")
-                col_addr, col_name = result
+        # источники загружаются параллельно; ответ каждого — по его имени
+        sources = {
+            "GetGems": self._getgems_with_twins(gg, col_addr, display_name),
+            "ton": _fetch_ton_price(session),
+        }
+        frag_cookies = get_fragment_cookies()
+        if not frag_cookies:
+            log.info("Fragment cookies not configured — skipping Fragment")
+        elif not col_name:
+            # без имени Fragment вернёт чужие подарки — лучше пропустить источник
+            log.warning(f"Имя коллекции {col_addr[:10]}... не определено — Fragment пропущен")
+        else:
+            sources["Fragment"] = asyncio.wait_for(
+                FragmentClient(frag_cookies).get_listings(col_addr, col_name), timeout=FRAGMENT_TIMEOUT)
+        # внутренний маркет Telegram (отдельный маркет, свой сборщик — fetchers/telegram.py)
+        if telegram_market.enabled and col_name:
+            sources["Telegram"] = asyncio.wait_for(
+                telegram_market.get_listings(col_addr, col_name), timeout=TELEGRAM_TIMEOUT)
+        got = dict(zip(sources, await asyncio.gather(*sources.values(), return_exceptions=True)))
 
-            display_name = col_name or col_addr[:10] + "..."
-
-            tasks = [
-                self._getgems_with_twins(gg, col_addr, display_name),
-                _fetch_ton_price(session),
-            ]
-            frag_idx = None
-
-            frag_cookies = get_fragment_cookies()
-            if not frag_cookies:
-                log.info("Fragment cookies not configured — skipping Fragment")
-            elif not col_name:
-                # без имени Fragment вернёт чужие подарки — лучше пропустить источник
-                log.warning(f"Имя коллекции {col_addr[:10]}... не определено — Fragment пропущен")
-            else:
-                frag = FragmentClient(frag_cookies)
-                frag_idx = len(tasks)
-                tasks.append(asyncio.wait_for(frag.get_listings(col_addr, col_name), timeout=FRAGMENT_TIMEOUT))
-
-            # внутренний маркет Telegram (отдельный маркет, свой сборщик — fetchers/telegram.py)
-            tg_idx = None
-            if telegram_market.enabled and col_name:
-                tg_idx = len(tasks)
-                tasks.append(asyncio.wait_for(telegram_market.get_listings(col_addr, col_name), timeout=TELEGRAM_TIMEOUT))
-
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        gg_results = results[0]
-        ton_price = results[1] if isinstance(results[1], Decimal) else TON_PRICE_FALLBACK
-        if isinstance(results[1], Decimal):
+        ton_price = got["ton"] if isinstance(got["ton"], Decimal) else TON_PRICE_FALLBACK
+        if isinstance(got["ton"], Decimal):
             self.ton_price = ton_price
-        frag_results = results[frag_idx] if frag_idx is not None else []
-        tg_results = results[tg_idx] if tg_idx is not None else []
+        log.debug(f"Курс TON: ${ton_price}")
 
         # В2: последний удачный ответ Fragment и Telegram храним отдельно. Если источник
         # не ответил (таймаут, прокси, FLOOD_WAIT), берём его прошлый ответ — иначе его
         # лоты пропадали из выдачи до следующего обновления. Проданные из этой копии
         # всё равно уберёт живой опрос.
-        frag_results = await self._with_last_good("frag", "Fragment", collection_slug, display_name,
-                                                   frag_results, frag_idx is not None)
-        tg_results = await self._with_last_good("tg", "Telegram", collection_slug, display_name,
-                                                 tg_results, tg_idx is not None)
-
-        log.debug(f"Курс TON: ${ton_price}")
-
-        # Обогащаем Fragment листинги атрибутами из GetGems по совпадению имени
-        if not isinstance(gg_results, Exception) and not isinstance(frag_results, Exception):
-            gg_attrs_by_name: dict[str, dict] = {
-                l.name: l.attributes for l in gg_results if l.attributes.get("Backdrop")
-            }
-            enriched_frag = []
-            for l in frag_results:
-                if not l.attributes.get("Backdrop") and l.name in gg_attrs_by_name:
-                    gg_a = gg_attrs_by_name[l.name]
-                    merged_attrs = {**gg_a, **l.attributes}
-                    merged_model = l.model or gg_a.get("Model")
-                    l = NFTListing(**{**vars(l), "attributes": merged_attrs, "model": merged_model})
-                enriched_frag.append(l)
-            frag_results = enriched_frag
+        frag = await self._with_last_good("frag", "Fragment", collection_slug, display_name,
+                                          got.get("Fragment", []), "Fragment" in sources)
+        tg = await self._with_last_good("tg", "Telegram", collection_slug, display_name,
+                                        got.get("Telegram", []), "Telegram" in sources)
+        gg_lots = got["GetGems"]
+        if not isinstance(gg_lots, Exception) and not isinstance(frag, Exception):
+            frag = _enrich_fragment(gg_lots, frag)
 
         all_listings: list[NFTListing] = []
-        for source, result in (("GetGems", gg_results), ("Fragment", frag_results), ("Telegram", tg_results)):
+        for source, result in (("GetGems", gg_lots), ("Fragment", frag), ("Telegram", tg)):
             if isinstance(result, Exception):
                 log.warning(f"Fetcher error [{source}] ({display_name}): "
-                      f"{type(result).__name__}: {result!r}")
+                            f"{type(result).__name__}: {result!r}")
             else:
                 all_listings.extend(result)
 
-        # Один подарок — одна карточка. Ключ — название с номером («Myth Mask #43880»):
-        # номер уникален в коллекции, а адреса у одного подарка на разных маркетах разные
-        # (маркет Telegram выставляет подарки и через контракт в блокчейне, и GetGems
-        # видит тот же лот как свой). Приоритет: Fragment, затем Telegram, затем дешевле.
-        rank = {Marketplace.FRAGMENT: 0, Marketplace.TELEGRAM: 1}
-        seen: dict[str, NFTListing] = {}
-        for listing in all_listings:
-            card = listing.name if "#" in (listing.name or "") else listing.nft_address
-            cur = seen.get(card)
-            if cur is None:
-                seen[card] = listing
-                continue
-            a, b = rank.get(listing.marketplace, 9), rank.get(cur.marketplace, 9)
-            if a < b or (a == b and _usd_sort_key(listing, ton_price) < _usd_sort_key(cur, ton_price)):
-                seen[card] = listing
+        deduped = _one_card_per_gift(all_listings, ton_price)
+        await self._store(collection_slug, deduped)
+        return deduped
 
-        deduped = sorted(seen.values(), key=lambda x: _usd_sort_key(x, ton_price))
-
+    async def _store(self, collection_slug: str, deduped: list[NFTListing]) -> None:
+        """Свежая выдача — в кэш (CACHE_TTL), в запасную копию (STALE_TTL) и в память процесса."""
         payload = json.dumps([vars(l) for l in deduped], default=str)
         ver = f"{time.time():.6f}"
         pipe = self.redis.pipeline()
-        pipe.setex(cache_key, CACHE_TTL, payload)
+        pipe.setex(self._cache_key(collection_slug), CACHE_TTL, payload)
         pipe.setex(self._stale_key(collection_slug), STALE_TTL, payload)
         pipe.setex(self._ver_key(collection_slug), STALE_TTL, ver)
         await pipe.execute()
         # в памяти — копия «как из Redis» (Decimal/Enum те же), чтобы ответы не отличались
         self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])
-        return deduped
+
+
+def _enrich_fragment(gg_lots: list[NFTListing], frag_lots: list[NFTListing]) -> list[NFTListing]:
+    """Лотам Fragment без фона дописываем атрибуты (и модель) того же подарка из GetGems."""
+    gg_attrs_by_name = {l.name: l.attributes for l in gg_lots if l.attributes.get("Backdrop")}
+    out = []
+    for l in frag_lots:
+        if not l.attributes.get("Backdrop") and l.name in gg_attrs_by_name:
+            gg_a = gg_attrs_by_name[l.name]
+            l = NFTListing(**{**vars(l), "attributes": {**gg_a, **l.attributes}, "model": l.model or gg_a.get("Model")})
+        out.append(l)
+    return out
+
+
+def _one_card_per_gift(listings: list[NFTListing], ton_price: Decimal) -> list[NFTListing]:
+    """Один подарок — одна карточка, по возрастанию цены.
+
+    Ключ — название с номером («Myth Mask #43880»): номер уникален в коллекции, а адреса
+    у одного подарка на разных маркетах разные (маркет Telegram выставляет подарки и через
+    контракт в блокчейне, и GetGems видит тот же лот как свой). Приоритет: Fragment,
+    затем Telegram, затем дешевле.
+    """
+    rank = {Marketplace.FRAGMENT: 0, Marketplace.TELEGRAM: 1}
+    seen: dict[str, NFTListing] = {}
+    for listing in listings:
+        card = listing.name if "#" in (listing.name or "") else listing.nft_address
+        cur = seen.get(card)
+        if cur is None:
+            seen[card] = listing
+            continue
+        a, b = rank.get(listing.marketplace, 9), rank.get(cur.marketplace, 9)
+        if a < b or (a == b and _usd_sort_key(listing, ton_price) < _usd_sort_key(cur, ton_price)):
+            seen[card] = listing
+    return sorted(seen.values(), key=lambda x: _usd_sort_key(x, ton_price))

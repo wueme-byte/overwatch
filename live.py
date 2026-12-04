@@ -35,16 +35,19 @@
 import asyncio
 import json
 import time
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from contextlib import suppress
 
 import aiohttp
 
-from config.settings import settings
+import net
+from net import GETGEMS_API
 from firstpage import first_page, dropped
+from jobs import start_once
 import logging
 log = logging.getLogger("Live")
 
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
 
 BURNED, SOLD, GONE = "burned", "sold", "gone"
 
@@ -99,19 +102,15 @@ def is_hidden(listing, hidden: set[str]) -> bool:
 
 async def _fetch_history(col_addr: str) -> dict[str, str]:
     """Последнее событие по каждому подарку из ~100 свежих событий коллекции."""
-    headers = {"Accept": "application/json"}
-    if settings.GETGEMS_API_KEY:
-        headers["Authorization"] = f"Bearer {settings.GETGEMS_API_KEY}"
-    async with aiohttp.ClientSession() as session:
-        async with session.get(
-            f"{GETGEMS_API}/collection/history/{col_addr}",
-            params={"limit": 100}, headers=headers,
-            timeout=aiohttp.ClientTimeout(total=10),
-        ) as resp:
-            if not resp.ok:
-                log.warning(f"история {col_addr[:10]}...: HTTP {resp.status}")
-                return {}
-            data = await resp.json()
+    async with net.session().get(
+        f"{GETGEMS_API}/collection/history/{col_addr}",
+        params={"limit": 100}, headers=net.gg_headers(),
+        timeout=aiohttp.ClientTimeout(total=10),
+    ) as resp:
+        if not resp.ok:
+            log.warning(f"история {col_addr[:10]}...: HTTP {resp.status}")
+            return {}
+        data = await resp.json()
     latest: dict[str, str] = {}
     for ev in (data.get("response") or {}).get("items") or []:   # от новых к старым
         addr = ev.get("address")
@@ -123,26 +122,18 @@ async def _fetch_history(col_addr: str) -> dict[str, str]:
 
 async def _history(redis, col_addr: str) -> dict[str, str]:
     key = f"nft:history:{col_addr}"
-    try:
+    with suppress(Exception):
         cached = await redis.get(key)
         if cached:
             return json.loads(cached)
-    except Exception:
-        pass
-    task = _hist_inflight.get(col_addr)
-    if task is None:
-        task = asyncio.ensure_future(_fetch_history(col_addr))
-        _hist_inflight[col_addr] = task
-        task.add_done_callback(lambda t, a=col_addr: _hist_inflight.pop(a, None))
+    task = start_once(_hist_inflight, col_addr, lambda: _fetch_history(col_addr))
     try:
         latest = await asyncio.shield(task)
     except Exception as e:
         log.warning(f"история {col_addr[:10]}... не загрузилась: {e}")
         return {}
-    try:
+    with suppress(Exception):
         await redis.setex(key, HIST_TTL, json.dumps(latest))
-    except Exception:
-        pass
     return latest
 
 
@@ -180,6 +171,101 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
             return None
 
 
+# Кого спрашивать у t.me и в каком порядке (меньше — раньше):
+EYE = -1       # нажали глазик — сразу, вне лимита и без памяти «жив»
+MISSING = 0    # пропал из выдачи — сгорел или продан?
+ROUTINE = 1    # на месте, но мог сгореть (MRKT/Portals: в истории GetGems не видно)
+
+
+@dataclass
+class _Snapshot:
+    """Что известно о коллекции на этот опрос."""
+    present: dict          # адрес → лот из полной выдачи
+    history: dict          # адрес → последнее событие GetGems (sold/burn/cancelSale)
+    hidden: set            # действующие записи «скрыть лот»
+    gone_now: set          # пропали из первой страницы GetGems (firstpage)
+    also_present: set      # лоты маркета Telegram, показанные вне общей выдачи
+    crafted: set           # крафтовые модели — они не сгорают
+    check_now: set         # адреса, где нажали глазик
+
+
+def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
+    """(статус, None) — уже известно; (None, приоритет) — спросить t.me; (None, None) — всё в порядке."""
+    addr, price = it["address"], it["price_ton"]
+    ev = snap.history.get(addr)
+    crafted = it.get("model") in snap.crafted
+    if _burned_member(addr) in snap.hidden or ev == "burn":
+        return BURNED, None
+    if _sold_member(addr, price) in snap.hidden:
+        return SOLD, None
+    if _gone_member(addr, price) in snap.hidden:
+        return GONE, None
+    if ev == "sold":
+        return SOLD, None
+    missing = (addr not in snap.present or addr in snap.gone_now) and addr not in snap.also_present
+    if missing:
+        # крафтовые не сгорают — пропал, значит продан/снят; остальных проверим в t.me
+        return (SOLD, None) if crafted else (None, MISSING)
+    if ev == "cancelSale":
+        return GONE, None                  # снят, а выдача ещё не обновилась
+    if crafted:
+        return None, None
+    return None, (EYE if addr in snap.check_now else ROUTINE)
+
+
+async def _ask_tme(redis, queue: list[tuple[int, dict]]) -> dict[str, str]:
+    """Спросить t.me про карточки из очереди [(приоритет, item)] → {адрес: статус}.
+    Недавно живых не спрашиваем (общая память ALIVE_TTL), кроме глазика.
+    Не больше TME_PER_CALL запросов за опрос, глазик — вне лимита."""
+    queue = sorted(queue, key=lambda x: x[0])
+    try:
+        alive_flags = await redis.mget([f"nft:tme:alive:{it['address']}" for _, it in queue])
+    except Exception:
+        alive_flags = [None] * len(queue)
+    result: dict[str, str] = {}
+    budget = TME_PER_CALL
+    session = net.session()
+    for (prio, it), alive in zip(queue, alive_flags):
+        addr = it["address"]
+        if alive and prio != EYE:
+            if prio == MISSING:
+                result[addr] = SOLD        # жив, но пропал из выдачи — считаем проданным
+            continue
+        if prio != EYE:
+            if budget <= 0:
+                continue                   # не успели — проверим на следующем опросе
+            budget -= 1
+        burned = await _tme_burned(session, it["name"])
+        if burned is True:
+            result[addr] = BURNED
+        elif burned is False:
+            with suppress(Exception):
+                await redis.setex(f"nft:tme:alive:{addr}", ALIVE_TTL, "1")
+            if prio == MISSING:
+                result[addr] = SOLD
+    return result
+
+
+async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> None:
+    """Пропавшие — в nft:hidden, чтобы /listings их больше не отдавал."""
+    until = time.time() + HIDE_GONE
+    mapping = {}
+    for it in items:
+        addr, price = it["address"], it["price_ton"]
+        st = result.get(addr)
+        if st == BURNED:
+            mapping[_burned_member(addr)] = FOREVER
+        elif st == SOLD:
+            mapping[_sold_member(addr, price)] = until
+        elif st == GONE:
+            mapping[_gone_member(addr, price)] = until
+    try:
+        await redis.zadd(HIDDEN_KEY, mapping)
+        await redis.zremrangebyscore(HIDDEN_KEY, 0, time.time())
+    except Exception as e:
+        log.warning(f"не удалось запомнить пропавшие: {e}")
+
+
 async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None,
                       crafted: set[str] | None = None, check_now: set[str] | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
@@ -191,92 +277,40 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     check_now: адреса, по которым пользователь только что нажал глазик, — спрашиваем t.me
     сразу, вне очереди и без памяти «жив» (сгорел — карточка сгорит у всех).
     """
-    check_now = check_now or set()
     if not items:
         return {}
-    present = {l.nft_address: l for l in listings}
     col_addr = listings[0].collection_address if listings else ""
     history = await _history(redis, col_addr) if col_addr else {}
     # пропали из первой страницы GetGems — уже не на продаже, хотя полная выдача ещё старая
     page = await first_page(redis, col_addr) if col_addr else None
-    fp_gone = dropped(page, listings, {it["address"] for it in items})
-    hidden = await hidden_set(redis)
+    snap = _Snapshot(
+        present={l.nft_address: l for l in listings},
+        history=history,
+        hidden=await hidden_set(redis),
+        gone_now=dropped(page, listings, {it["address"] for it in items}),
+        also_present=also_present or set(),
+        crafted=crafted or set(),
+        check_now=check_now or set(),
+    )
 
     result: dict[str, str] = {}
-    need_tme: list[tuple[int, dict]] = []      # (приоритет, item): пропавшие проверяем первыми
+    queue: list[tuple[int, dict]] = []
     for it in items:
-        addr = it["address"]
-        ev = history.get(addr)
-        if _burned_member(addr) in hidden or ev == "burn":
-            result[addr] = BURNED
-        elif _sold_member(addr, it["price_ton"]) in hidden:
-            result[addr] = SOLD
-        elif _gone_member(addr, it["price_ton"]) in hidden:
-            result[addr] = GONE
-        elif ev == "sold":
-            result[addr] = SOLD
-        elif (addr not in present or addr in fp_gone) and addr not in (also_present or ()):
-            if it.get("model") in (crafted or ()):
-                result[addr] = SOLD            # крафтовые не сгорают — пропал, значит продан/снят
-            else:
-                need_tme.append((0, it))       # пропал из выдачи: сгорел или продан/снят?
-        elif ev == "cancelSale":
-            result[addr] = GONE                # снят, а выдача ещё не обновилась
-        elif it.get("model") not in (crafted or ()):
-            need_tme.append((-1 if addr in check_now else 1, it))   # на месте, но мог сгореть (MRKT/Portals)
-
-    if need_tme:
-        # «жив» недавно проверяли — t.me не дёргаем
-        need_tme.sort(key=lambda x: x[0])
-        keys = [f"nft:tme:alive:{it['address']}" for _, it in need_tme]
-        try:
-            alive_flags = await redis.mget(keys)
-        except Exception:
-            alive_flags = [None] * len(keys)
-        budget = TME_PER_CALL
-        async with aiohttp.ClientSession() as session:
-            for (prio, it), alive in zip(need_tme, alive_flags):
-                addr = it["address"]
-                if alive and prio >= 0:
-                    if prio == 0:
-                        result[addr] = SOLD    # жив, но пропал из выдачи — считаем проданным
-                    continue
-                if prio >= 0:
-                    if budget <= 0:
-                        continue               # не успели — проверим на следующем опросе
-                    budget -= 1
-                burned = await _tme_burned(session, it["name"])
-                if burned is True:
-                    result[addr] = BURNED
-                elif burned is False:
-                    try:
-                        await redis.setex(f"nft:tme:alive:{addr}", ALIVE_TTL, "1")
-                    except Exception:
-                        pass
-                    if prio == 0:
-                        result[addr] = SOLD
+        status, prio = _classify(it, snap)
+        if status:
+            result[it["address"]] = status
+        elif prio is not None:
+            queue.append((prio, it))
+    if queue:
+        result.update(await _ask_tme(redis, queue))
 
     # замер: как быстро первая страница замечает продажи MRKT/Portals
-    for addr in fp_gone:
+    for addr in snap.gone_now:
         if result.get(addr):
             log.info(f"first page: {addr[:10]}... {result[addr]} (в полной выдаче ещё висит)")
 
-    # запоминаем, чтобы /listings их больше не отдавал
     if result:
-        mapping = {}
-        for it in items:
-            st = result.get(it["address"])
-            if st == BURNED:
-                mapping[_burned_member(it["address"])] = FOREVER
-            elif st == SOLD:
-                mapping[_sold_member(it["address"], it["price_ton"])] = time.time() + HIDE_GONE
-            elif st == GONE:
-                mapping[_gone_member(it["address"], it["price_ton"])] = time.time() + HIDE_GONE
-        try:
-            await redis.zadd(HIDDEN_KEY, mapping)
-            await redis.zremrangebyscore(HIDDEN_KEY, 0, time.time())
-        except Exception as e:
-            log.warning(f"не удалось запомнить пропавшие: {e}")
+        await _remember_hidden(redis, items, result)
     return result
 
 
@@ -319,8 +353,6 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
         if changed:
             out[addr] = new
             if addr in fresh:
-                try:
+                with suppress(Exception):
                     await redis.setex(f"nft:reprice:{addr}", REPRICE_TTL, f"{new}|{time.time()}")
-                except Exception:
-                    pass
     return out

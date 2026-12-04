@@ -17,6 +17,7 @@ import os
 import re
 import time
 from decimal import Decimal
+from contextlib import suppress
 
 from models import NFTListing, Marketplace
 
@@ -92,10 +93,8 @@ class TelegramMarket:
 
     async def stop(self) -> None:
         if self._client and self.enabled:
-            try:
+            with suppress(Exception):
                 await self._client.stop()
-            except Exception:
-                pass
         self.enabled = False
 
     async def _invoke(self, query):

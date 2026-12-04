@@ -2,20 +2,21 @@ import hashlib
 import json
 import asyncio
 from pathlib import Path
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import from_url
-from orchestrator import NFTOrchestrator, _usd_sort_key, _deserialize_listing
+from orchestrator import NFTOrchestrator, _usd_sort_key, _deserialize_listing, COLLECTIONS_CACHE_KEY
 from models import Marketplace
-from filters import apply_filters
+from filters import apply_filters, filter_options
 from fetchers.getgems import split_twins, fetch_gift_collections
 from fetchers.telegram import telegram_market
 from rarity import model_rarity, load_seed, KEY as RARITY_KEY
 from supply import load_supply_seed, supply_loop, get_all as get_supply
 from floor import floor_loop, get_all as get_floor
+import net
 from live import live_status, live_prices, hidden_set, is_hidden
 from stats import record as record_visit, verify_init_data
 from warm import warm_loop, NEW_COLLECTIONS
@@ -26,7 +27,6 @@ from logsetup import setup_logging
 setup_logging()
 log = logging.getLogger("api")
 
-COLLECTIONS_CACHE_KEY = "nft:collections"
 COLLECTIONS_CACHE_TTL = 86400  # 24 часа
 
 THEMES: dict = json.loads(Path("themes.json").read_text())
@@ -64,6 +64,7 @@ async def lifespan(app: FastAPI):
     floor_task.cancel()
     warm_task.cancel()
     sprites_task.cancel()
+    await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()
 
 
@@ -107,21 +108,17 @@ TG_SEEN_TTL = 15 * 60
 async def _telegram_filtered(collection: str, col_addr: str, models: list[str], backdrops: list[str]):
     key_src = json.dumps([sorted(models), sorted(backdrops)], ensure_ascii=False)
     key = f"nft:tgf:{collection}:{hashlib.sha1(key_src.encode()).hexdigest()[:16]}"
-    try:
+    with suppress(Exception):
         cached = await redis.get(key)
         if cached is not None:
             return [_deserialize_listing(i) for i in json.loads(cached)]
-    except Exception:
-        pass
     try:
         res = await asyncio.wait_for(telegram_market.get_filtered(col_addr, collection, models, backdrops), timeout=15)
     except Exception as e:
         log.warning(f"Telegram по фильтру ({collection}): {type(e).__name__}: {e!r}")
         return []
-    try:
+    with suppress(Exception):
         await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(l) for l in res], default=str))
-    except Exception:
-        pass
     return res
 
 
@@ -171,30 +168,9 @@ async def get_listings(
     if hidden:
         listings = [l for l in listings if not is_hidden(l, hidden)]
 
-    # по каждой модели: картинка, сколько лотов в продаже и самый дешёвый (радар моделей на фронте)
-    model_images: dict[str, str | None] = {}
-    model_count: dict[str, int] = {}
-    model_floor: dict[str, float] = {}
-    all_backdrops: list[str] = []
-    seen_backdrops: set[str] = set()
-    for l in listings:
-        if l.model:
-            if l.model not in model_images:
-                model_images[l.model] = l.image_url
-            model_count[l.model] = model_count.get(l.model, 0) + 1
-            if l.currency == "TON" and l.price_ton is not None:   # у лотов в USDT price_ton — сумма в USDT
-                price = float(l.price_ton)
-                if price > 0 and price < model_floor.get(l.model, float("inf")):
-                    model_floor[l.model] = price
-        b = l.attributes.get("Backdrop")
-        if b and b not in seen_backdrops:
-            seen_backdrops.add(b)
-            all_backdrops.append(b)
-    all_models = [{"name": m, "image": model_images[m], "count": model_count[m], "floor": model_floor.get(m)}
-                  for m in sorted(model_images)]
-    all_backdrops.sort()
-
-    filtered = apply_filters(listings, model, min_ton, max_ton, attrs={}, backdrop=backdrop, exact_model=True)
+    all_models, all_backdrops = filter_options(listings)
+    pick = dict(min_ton=min_ton, max_ton=max_ton, backdrop=backdrop, exact_model=True)
+    filtered = apply_filters(listings, model, **pick)
 
     # Маркет Telegram: в общей выдаче только самые дешёвые лоты коллекции, а редкие
     # модели/фоны дороже и туда не попадают. При фильтре спрашиваем Telegram именно их.
@@ -202,44 +178,53 @@ async def get_listings(
         col_addr = listings[0].collection_address if listings else ""
         extra = await _telegram_filtered(collection, col_addr, model or [], backdrop or [])
         extra = [l for l in extra if not (hidden and is_hidden(l, hidden))]
-        extra = apply_filters(extra, model, min_ton, max_ton, attrs={}, backdrop=backdrop, exact_model=True)
-        if extra:
-            merged = list(filtered)
-            pos = {l.name: i for i, l in enumerate(merged)}
-            for l in extra:
-                i = pos.get(l.name)
-                if i is None:
-                    pos[l.name] = len(merged)
-                    merged.append(l)
-                elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
-                    merged[i] = l   # тот же подарок, который GetGems видит как свой
-            merged.sort(key=lambda l: _usd_sort_key(l, orchestrator.ton_price))
-            filtered = merged
+        filtered = _merge_telegram(filtered, apply_filters(extra, model, **pick))
 
-    total = len(filtered)
     start = (page - 1) * page_size
     page_items = filtered[start:start + page_size]
-
-    # показанные лоты Telegram запоминаем: живой опрос не должен считать «проданным»
-    # лот, которого нет среди самых дешёвых (его просто не было в общей выдаче)
-    tg_shown = [l.nft_address for l in page_items if (l.nft_address or "").startswith("tg:")]
-    if tg_shown:
-        try:
-            pipe = redis.pipeline()
-            pipe.sadd(f"nft:tgseen:{collection}", *tg_shown)
-            pipe.expire(f"nft:tgseen:{collection}", TG_SEEN_TTL)
-            await pipe.execute()
-        except Exception as e:
-            log.warning(f"tgseen: {type(e).__name__}: {e!r}")
+    await _remember_tg_shown(collection, page_items)
 
     return {
-        "total": total,
+        "total": len(filtered),
         "page": page,
         "page_size": page_size,
         "items": [_listing_dict(l) for l in page_items],
         "models": all_models,
         "backdrops": all_backdrops,
     }
+
+
+def _merge_telegram(filtered: list, extra: list) -> list:
+    """Подмешать лоты маркета Telegram в отфильтрованную выдачу (по имени подарка):
+    новый — добавить, тот же подарок, который GetGems видит как свой, — заменить."""
+    if not extra:
+        return filtered
+    merged = list(filtered)
+    pos = {l.name: i for i, l in enumerate(merged)}
+    for l in extra:
+        i = pos.get(l.name)
+        if i is None:
+            pos[l.name] = len(merged)
+            merged.append(l)
+        elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
+            merged[i] = l
+    merged.sort(key=lambda l: _usd_sort_key(l, orchestrator.ton_price))
+    return merged
+
+
+async def _remember_tg_shown(collection: str, page_items: list) -> None:
+    """Показанные лоты Telegram запоминаем: живой опрос не должен считать «проданным»
+    лот, которого нет среди самых дешёвых (его просто не было в общей выдаче)."""
+    tg_shown = [l.nft_address for l in page_items if (l.nft_address or "").startswith("tg:")]
+    if not tg_shown:
+        return
+    try:
+        pipe = redis.pipeline()
+        pipe.sadd(f"nft:tgseen:{collection}", *tg_shown)
+        pipe.expire(f"nft:tgseen:{collection}", TG_SEEN_TTL)
+        await pipe.execute()
+    except Exception as e:
+        log.warning(f"tgseen: {type(e).__name__}: {e!r}")
 
 
 class LiveItem(BaseModel):
@@ -450,7 +435,7 @@ async def get_theme_listings(
     async def fetch_item(item: dict):
         try:
             listings = await orchestrator.fetch_listings(item["collection"])
-            return apply_filters(listings, item["model"], None, None, attrs={})
+            return apply_filters(listings, item["model"])
         except Exception as e:
             log.warning(f"Error fetching {item['collection']}: {e}")
             return []

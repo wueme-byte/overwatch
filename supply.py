@@ -21,6 +21,7 @@ import aiohttp
 from redis.asyncio import Redis
 
 import giftnames
+import net
 import logging
 log = logging.getLogger("Supply")
 
@@ -32,6 +33,12 @@ COOLDOWN = 90          # t.me отдал заглушку — ждём
 REFRESH_EVERY = 86400  # полный обход раз в сутки
 
 _QTY = re.compile(r"<th>Quantity</th><td>([^<]*)")
+
+
+def _slug(gift: str) -> str:
+    # "B-Day Candle" → "BDayCandle", "Durov's Cap" → "DurovsCap"
+    # (03.12.2026 функцию удалили, а вызов остался — суточное обновление упало бы; вернул 04.12)
+    return re.sub(r"[^A-Za-z0-9]", "", gift)
 
 
 async def _fetch_supply(session: aiohttp.ClientSession, gift: str) -> tuple[str, int | None]:
@@ -60,35 +67,35 @@ async def collect(redis: Redis, collections: list[dict], only_missing: bool = Fa
     """Обойти коллекции и записать supply в Redis. Возвращает то, что собрали."""
     known = await redis.hgetall(KEY)
     found: dict[str, int] = {}
-    async with aiohttp.ClientSession() as session:
-        try:
-            by_norm = await giftnames.fetch_gift_names(session)
-        except Exception as e:
-            log.warning(f"changes.tg gifts: {e}")
-            by_norm = {}
+    session = net.session()
+    try:
+        by_norm = await giftnames.fetch_gift_names(session)
+    except Exception as e:
+        log.warning(f"changes.tg gifts: {e}")
+        by_norm = {}
 
-        for col in collections:
-            name, address = col.get("name", ""), col.get("address", "")
-            if not name or (only_missing and name in known):
-                continue
-            gift = await giftnames.resolve(session, by_norm, name, address)
-            if not gift:
-                log.warning(f"{name}: gift name not resolved")
-                continue
+    for col in collections:
+        name, address = col.get("name", ""), col.get("address", "")
+        if not name or (only_missing and name in known):
+            continue
+        gift = await giftnames.resolve(session, by_norm, name, address)
+        if not gift:
+            log.warning(f"{name}: gift name not resolved")
+            continue
 
-            for _ in range(5):
-                status, value = await _fetch_supply(session, gift)
-                if status != "throttled":
-                    break
-                log.warning(f"t.me throttles — pause {COOLDOWN}s")
-                await asyncio.sleep(COOLDOWN)
+        for _ in range(5):
+            status, value = await _fetch_supply(session, gift)
+            if status != "throttled":
+                break
+            log.warning(f"t.me throttles — pause {COOLDOWN}s")
+            await asyncio.sleep(COOLDOWN)
 
-            if status == "ok":
-                found[name] = value
-                await redis.hset(KEY, name, value)
-            else:
-                log.info(f"{name} ({gift}): {status}")
-            await asyncio.sleep(PAUSE)
+        if status == "ok":
+            found[name] = value
+            await redis.hset(KEY, name, value)
+        else:
+            log.info(f"{name} ({gift}): {status}")
+        await asyncio.sleep(PAUSE)
     return found
 
 
