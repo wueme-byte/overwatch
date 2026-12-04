@@ -60,6 +60,21 @@ function preloadSharp(urls) {
 
 const fmtTon = v => v == null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(2)} TON`
 const fmtNum = n => n.toLocaleString('en-US').replace(/,/g, ' ')
+const modelsLabel = n => `${n} model${n > 1 ? 's' : ''}`
+
+// текст кнопки внизу: ничего не выбрано — все лоты; выбран и цвет — просто «применить»
+// (сколько лотов с цветом, радар не знает); иначе — сколько лотов у выбранных моделей
+function ctaText(count, lots, colorActive) {
+  if (!count) return 'Show all lots'
+  if (colorActive) return `Apply · ${modelsLabel(count)}`
+  return `Show ${fmtNum(lots)} lots · ${modelsLabel(count)}`
+}
+
+// подсказка под моделью под пальцем
+function hoverHint(selected, available) {
+  if (selected) return 'SELECTED · TAP TO REMOVE'
+  return available ? 'TAP TO ADD' : ''
+}
 
 export default function ModelRadar({ title, models, rarity, selected, icons, colorActive, onApply, onClose }) {
   const info = useMemo(() => Object.fromEntries(models.map(m => [m.name, m])), [models])
@@ -143,9 +158,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
 
   const pickedList = [...picked]
   const lots = pickedList.reduce((a, n) => a + (info[n]?.count || 0), 0)
-  const cta = !pickedList.length ? 'Show all lots'
-    : colorActive ? `Apply · ${pickedList.length} model${pickedList.length > 1 ? 's' : ''}`
-      : `Show ${fmtNum(lots)} lots · ${pickedList.length} model${pickedList.length > 1 ? 's' : ''}`
+  const cta = ctaText(pickedList.length, lots, colorActive)
 
   const hv = hoverPoint ? hoverPoint.name : null
   const hvInfo = hv ? info[hv] : null
@@ -214,7 +227,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             {hvInfo?.count ? <>floor <b style={{ color: '#fff' }}>{fmtTon(hvInfo.floor)}</b> · {hvInfo.count} on sale</> : 'not on sale now'}
           </span>
           <span style={{ fontSize: 11, fontWeight: 800, color: hv && picked.has(hv) ? PURPLE : 'rgba(255,255,255,0.4)' }}>
-            {hv && picked.has(hv) ? 'SELECTED · TAP TO REMOVE' : hv && available(hv) ? 'TAP TO ADD' : ''}
+            {hv ? hoverHint(picked.has(hv), available(hv)) : ''}
           </span>
         </div>
       </div>

@@ -36,6 +36,24 @@ export function placeByPrice(items, addr, isLiving, { hasPrev, nextPrice }) {
 const MOVABLE = '[data-addr], [data-flip]'
 const idOf = el => el.dataset.addr || el.dataset.flip
 
+/**
+ * Следующие лоты после последней живой карточки экрана: самые дешёвые из выдачи (pool),
+ * которых нет на экране и которые не дешевле последней карточки. Выбираем ПО ЦЕНЕ, а не по
+ * месту в выдаче: после смены цены порядок на экране свежее выдачи сервера (она обновляется
+ * раз в 5 мин), и «следующий после последней» по месту мог не найтись — на странице оставалась
+ * дыра (тест 04.12.2026: 14 карточек вместо 15). Новые лоты дешевле экрана сюда не попадают —
+ * посреди просмотра наверх ничего не вставляем.
+ * pageStart — откуда брать, если живых карточек не осталось (начало текущей страницы в pool).
+ */
+export function nextLots(pool, list, isLiving, count, pageStart = 0) {
+  const shown = new Set(list.map(x => x.nft_address))
+  const living = list.filter(isLiving)
+  const free = x => !shown.has(x.nft_address) && isLiving(x)
+  if (!living.length) return pool.slice(pageStart).filter(free).slice(0, count)
+  const lastPrice = price(living[living.length - 1])
+  return pool.filter(x => free(x) && price(x) >= lastPrice).slice(0, count)
+}
+
 // где сейчас стоит каждая карточка
 export function snapshot(root) {
   const at = new Map()

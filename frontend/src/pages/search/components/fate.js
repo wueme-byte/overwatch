@@ -244,4 +244,6 @@ export function enter(host) {
   host.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out', fill: 'backwards' })
 }
 
-export const FATE_ANIM = { burned: playBurn, sold: playSold, gone: playGone, moved: playMoved }
+// moved ставит сам фронт (смена цены увела карточку на другую страницу), остальные приходят с сервера
+export const MOVED = 'moved'
+export const FATE_ANIM = { burned: playBurn, sold: playSold, gone: playGone, [MOVED]: playMoved }
