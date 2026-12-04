@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
-import { fetchListings, checkLive } from '../../../api/listings'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
+import { fetchListings, fetchListingsShared, checkLive } from '../../../api/listings'
 import { trackVisit } from '../../../api/visit'
 import { useRarity } from '../../../hooks/useRarity'
 import { useModelSprite } from '../../../hooks/useModelSprite'
 import ListingCard from './ListingCard'
+import { placeByPrice, snapshot, flip, MoveQueue } from './reorder'
+import { HEAL_MS, BAM_MS, priceColor } from './priceFx'
 import ModelsSheet from './ModelsSheet'
 import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
@@ -37,6 +39,9 @@ const BG = (
   </div>
 )
 
+// лот маркета Telegram за звёзды: на карточке цена в звёздах, смену цены в TON не показываем
+const paysInStars = x => x.marketplace === 'Telegram' && !x.attributes?.tg_ton_only && x.attributes?.tg_stars
+
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]
 
 export default function CollectionListings({ col, onBack }) {
@@ -57,6 +62,10 @@ export default function CollectionListings({ col, onBack }) {
   const [fates, setFates]                   = useState({})
   const scrollRef                           = useRef(null)
   const refillTimer                         = useRef(null)
+  // смена цены: перелёт после перерисовки и очередь переездов (сам переезд — moveOne)
+  const flipRef                             = useRef(null)
+  const moveOneRef                          = useRef(null)
+  const [moves]                             = useState(() => new MoveQueue())
   const rarity = useRarity(col.name, models)
 
   // какой запрос списка завершился последним (ключ параметров) и с какой ошибкой.
@@ -82,17 +91,20 @@ export default function CollectionListings({ col, onBack }) {
   // Источники по порядку: иконка GetGems; если её нет (у новых крафтовых моделей
   // GetGems отдаёт 403) — картинка модели с cdn.changes.tg. Там папка названа по
   // имени подарка в единственном числе ("Myth Mask"), берём его из имени лота.
-  const modelImageUrl = name => col.address && name
-    ? `https://ddejfvww7sqtk.cloudfront.net/images/attrs/${col.address}/${btoa(unescape(encodeURIComponent(name)))}.webp`
-    : null
   const giftBase = (items?.[0]?.name || '').split(' #')[0]
-  const modelImageFallback = name => giftBase && name
-    ? `https://cdn.changes.tg/gifts/models/${encodeURIComponent(giftBase)}/png/${encodeURIComponent(name)}.png`
-    : null
-  const modelImageSources = name => [modelImageUrl(name), modelImageFallback(name)].filter(Boolean)
   // общая картинка всех моделей (одна на коллекцию); пока её нет — иконки по одной (ModelIcon)
   const sprite = useModelSprite(col.name)
-  const modelIcons = { sprite, sources: modelImageSources }
+  // один и тот же объект, пока не сменились картинки, — иначе каждая карточка
+  // перерисовывалась бы на любое изменение списка (ListingCard в memo)
+  const modelIcons = useMemo(() => {
+    const modelImageUrl = name => col.address && name
+      ? `https://ddejfvww7sqtk.cloudfront.net/images/attrs/${col.address}/${btoa(unescape(encodeURIComponent(name)))}.webp`
+      : null
+    const modelImageFallback = name => giftBase && name
+      ? `https://cdn.changes.tg/gifts/models/${encodeURIComponent(giftBase)}/png/${encodeURIComponent(name)}.png`
+      : null
+    return { sprite, sources: name => [modelImageUrl(name), modelImageFallback(name)].filter(Boolean) }
+  }, [sprite, col.address, giftBase])
 
   // загрузка страницы списка при смене коллекции / страницы / фильтров / «Try again»
   useEffect(() => {
@@ -104,6 +116,7 @@ export default function CollectionListings({ col, onBack }) {
         setItems(data.items)
         setTotal(data.total)
         setFates({})
+        moves.clear()
         if (data.models && data.models.length > 0) setModels(prev => prev.length > 0 ? prev : data.models.map(m => typeof m === 'string' ? { name: m, image: null } : m))
         if (data.backdrops && data.backdrops.length > 0) setBackdrops(prev => prev.length > 0 ? prev : data.backdrops)
         setDone({ key, error: null })
@@ -111,9 +124,29 @@ export default function CollectionListings({ col, onBack }) {
       .catch(e => { if (alive) setDone({ key, error: e.message }) })
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     return () => { alive = false }
-  }, [col.name, page, modelFilter, backdropFilter, reloadTick])
+  }, [col.name, page, modelFilter, backdropFilter, reloadTick, moves])
 
   const retry = () => { setDone({ key: null, error: null }); setReloadTick(t => t + 1) }
+
+  // Ответ живого опроса: пропавшие играют свою анимацию (fates), у кого сменилась цена —
+  // новая цена, «хил»/«удар» на карточке (ListingCard) и переезд на новое место в очереди.
+  const applyLive = useCallback(({ status, prices }) => {
+    if (Object.keys(status).length) setFates(f => ({ ...f, ...status }))
+    const changed = {}
+    for (const x of itemsRef.current || []) {
+      const np = prices[x.nft_address]
+      if (np == null || status[x.nft_address] || fatesRef.current[x.nft_address] || paysInStars(x)) continue
+      const was = Number(x.price_ton), next = Number(np)
+      if (was === next) continue
+      const dir = next < was ? 'down' : 'up'
+      // key — новая цена: две смены подряд на одну и ту же цену не бывает
+      changed[x.nft_address] = { price_ton: np, _price: { dir, from: x.price_ton, diff: Math.abs(next - was).toFixed(2), key: np } }
+      moves.add(x.nft_address, dir === 'down' ? HEAL_MS : BAM_MS, addr => moveOneRef.current?.(addr))
+    }
+    if (Object.keys(changed).length) {
+      setItems(list => list && list.map(x => (changed[x.nft_address] ? { ...x, ...changed[x.nft_address] } : x)))
+    }
+  }, [moves])
 
   // Живой список: раз в LIVE_POLL_MS спрашиваем сервер про карточки на экране.
   // Сгоревшие/проданные играют анимацию, место схлопывается, снизу добирается следующий лот.
@@ -125,38 +158,78 @@ export default function CollectionListings({ col, onBack }) {
       const shown = (itemsRef.current || []).filter(x => x.nft_address && !fatesRef.current[x.nft_address])
       if (!document.hidden && shown.length) {
         try {
-          const st = await checkLive(col.name, shown)
-          if (alive && Object.keys(st).length) setFates(f => ({ ...f, ...st }))
+          const news = await checkLive(col.name, shown)
+          if (alive) applyLive(news)
         } catch { /* сеть моргнула — спросим в следующий раз */ }
       }
       if (alive) timer = setTimeout(poll, LIVE_POLL_MS)
     }
     timer = setTimeout(poll, LIVE_FIRST_MS)
     return () => { alive = false; clearTimeout(timer) }
-  }, [paramsKey, loading, error, col.name])
+  }, [paramsKey, loading, error, col.name, applyLive])
 
   useEffect(() => () => clearTimeout(refillTimer.current), [])
 
   // Глазик: Telegram открывает подарок поверх приложения, а у сгоревшего — окно «сгорел».
   // Сразу просим сервер проверить именно этот подарок и показываем ответ без пауз
   // (04.12.2026: пауза 1.5 с ощущалась как лаг).
-  const checkOnEye = item => {
+  const checkOnEye = useCallback(item => {
     if (!item.nft_address) return
     checkLive(col.name, [item], [item.nft_address])
-      .then(st => { if (Object.keys(st).length) setFates(f => ({ ...f, ...st })) })
+      .then(applyLive)
       .catch(() => {})
+  }, [col.name, applyLive])
+
+  // Выдача с начала и до конца текущей страницы (+ запас): по ней видно, какой лот идёт
+  // следом за последней карточкой на экране (добор снизу, переезд после смены цены).
+  const aheadParams = () => ({ collection: col.name, page: 1, pageSize: Math.min(500, page * PAGE_SIZE + 10), model: modelFilter, backdrop: backdropFilter })
+
+  async function moveOne(addr) {
+    const key = paramsRef.current
+    const isLiving = x => !fatesRef.current[x.nft_address]
+    let list = itemsRef.current || []
+    const card = list.find(x => x.nft_address === addr)
+    if (!card || !isLiving(card)) return
+    // подорожал дороже последней карточки, а дальше есть ещё лоты — узнаём цену следующего:
+    // дешевле нашей — значит, нам место уже на другой странице
+    let nextPrice = null
+    const last = list.filter(x => x !== card && isLiving(x)).at(-1)
+    if (last && Number(card.price_ton) > Number(last.price_ton) && page * PAGE_SIZE < total) {
+      const data = await fetchListingsShared(aheadParams())
+      if (key !== paramsRef.current) return
+      const shown = new Set((itemsRef.current || []).map(x => x.nft_address))
+      const from = data.items.findIndex(x => x.nft_address === last.nft_address) + 1
+      const nxt = from > 0 ? data.items.slice(from).find(x => !shown.has(x.nft_address) && !fatesRef.current[x.nft_address]) : null
+      nextPrice = nxt ? Number(nxt.price_ton) : null
+      list = itemsRef.current || []
+    }
+    const res = placeByPrice(list, addr, isLiving, { hasPrev: page > 1, nextPrice })
+    if (res.leave) { setFates(f => ({ ...f, [addr]: 'moved' })); return }
+    if (res.items === list) return
+    flipRef.current = { before: snapshot(scrollRef.current), opts: { lifted: addr, color: priceColor(card._price?.dir) } }
+    setItems(res.items)
   }
 
-  // карточка доиграла анимацию и схлопнулась — убираем её и добираем список с сервера
+  useEffect(() => { moveOneRef.current = moveOne })
+
+  // новый порядок уже в DOM — ведём карточки со старых мест на новые
+  useLayoutEffect(() => {
+    const f = flipRef.current
+    if (!f) return
+    flipRef.current = null
+    flip(scrollRef.current, f.before, f.opts)
+  }, [items])
+
+  useEffect(() => () => moves.clear(), [moves])
+
+  // карточка доиграла анимацию — убираем её (остальные подъезжают сдвигом, flip) и добираем список с сервера
   const handleFateDone = addr => {
+    flipRef.current = { before: snapshot(scrollRef.current), opts: { quick: true } }
     setItems(list => list ? list.filter(x => x.nft_address !== addr) : list)
     clearTimeout(refillTimer.current)
     refillTimer.current = setTimeout(() => {
       const key = paramsRef.current
-      // Берём выдачу с начала и до конца текущей страницы (+ запас), чтобы найти,
-      // какой лот идёт следом за последней карточкой на экране.
-      const size = Math.min(500, page * PAGE_SIZE + 10)
-      fetchListings({ collection: col.name, page: 1, pageSize: size, model: modelFilter, backdrop: backdropFilter })
+      fetchListingsShared(aheadParams())
         .then(data => {
           if (key !== paramsRef.current) return   // пользователь уже ушёл на другую страницу/фильтр
           setItems(cur => {
@@ -180,6 +253,11 @@ export default function CollectionListings({ col, onBack }) {
         .catch(() => {})
     }, 300)
   }
+
+  // одна и та же функция для всех карточек (ListingCard в memo); свежий handleFateDone — через ref
+  const fateDoneRef = useRef(null)
+  useEffect(() => { fateDoneRef.current = handleFateDone })
+  const onFateDone = useCallback(addr => fateDoneRef.current?.(addr), [])
 
   // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
   const openModel = open => setRadarOpen(open)
@@ -263,6 +341,11 @@ export default function CollectionListings({ col, onBack }) {
       {/* ── список ── */}
       <div
         ref={scrollRef}
+        // палец на экране / прокрутка — переезды карточек ждут (MoveQueue)
+        onPointerDown={() => moves.touchStart()}
+        onPointerUp={() => moves.touchEnd()}
+        onPointerCancel={() => moves.touchEnd()}
+        onScroll={() => moves.scrolled()}
         style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 32px', position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
       >
         {loading && <LoadingTerminal />}
@@ -283,12 +366,12 @@ export default function CollectionListings({ col, onBack }) {
                   onEye={checkOnEye}
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}
-                  onFateDone={() => handleFateDone(item.nft_address)}
+                  onFateDone={onFateDone}
                 />
               ))
             )}
 
-            {totalPages > 1 && <Pager page={page} totalPages={totalPages} setPage={setPage} />}
+            {totalPages > 1 && <div data-flip="pager"><Pager page={page} totalPages={totalPages} setPage={setPage} /></div>}
           </>
         )}
       </div>

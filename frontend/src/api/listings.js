@@ -16,6 +16,22 @@ export async function fetchListings({ collection, model, backdrop, minTon, maxTo
   return res.json() // { total, page, page_size, items }
 }
 
+// То же самое, но одинаковые запросы в течение SHARED_MS отдают один общий ответ.
+// Для живого списка: добор снизу и «какой лот следующий» после смены цены спрашивают
+// одно и то же почти одновременно — незачем качать и разбирать это несколько раз.
+const SHARED_MS = 3000
+const shared = new Map()   // ключ параметров → { at, promise }
+export function fetchListingsShared(params) {
+  const key = JSON.stringify(params)
+  const hit = shared.get(key)
+  if (hit && Date.now() - hit.at < SHARED_MS) return hit.promise
+  const promise = fetchListings(params)
+  promise.catch(() => shared.delete(key))
+  shared.set(key, { at: Date.now(), promise })
+  for (const [k, v] of shared) if (Date.now() - v.at >= SHARED_MS) shared.delete(k)
+  return promise
+}
+
 // Редкость моделей { "Hue Jester": "3%" }; первый раз собирается несколько секунд
 export async function fetchRarity(collection) {
   const res = await fetch(`${BASE}/rarity?${new URLSearchParams({ collection })}`)
@@ -23,7 +39,9 @@ export async function fetchRarity(collection) {
   return res.json()
 }
 
-// Живые статусы карточек на экране: { адрес: "burned" | "sold" | "gone" } — только пропавшие
+// Живые новости карточек на экране:
+//   status — { адрес: "burned" | "sold" | "gone" } — только пропавшие;
+//   prices — { адрес: новая цена } — у кого цена сменилась.
 // checkNow — адреса, по которым только что нажали глазик: сервер спросит t.me сразу
 export async function checkLive(collection, items, checkNow = []) {
   const res = await fetch(`${BASE}/listings/live`, {
@@ -35,9 +53,9 @@ export async function checkLive(collection, items, checkNow = []) {
       check_now: checkNow,
     }),
   })
-  if (!res.ok) return {}
+  if (!res.ok) return { status: {}, prices: {} }
   const data = await res.json()
-  return data.status || {}
+  return { status: data.status || {}, prices: data.prices || {} }
 }
 
 // Одна картинка со всеми моделями коллекции (сервер собирает её сам, первый раз — в фоне):

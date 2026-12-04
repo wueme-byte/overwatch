@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
-import { FATE_ANIM, collapse, enter } from './fate'
+import { useState, useEffect, useRef, memo } from 'react'
+import { FATE_ANIM, enter } from './fate'
+import { playPriceFx, priceColor, rollDigits, popIn, shine } from './priceFx'
 import { backdropCss } from '../../../lib/backdropColors'
 import { rarityColor } from '../../../lib/rarity'
 import ModelIcon from './ModelIcon'
@@ -182,7 +183,26 @@ const EYE_LEFT = 122
 
 // fate: 'burned' | 'sold' | 'gone' — лот пропал, играем анимацию и схлопываем место,
 // потом onFateDone(). entering — карточка добралась снизу после пропажи другой.
-export default function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone }) {
+function PriceChip({ change }) {
+  const color = priceColor(change.dir)
+  const ref = useRef(null)
+  useEffect(() => { popIn(ref.current) }, [change.key])
+  return (
+    <span ref={ref} style={{
+      ...PILL, gap: 3, fontWeight: 800, color, background: `${color}22`,
+      fontVariantNumeric: 'tabular-nums',
+    }}>
+      <svg width="8" height="8" viewBox="0 0 12 12" aria-hidden="true">
+        <path d={change.dir === 'down' ? 'M6 11 L11 3 H1 Z' : 'M6 1 L11 9 H1 Z'} fill={color} />
+      </svg>
+      {change.diff}
+    </span>
+  )
+}
+
+// memo: перерисовывается, только если поменялись её собственные данные (замер 04.12.2026:
+// на слабом телефоне перерисовка всех 15 карточек на каждое изменение давала рывки)
+export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone }) {
   const hostRef = useRef(null)
   const fateRef = useRef(null)
   // свежий onFateDone без перезапуска анимации, если родитель передал новую функцию
@@ -192,12 +212,27 @@ export default function ListingCard({ item, isBest, rarity, modelIcons, onRarity
     const host = hostRef.current
     if (!fate || !host || fateRef.current) return
     fateRef.current = fate
+    // доиграла — список убирает карточку, остальные подъезжают (CollectionListings → flip)
     ;(FATE_ANIM[fate] || FATE_ANIM.gone)(host)
       .catch(() => {})
-      .then(() => collapse(host))
-      .catch(() => {})
-      .then(() => onFateDoneRef.current?.())
-  }, [fate])
+      .then(() => onFateDoneRef.current?.(item.nft_address))
+  }, [fate, item.nft_address])
+  // цена сменилась (item._price от CollectionListings): «хил» или «удар» — один раз на каждую смену
+  const priceKey = item._price?.key
+  const priceDir = item._price?.dir
+  const priceFrom = item._price?.from
+  const priceRef = useRef(null)
+  useEffect(() => {
+    if (!priceKey) return
+    playPriceFx(hostRef.current, priceDir).catch(() => {})
+    rollDigits(priceRef.current, Number(priceFrom).toFixed(2), Number(priceKey).toFixed(2), priceDir)
+  }, [priceKey, priceDir, priceFrom])
+  // стала Best Price, пока на экране (не при первой отрисовке) — пробегает блик
+  const wasBest = useRef(isBest)
+  useEffect(() => {
+    if (isBest && !wasBest.current) shine(hostRef.current)
+    wasBest.current = isBest
+  }, [isBest])
   // въезд снизу играем один раз — по значению entering в момент появления карточки
   const [enterOnMount] = useState(entering)
   useEffect(() => { if (enterOnMount && hostRef.current) enter(hostRef.current) }, [enterOnMount])
@@ -216,7 +251,7 @@ export default function ListingCard({ item, isBest, rarity, modelIcons, onRarity
   const bg = isBest ? BEST_BG : tintBg(market.rgb)
 
   return (
-    <div ref={hostRef} style={{ position: 'relative', flexShrink: 0 }}>
+    <div ref={hostRef} data-addr={item.nft_address} style={{ position: 'relative', flexShrink: 0 }}>
       <a
         // ссылка приходит с маркетплейса: в href пускаем только https (защита от javascript:)
         href={/^https:\/\//i.test(item.listing_url || '') ? item.listing_url : undefined}
@@ -295,13 +330,17 @@ export default function ListingCard({ item, isBest, rarity, modelIcons, onRarity
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <span style={{ fontSize: 16, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.3px' }}>
-                {Number(item.price_ton).toFixed(2)}
+                {/* relative — сюда кладётся слой перелистывания цифр (rollDigits) */}
+                <span ref={priceRef} style={{ position: 'relative', display: 'inline-block', fontVariantNumeric: 'tabular-nums' }}>{Number(item.price_ton).toFixed(2)}</span>
               </span>
               {/* логотип GRAM вместо подписи «TON» */}
               <img src={gramLogo} alt="GRAM" title="GRAM" style={{ width: 15, height: 15, display: 'block', flexShrink: 0 }} />
             </div>
           )}
           <div style={{ display: 'flex', gap: 4 }}>
+            {/* цена сменилась, пока карточка на экране: «▼ 0.45» — остаётся до конца просмотра.
+                У Best Price не показываем — там и так видно, что дешевле всех */}
+            {item._price && !isBest && <PriceChip change={item._price} />}
             {isBest && (
               <span style={{
                 ...PILL,
@@ -398,4 +437,4 @@ export default function ListingCard({ item, isBest, rarity, modelIcons, onRarity
       </div>
     </div>
   )
-}
+})

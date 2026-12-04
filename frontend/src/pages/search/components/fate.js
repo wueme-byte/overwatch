@@ -1,8 +1,11 @@
 // Анимации исчезновения карточки лота (см. live.py на сервере):
 //   burn — подарок сожгли в крафте: карточка прогорает снизу вверх (вариант A);
 //   sold — продан: штамп SOLD, карточка сереет и уезжает вправо (вариант 1);
-//   gone — пропал без понятной причины (снят продавцом): тихо тает.
-// Потом collapse() схлопывает место, и карточки ниже подъезжают вверх.
+//   gone — пропал без понятной причины (снят продавцом): тихо тает;
+//   moved — после смены цены его место на другой странице: съезжает вниз и гаснет.
+// Потом карточку убирают из списка, а карточки ниже подъезжают вверх сдвигом
+// (reorder.flip) — без анимации высоты: её телефон пересчитывает на каждом кадре,
+// и на слабых телефонах это давало рывки (замер 04.12.2026).
 //
 // Всё делается напрямую с DOM карточки, React в это время её не трогает.
 // Canvas с огнём создаётся только на время анимации — чтобы iPhone не держал
@@ -11,7 +14,6 @@
 const SIDE = 12   // огонь выходит за края карточки (меньше бокового отступа списка — иначе горизонтальная прокрутка)
 const ABOVE = 70  // и поднимается над ней
 const BELOW = 20
-const LIST_GAP = 8 // gap между карточками в CollectionListings
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const rnd = (a, b) => a + Math.random() * (b - a)
@@ -180,8 +182,9 @@ export async function playBurn(host) {
   ov.remove()
   host.style.clipPath = ''   // карточки уже не видно — дым пусть рисуется целиком
   for (let i = 0; i < 6; i++) fx.smoke(Math.random() * W, H / 2)
-  // дым догорает, пока место схлопывается — не ждём его
+  // дым немного поднимается над пустым местом, потом карточку убирают (дым уходит с ней)
   fx.done()
+  await wait(300)
 }
 
 // ── продан: штамп SOLD ──
@@ -227,23 +230,18 @@ export async function playGone(host) {
   ).finished
 }
 
-// схлопнуть место карточки: остальные плавно подъезжают
-export async function collapse(host) {
-  const H = host.offsetHeight
-  host.style.overflow = 'visible'
+// ── место на другой странице (сильно подорожал / подешевел дешевле этой страницы) ──
+export async function playMoved(host) {
   await host.animate(
-    // minHeight: 0 — иначе flex-список не даст карточке стать ниже своего содержимого
-    [{ height: `${H}px`, minHeight: '0px', marginTop: '0px' }, { height: '0px', minHeight: '0px', marginTop: `${-LIST_GAP}px` }],
-    { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
+    [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(30px) scale(.97)' }],
+    { duration: 560, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' },
   ).finished
 }
 
-// новая карточка снизу: раскрывается и проявляется
+// новая карточка снизу: проявляется со сдвигом (она последняя — раздвигать под ней нечего)
 export function enter(host) {
   if (reduceMotion()) return
-  const H = host.offsetHeight
-  host.animate([{ height: '0px', minHeight: '0px', marginTop: `${-LIST_GAP}px` }, { height: `${H}px`, minHeight: '0px', marginTop: '0px' }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' })
-  host.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 120, easing: 'ease-out', fill: 'backwards' })
+  host.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out', fill: 'backwards' })
 }
 
-export const FATE_ANIM = { burned: playBurn, sold: playSold, gone: playGone }
+export const FATE_ANIM = { burned: playBurn, sold: playSold, gone: playGone, moved: playMoved }
