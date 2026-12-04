@@ -24,6 +24,10 @@
     пропал с продажи, не дожидаясь полного обновления (5 мин). Дальше — как с любым
     пропавшим: t.me решает, сгорел он или продан (04.12.2026).
 
+Смена цены (live_prices): карточка на экране, а цена у лота уже другая —
+по первой странице (свежая, раз в 30 с) или по полной выдаче (раз в 5 мин).
+Фронт показывает «подешевел/подорожал» и переставляет карточку (04.12.2026).
+
 Пропавшие лоты сервер запоминает в Redis (zset nft:hidden) и больше не отдаёт
 в /listings: сгоревшие — навсегда, проданные/снятые — на 30 минут и только
 по той же цене (если подарок снова выставят, новый лот покажется).
@@ -31,6 +35,7 @@
 import asyncio
 import json
 import time
+from decimal import Decimal, InvalidOperation
 
 import aiohttp
 
@@ -51,6 +56,7 @@ ALIVE_TTL = 2 * 60                 # «подарок жив» по t.me пом�
 TME_PER_CALL = 4                   # не больше 4 запросов к t.me на один опрос
 TME_GAP = 0.5                      # между запросами к t.me не меньше 0.5 с
 TME_COOLDOWN = 90                  # t.me начал отказывать — пауза 90 с
+REPRICE_TTL = 6 * 60               # новую цену с первой страницы помним, пока полная выдача не догонит (5 мин)
 
 _tme_lock = asyncio.Lock()
 _tme_last = 0.0
@@ -272,3 +278,49 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         except Exception as e:
             log.warning(f"не удалось запомнить пропавшие: {e}")
     return result
+
+
+async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dict[str, str]:
+    """{адрес: новая цена} для карточек с экрана, у которых цена сменилась.
+
+    skip — адреса, у которых уже есть статус (сгорел/продан/снят): им цена не нужна.
+    Первая страница (firstpage) свежее полной выдачи, поэтому её цена важнее.
+    """
+    if not items or not listings:
+        return {}
+    present = {l.nft_address: l for l in listings}
+    page = await first_page(redis, listings[0].collection_address)   # уже в кэше после live_status
+    fresh = (page or {}).get("prices") or {}
+    # цену, увиденную на первой странице, помним REPRICE_TTL: лот могут вытеснить со страницы
+    # раньше, чем полная выдача обновится, — тогда без памяти «вернулась» бы старая цена
+    try:
+        remembered = await redis.mget([f"nft:reprice:{it['address']}" for it in items])
+    except Exception:
+        remembered = [None] * len(items)
+    out: dict[str, str] = {}
+    for it, mem in zip(items, remembered):
+        addr = it["address"]
+        if addr in skip:
+            continue
+        lot = present.get(addr)
+        new = fresh.get(addr)
+        if new is None and mem:
+            price, at = mem.split("|")
+            # полная выдача свежее запомненного — верим ей
+            new = str(lot.price_ton) if lot is not None and lot.fetched_at > float(at) else price
+        if new is None and lot is not None:
+            new = str(lot.price_ton)
+        if new is None:
+            continue
+        try:
+            changed = Decimal(new) != Decimal(it["price_ton"])
+        except (InvalidOperation, TypeError):
+            continue
+        if changed:
+            out[addr] = new
+            if addr in fresh:
+                try:
+                    await redis.setex(f"nft:reprice:{addr}", REPRICE_TTL, f"{new}|{time.time()}")
+                except Exception:
+                    pass
+    return out

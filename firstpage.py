@@ -15,8 +15,12 @@
   а граница поднялась выше E (или страница стала неполной, т.е. это вся коллекция)
   → его ключ ≤ E < новой границы, на месте он был бы на странице → пропал с продажи.
 Граница не выросла (лот могли просто вытеснить более дешёвые) — ждём следующего раза.
-Ложный случай один: продавец поднял цену — лот уехал дальше и сочтётся пропавшим
-(так же, как и раньше считали проданным снятый лот).
+Продавец мог просто поднять цену — лот уехал дальше по списку. Поэтому каждого
+пропавшего проверяем одним запросом /nft/<адрес> (не больше MAX_RECHECK за раз):
+ещё продаётся — это смена цены, а не продажа.
+
+Заодно отдаём цены: первая страница несёт точную текущую цену (fullPrice) каждого
+лота — по ним live.py показывает «подешевел/подорожал» на карточках (04.12.2026).
 
 Что дальше с пропавшим — решает live.py, как и для пропавших из полной выдачи:
 спрашивает t.me, сгорел подарок (BURNED) или жив (SOLD). Полное обновление
@@ -26,6 +30,7 @@ import asyncio
 import json
 import time
 from collections import deque
+from decimal import Decimal
 
 import aiohttp
 
@@ -41,10 +46,15 @@ SEEN_TTL = 15 * 60                 # «видели на первой стран
 # нужны полные обновления. 20 сверок в минуту ≈ 100 запросов / 5 мин. Сверх — пропускаем,
 # остаётся обычное полное обновление (04.12.2026: «не перестарайся, чтобы не забанили»)
 MAX_FETCHES_PER_MIN = 20
+MAX_RECHECK = 3                    # пропавших проверяем через /nft не больше 3 за раз (тоже из потолка)
+# решённое по /nft (снят / новая цена) помним дольше кэша полной выдачи (CACHE_TTL 5 мин) —
+# пока полное обновление не догонит, не путаемся и не спрашиваем лот снова
+MEMO_TTL = 6 * 60
 # эти маркеты GetGems показывает в /nfts/on-sale (MRKT/Portals — как ExternalSale)
 GG_MARKETS = (Marketplace.GETGEMS, Marketplace.MRKT, Marketplace.PORTALS)
 
 _inflight: dict[str, asyncio.Task] = {}
+_now = time.time                   # часы сверки (в тестах подменяются)
 _recent_fetches: deque[float] = deque()
 
 
@@ -66,8 +76,17 @@ def _headers() -> dict:
     return h
 
 
-async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list[str], float | None]:
-    """(адреса NFT на первой странице, граница — ключ из курсора; None — страница последняя)."""
+def _ton_price(item: dict) -> str | None:
+    """Цена лота в TON строкой ('7.65'); None — нет продажи или не в TON."""
+    sale = item.get("sale") or {}
+    if sale.get("currency", "TON") != "TON" or not sale.get("fullPrice"):
+        return None
+    return str(Decimal(int(sale["fullPrice"])) / Decimal(10**9))
+
+
+async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list[str], float | None, dict]:
+    """(адреса NFT на первой странице, граница — ключ из курсора (None — страница последняя),
+    цены в TON {адрес: '7.65'})."""
     async with session.get(
         f"{GETGEMS_API}/nfts/on-sale/{col_addr}",
         params={"limit": 100}, headers=_headers(),
@@ -79,12 +98,24 @@ async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list
     items = response.get("items") or []
     cursor = response.get("cursor")
     addrs = [i["address"] for i in items if i.get("address")]
+    prices = {i["address"]: p for i in items if i.get("address") and (p := _ton_price(i))}
     if not cursor or len(items) < 100:
-        return addrs, None
+        return addrs, None, prices
     edge = _cursor_price(cursor)
     if edge is None:
         raise ValueError(f"незнакомый курсор {cursor!r}")
-    return addrs, edge
+    return addrs, edge, prices
+
+
+async def _sale_price(session: aiohttp.ClientSession, addr: str) -> str | None:
+    """Текущая цена лота по /nft/<адрес>; None — уже не продаётся (или не в TON)."""
+    async with session.get(
+        f"{GETGEMS_API}/nft/{addr}", headers=_headers(),
+        timeout=aiohttp.ClientTimeout(total=10),
+    ) as resp:
+        resp.raise_for_status()
+        data = await resp.json()
+    return _ton_price(data.get("response") or {})
 
 
 def _compare(seen: dict, pages: dict, now: float) -> tuple[list[str], dict]:
@@ -109,7 +140,16 @@ def _compare(seen: dict, pages: dict, now: float) -> tuple[list[str], dict]:
 
 
 async def _fetch(redis, col_addr: str) -> dict:
-    """Первые страницы коллекции и её двойников → {"gone": [адреса пропавших]}."""
+    """Первые страницы коллекции и её двойников →
+    {"gone": [адреса снятых с продажи], "prices": {адрес: цена в TON}}."""
+    seen_key, memo_key = f"nft:fpseen:{col_addr}", f"nft:fpmemo:{col_addr}"
+    try:
+        seen = json.loads(await redis.get(seen_key) or "{}")
+        memo = json.loads(await redis.get(memo_key) or "{}")    # {адрес: [цена или None, когда]}
+    except Exception:
+        seen, memo = {}, {}
+    now = _now()
+    memo = {a: v for a, v in memo.items() if now - v[1] < MEMO_TTL}
     async with aiohttp.ClientSession() as session:
         try:
             twins = await GetGemsClient(session, settings.GETGEMS_API_KEY).twin_addresses(col_addr)
@@ -117,26 +157,37 @@ async def _fetch(redis, col_addr: str) -> dict:
             twins = []
         cols = [col_addr, *twins]
         results = await asyncio.gather(*(_one_page(session, a) for a in cols), return_exceptions=True)
-    pages = {}
-    for col, r in zip(cols, results):
-        if isinstance(r, Exception):
-            if col == col_addr:
-                raise r
-            log.warning(f"первая страница двойника {col[:10]}...: {r}")
-        else:
-            pages[col] = (set(r[0]), r[1])
+        pages, prices = {}, {}
+        for col, r in zip(cols, results):
+            if isinstance(r, Exception):
+                if col == col_addr:
+                    raise r
+                log.warning(f"первая страница двойника {col[:10]}...: {r}")
+            else:
+                pages[col] = (set(r[0]), r[1])
+                prices.update(r[2])
+        candidates, seen = _compare(seen, pages, now)
 
-    seen_key = f"nft:fpseen:{col_addr}"
-    try:
-        seen = json.loads(await redis.get(seen_key) or "{}")
-    except Exception:
-        seen = {}
-    gone, seen = _compare(seen, pages, time.time())
+        # пропал со страницы — продан/снят или просто подорожал? Спрашиваем сам лот.
+        # Не успели проверить (лимит) — не решаем: лот остаётся в seen, проверим в следующий раз
+        for addr in candidates[:MAX_RECHECK]:
+            if not _take_slot():
+                break
+            try:
+                price = await _sale_price(session, addr)
+            except Exception as e:
+                log.warning(f"проверка лота {addr[:10]}...: {e}")
+                break
+            seen.pop(addr, None)               # решили — больше не отслеживаем
+            memo[addr] = [price, now]          # None — снят с продажи, иначе новая цена
     try:
         await redis.setex(seen_key, SEEN_TTL, json.dumps(seen))
+        await redis.setex(memo_key, MEMO_TTL, json.dumps(memo))
     except Exception:
         pass
-    return {"gone": gone}
+    gone = [a for a, (price, _) in memo.items() if price is None and a not in prices]
+    # свежая цена со страницы важнее запомненной
+    return {"gone": gone, "prices": {**{a: p for a, (p, _) in memo.items() if p}, **prices}}
 
 
 async def first_page(redis, col_addr: str) -> dict | None:

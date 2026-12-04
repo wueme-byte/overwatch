@@ -16,7 +16,7 @@ from fetchers.telegram import telegram_market
 from rarity import model_rarity, load_seed, KEY as RARITY_KEY
 from supply import load_supply_seed, supply_loop, get_all as get_supply
 from floor import floor_loop, get_all as get_floor
-from live import live_status, hidden_set, is_hidden
+from live import live_status, live_prices, hidden_set, is_hidden
 from stats import record as record_visit, verify_init_data
 from warm import warm_loop, NEW_COLLECTIONS
 import sprites
@@ -258,7 +258,8 @@ class LiveCheck(BaseModel):
 
 @app.post("/listings/live")
 async def listings_live(body: LiveCheck):
-    """Какие из карточек на экране сгорели / проданы / сняты: {"status": {адрес: "burned"|"sold"|"gone"}}."""
+    """Что случилось с карточками на экране:
+    {"status": {адрес: "burned"|"sold"|"gone"}, "prices": {адрес: новая цена}}."""
     body.collection = await _canon_collection(body.collection)
     try:
         listings = await orchestrator.fetch_listings(body.collection)
@@ -275,9 +276,11 @@ async def listings_live(body: LiveCheck):
         crafted = {m for m, v in rarity.items() if not m.startswith("__") and not v.endswith("%")}
     except Exception:
         crafted = set()
-    status = await live_status(redis, listings, [i.model_dump() for i in body.items],
+    items = [i.model_dump() for i in body.items]
+    status = await live_status(redis, listings, items,
                                also_present=tg_seen, crafted=crafted, check_now=set(body.check_now))
-    return {"status": status}
+    prices = await live_prices(redis, listings, items, skip=set(status))
+    return {"status": status, "prices": prices}
 
 
 class Visit(BaseModel):
