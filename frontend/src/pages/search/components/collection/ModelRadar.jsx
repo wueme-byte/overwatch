@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import ModelIcon from '../ModelIcon'
 import { modelImageUrl } from '../../../../api/listings'
 import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } from '../../../../lib/radarLayout'
+import { rarityColor } from '../../../../lib/rarity'
 
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
 // в центре самые редкие (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
@@ -13,29 +14,42 @@ import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } fro
 
 const PURPLE = '#c4b5fd'
 const PRESS_SCALE = 1.9
+// Невысокий экран (старые iPhone): карточка модели и подписи компактнее — круг крупнее
+const SHORT_SCREEN = 700
+const RADAR_BLEED = 12    // на сколько круг выходит за поля окна с каждой стороны
+const ICON_GAP = 1        // маска почти во всю свою ячейку (у картинок и так прозрачные края)
+
+// Цвет уровня крафтовых (Legendary / Epic / Rare / Uncommon) — как в Telegram, тот же, что на
+// карточках лотов; у процентов обычных моделей — общий фиолетовый (радужные проценты не нужны)
+const tierColor = label => {
+  const c = isCrafted(label) && rarityColor(label)
+  return c && c.startsWith('#') ? c : PURPLE      // '?' (уровень неизвестен) — фиолетовый
+}
+// #rrggbb + прозрачность → #rrggbbaa
+const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0')
 
 // Крупная модель в карточке сверху. Чёткие картинки 256 px радар подгружает заранее
 // (preloadSharp, как только открылся), так что обычно она сразу чёткая. Не успела — пока
 // показываем кусок общей картинки и плавно проявляем чёткую поверх, без рывка.
-const BIG = 104
+const BIG = 104, BIG_SHORT = 72
 const sharpReady = new Set()       // url чётких картинок, которые браузер уже скачал
 const SHADOW = 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))'
 
-function BigModel({ collection, name, icons }) {
+function BigModel({ collection, name, icons, size = BIG }) {
   const url = modelImageUrl(collection, name)
   const [loaded, setLoaded] = useState(null)        // url, догрузившийся уже при показе
   const ready = sharpReady.has(url) || loaded === url
   return (
-    <div style={{ position: 'relative', width: BIG, height: BIG, flexShrink: 0 }}>
+    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
       {!sharpReady.has(url) && (
-        <ModelIcon name={name} size={BIG} icons={icons} style={{ filter: SHADOW, opacity: ready ? 0 : 1, transition: 'opacity .2s ease' }} />
+        <ModelIcon name={name} size={size} icons={icons} style={{ filter: SHADOW, opacity: ready ? 0 : 1, transition: 'opacity .2s ease' }} />
       )}
       <img
         key={url}
         src={url}
         alt={name}
         onLoad={() => { sharpReady.add(url); setLoaded(url) }}
-        style={{ position: 'absolute', inset: 0, width: BIG, height: BIG, objectFit: 'contain', filter: SHADOW,
+        style={{ position: 'absolute', inset: 0, width: size, height: size, objectFit: 'contain', filter: SHADOW,
           opacity: ready ? 1 : 0, transition: sharpReady.has(url) && loaded !== url ? 'none' : 'opacity .2s ease' }}
       />
     </div>
@@ -105,12 +119,19 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   // размер круга — сколько помещается между шапкой и низом (на маленьких экранах меньше)
   const areaRef = useRef(null)
   const [box, setBox] = useState(BOX)
+  const [short, setShort] = useState(() => window.innerHeight < SHORT_SCREEN)
+  useEffect(() => {
+    const onResize = () => setShort(window.innerHeight < SHORT_SCREEN)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const big = short ? BIG_SHORT : BIG
   useLayoutEffect(() => {
     const el = areaRef.current
     if (!el) return
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect()
-      setBox(Math.max(220, Math.min(r.width - 8, r.height - 8, 440)))
+      setBox(Math.max(220, Math.min(r.width - 4, r.height - 4, 440)))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -211,18 +232,21 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
 
       {/* модель под пальцем — крупно, чтобы рассмотреть (на круге маски мелкие) */}
       <div style={{
-        marginTop: 12, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px',
+        marginTop: short ? 10 : 12, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, padding: short ? '8px 12px' : '12px 14px',
         borderRadius: 20, background: 'radial-gradient(circle at 18% 50%, rgba(139,92,246,0.28), rgba(23,18,42,0.94) 60%)',
-        border: '1px solid rgba(139,92,246,0.35)', minHeight: BIG + 24, boxSizing: 'border-box',
+        border: '1px solid rgba(139,92,246,0.35)', minHeight: big + (short ? 16 : 24), boxSizing: 'border-box',
       }}>
-        {hv && <BigModel collection={title} name={hv} icons={icons} />}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {hv && <BigModel collection={title} name={hv} icons={icons} size={big} />}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: short ? 3 : 6 }}>
           {hv && rarity[hv] && (
-            <span style={{ alignSelf: 'flex-start', padding: '3px 9px', borderRadius: 7, background: 'rgba(139,92,246,0.25)', color: PURPLE, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
+            <span style={{ alignSelf: 'flex-start', padding: '3px 9px', borderRadius: 7, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
+              ...(isCrafted(rarity[hv])
+                ? { background: tint(tierColor(rarity[hv]), 0.18), color: tierColor(rarity[hv]) }
+                : { background: 'rgba(139,92,246,0.25)', color: PURPLE }) }}>
               {isCrafted(rarity[hv]) ? String(rarity[hv]).toUpperCase() : rarity[hv]}
             </span>
           )}
-          <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', textTransform: 'capitalize' }}>{hv || '—'}</span>
+          <span style={{ fontSize: short ? 18 : 20, fontWeight: 800, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', textTransform: 'capitalize' }}>{hv || '—'}</span>
           <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
             {hvInfo?.count ? <>floor <b style={{ color: '#fff' }}>{fmtTon(hvInfo.floor)}</b> · {hvInfo.count} on sale</> : 'not on sale now'}
           </span>
@@ -233,7 +257,8 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
       </div>
 
       {/* круг */}
-      <div ref={areaRef} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {/* круг шире полей окна (почти от края до края экрана) — маски крупнее */}
+      <div ref={areaRef} style={{ flex: 1, minHeight: 0, margin: `0 -${RADAR_BLEED}px`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ width: box, height: box, position: 'relative' }}>
           <div
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
@@ -267,7 +292,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
             {labels.map(l => (
               <span key={l.label} style={{ position: 'absolute', left: l.x, top: l.y, transform: `translate(-50%, -50%) rotate(${l.rot}deg)`,
                 fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', pointerEvents: 'none',
-                color: 'rgba(196,181,253,0.8)' }}>{l.label}</span>
+                color: crafted ? tierColor(l.label) : 'rgba(196,181,253,0.8)' }}>{l.label}</span>
             ))}
 
             {L.points.map(p => {
@@ -287,7 +312,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
                     boxShadow: on ? `0 0 0 1.5px ${PURPLE}, 0 0 12px rgba(139,92,246,0.9)` : 'none',
                   }}
                 >
-                  <ModelIcon name={p.name} size={L.size - 4} icons={icons} />
+                  <ModelIcon name={p.name} size={L.size - ICON_GAP} icons={icons} />
                 </span>
               )
             })}
@@ -302,24 +327,24 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
       </div>
 
       {/* группы: тап — подсветить только эту */}
-      <div style={{ flexShrink: 0, display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+      {/* у крафтовых кнопка в цвете своего уровня; числа моделей не пишем (сколько выбрано — в лотке ниже) */}
+      <div style={{ flexShrink: 0, display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginBottom: short ? 8 : 10 }}>
         {legend.map(g => {
-          const on = focus === g.g, n = g.names.filter(x => picked.has(x)).length
+          const on = focus === g.g
+          const c = crafted ? tierColor(g.label) : null
           return (
             <button key={g.label + g.g} onClick={() => setFocus(on ? null : g.g)} aria-pressed={on} style={{
-              display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 999, cursor: 'pointer',
-              background: on ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.05)',
-              border: `1px solid ${on ? '#a78bfa' : 'rgba(255,255,255,0.1)'}`, color: '#fff', fontSize: 11.5, fontWeight: 700,
-            }}>
-              <span style={{ color: PURPLE }}>{g.label}</span>
-              <span style={{ color: 'rgba(255,255,255,0.45)' }}>{n ? `${n}/${g.names.length}` : g.names.length}</span>
-            </button>
+              padding: '6px 11px', borderRadius: 999, cursor: 'pointer', fontSize: 11.5, fontWeight: 700,
+              color: c || PURPLE,
+              background: c ? tint(c, on ? 0.3 : 0.1) : on ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.05)',
+              border: `1px solid ${c ? tint(c, on ? 1 : 0.4) : on ? '#a78bfa' : 'rgba(255,255,255,0.1)'}`,
+            }}>{g.label}</button>
           )
         })}
       </div>
 
       {/* выбранные — только когда что-то выбрано */}
-      {pickedList.length > 0 && <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px', minHeight: 46, boxSizing: 'border-box',
+      {pickedList.length > 0 && <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: short ? '4px 12px' : '6px 12px', minHeight: short ? 40 : 46, boxSizing: 'border-box',
         borderRadius: 16, background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
           {pickedList.slice(0, 12).map(n => (
@@ -332,7 +357,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         </button>
       </div>}
       <button onClick={() => onApply(pickedList)} style={{
-        flexShrink: 0, marginTop: 10, width: '100%', padding: 15, borderRadius: 16, border: 'none', cursor: 'pointer',
+        flexShrink: 0, marginTop: short ? 8 : 10, width: '100%', padding: short ? 13 : 15, borderRadius: 16, border: 'none', cursor: 'pointer',
         background: 'linear-gradient(90deg, #7c3aed, #8b5cf6)', color: '#fff', fontSize: 15, fontWeight: 800,
         boxShadow: '0 8px 24px rgba(124,58,237,0.45)',
       }}>{cta}</button>
