@@ -13,6 +13,19 @@ import gramLogo from '../../../assets/markets/gram.png'
 
 // отступ глазика от левого края карточки (px); слева от него — модель + редкость
 const EYE_LEFT = 122
+// глазик рисуется 24×24, а нажимается в зоне 36×40 (мимо него труднее промахнуться
+// и случайно открыть маркет); по бокам зона не заходит на процент и цветную каплю
+const EYE_SIZE = 24, EYE_HIT_X = 6, EYE_HIT_Y = 8
+
+// кнопка процента: выпуклая / вдавленная
+const RARITY_RAISED = {
+  transform: 'translateY(0)',
+  boxShadow: '0 1.5px 0 rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14)',
+}
+const RARITY_PRESSED = {
+  transform: 'translateY(1px)',
+  boxShadow: '0 0.5px 0 rgba(0,0,0,0.6), inset 0 1px 2px rgba(0,0,0,0.35)',
+}
 
 // memo: перерисовывается, только если поменялись её собственные данные (замер 04.12.2026:
 // на слабом телефоне перерисовка всех 15 карточек на каждое изменение давала рывки).
@@ -87,17 +100,29 @@ function CardTitle({ item, rarity, onRarityClick }) {
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
         }}>{item.model || (isFragment ? 'Auction live' : ' ')}</span>
         {rarity && (
-          // тап по редкости — шторка со всеми моделями (а не переход по ссылке карточки)
+          // тап по редкости — шторка со всеми моделями (а не переход по ссылке карточки).
+          // Выпуклая кнопочка (блик сверху, торец снизу), чтобы было видно, что она нажимается;
+          // при нажатии «вдавливается». Невидимая зона вокруг — попасть пальцем легче.
           <span
             role="button"
             onClick={e => { if (onRarityClick) { e.preventDefault(); e.stopPropagation(); onRarityClick(item.model) } }}
+            onPointerDown={e => Object.assign(e.currentTarget.style, RARITY_PRESSED)}
+            onPointerUp={e => Object.assign(e.currentTarget.style, RARITY_RAISED)}
+            onPointerLeave={e => Object.assign(e.currentTarget.style, RARITY_RAISED)}
             style={{
+              position: 'relative',
               flexShrink: 0, fontWeight: 700, color: rarityColor(rarity),
-              padding: '1px 5px', margin: '-1px 0', borderRadius: 6,
-              background: 'rgba(255,255,255,0.07)',
+              padding: '1px 6px', margin: '-2px 0', borderRadius: 6,
+              background: 'linear-gradient(180deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 100%)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              ...RARITY_RAISED,
+              transition: 'transform 80ms ease, box-shadow 80ms ease',
               cursor: onRarityClick ? 'pointer' : 'default',
             }}
-          >{rarity}</span>
+          >
+            {rarity}
+            <span aria-hidden style={{ position: 'absolute', inset: '-9px -3px' }} />
+          </span>
         )}
       </div>
     </div>
@@ -217,7 +242,17 @@ function CardEye({ item, modelIcons, onEye }) {
         onClick={() => onEye?.(item)}
         aria-label={`Показать подарок ${item.name}`}
         style={{
-          width: 24, height: 24,
+          // зона нажатия больше рисунка: отрицательные поля сохраняют прежнее место в ряду
+          width: EYE_SIZE + 2 * EYE_HIT_X, height: EYE_SIZE + 2 * EYE_HIT_Y,
+          margin: `-${EYE_HIT_Y}px -${EYE_HIT_X}px`,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', padding: 0,
+          textDecoration: 'none',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+      >
+        <span style={{
+          width: EYE_SIZE, height: EYE_SIZE,
           boxSizing: 'border-box',
           borderRadius: '50%',
           // сплошной фон: узор карточки сквозь глазик не просвечивает
@@ -225,15 +260,12 @@ function CardEye({ item, modelIcons, onEye }) {
           border: '1px solid rgba(139,92,246,0.55)',
           boxShadow: '0 0 8px rgba(139,92,246,0.3), 0 2px 4px rgba(0,0,0,0.4)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', padding: 0,
-          textDecoration: 'none',
-          WebkitTapHighlightColor: 'transparent',
-        }}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(196,181,253,0.85)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-          <circle cx="12" cy="12" r="3"/>
-        </svg>
+        }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(196,181,253,0.85)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </span>
       </a>
 
       {backdropColor && (

@@ -53,25 +53,26 @@ export default function ModelsSheet({ title, rarity, available, selected, icons,
         boxShadow: '0 -10px 40px rgba(0,0,0,0.6)',
         animation: 'ow-sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1)',
       }}>
-        {/* ручка + шапка */}
-        <div style={{ padding: '10px 16px 12px', flexShrink: 0 }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)', margin: '0 auto 12px' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {/* шапка: назад (как на других экранах) + название */}
+        <div style={{ padding: '16px 16px 12px', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button onClick={onClose} aria-label="Back" style={{
+              width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
+              background: 'rgba(139,92,246,0.12)',
+              border: '1px solid rgba(139,92,246,0.25)',
+              color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer',
+            }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: '#fff', textTransform: 'capitalize' }}>{title}</div>
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
                 {all.length} models · tap one to filter
               </div>
             </div>
-            <button onClick={onClose} aria-label="Close" style={{
-              width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
-              background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)',
-              color: 'rgba(255,255,255,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-            }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
-              </svg>
-            </button>
           </div>
 
           {/* вкладки: обычные / крафтовые (если есть) */}
