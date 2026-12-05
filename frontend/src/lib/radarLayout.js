@@ -156,10 +156,9 @@ export function rimLabels(groups, spans, R = 183) {
 }
 
 // Ближайшая маска к точке (в координатах BOX); null — промах
-export function nearestPoint(points, x, y, size, onlyGroup = null) {
+export function nearestPoint(points, x, y, size) {
   let best = null, bd = size * 0.8
   for (const p of points) {
-    if (onlyGroup !== null && p.g !== onlyGroup) continue
     const d = Math.hypot(p.x - x, p.y - y)
     if (d < bd) { bd = d; best = p }
   }
