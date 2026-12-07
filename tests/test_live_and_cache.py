@@ -9,6 +9,11 @@ from orchestrator import NFTOrchestrator
 def test_tme_slug():
     assert tme_slug("Hoarse Horse #9321") == "HoarseHorse-9321"
     assert tme_slug("Durov's Cap #5") == "DurovsCap-5"
+    # 07.12.2026: имена с GetGems — кривой апостроф и дефисы; раньше t.me уводил
+    # на telegram.org, и лот считался сгоревшим
+    assert tme_slug("Durov’s Cap #5") == "DurovsCap-5"
+    assert tme_slug("B-Day Candle #12") == "BDayCandle-12"
+    assert tme_slug("Jack-in-the-Box #7") == "JackintheBox-7"
 
 
 def test_is_hidden(make_listing):

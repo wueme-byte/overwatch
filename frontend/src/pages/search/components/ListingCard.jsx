@@ -225,8 +225,10 @@ function PriceChip({ change }) {
 function CardEye({ item, modelIcons, onEye }) {
   const backdropName = item.attributes?.Backdrop
   const backdropColor = backdropName ? backdropCss(backdropName) : null
-  // Слаг подарка: "Voodoo Doll #11490" → "VoodooDoll-11490"
-  const giftUrl = `https://t.me/nft/${item.name.replace(/[\s']/g, '').replace('#', '-')}`
+  // Слаг подарка: только латиница и цифры, # → - (как giftnames.tme_slug на сервере):
+  // "Voodoo Doll #11490" → "VoodooDoll-11490", "Durov’s Cap #5" → "DurovsCap-5",
+  // "B-Day Candle #12" → "BDayCandle-12" (07.12.2026: кривой апостроф и дефис ломали ссылку)
+  const giftUrl = `https://t.me/nft/${item.name.replace(/[^A-Za-z0-9#]/g, '').replace('#', '-')}`
   return (
     <div style={{
       position: 'absolute',

@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import aiohttp
 import net
+from giftnames import tme_slug
 from jobs import start_once
 from redis.asyncio import Redis
 
@@ -35,15 +36,10 @@ _filling: dict[str, asyncio.Task] = {}   # коллекция -> фоновый 
 _cooldown_until = 0.0                     # до этого времени t.me не трогаем
 
 
-def gift_slug(name: str) -> str:
-    # "Plush Pepe #1654" -> "PlushPepe-1654" (как во фронте для глазика)
-    return re.sub(r"[\s']", "", name).replace("#", "-")
-
-
 async def _fetch_model_pct(session: aiohttp.ClientSession, name: str) -> tuple[str, str | None]:
     """("ok", "3%") | ("missing", None) — этого подарка нет, берём другой |
     ("throttled", None) — t.me притормаживает, надо подождать."""
-    url = f"https://t.me/nft/{gift_slug(name)}"
+    url = f"https://t.me/nft/{tme_slug(name)}"
     try:
         async with session.get(url, headers=net.BROWSER_UA, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as resp:
             if resp.status != 200:

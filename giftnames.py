@@ -1,4 +1,5 @@
-"""Имя подарка в единственном числе по имени коллекции: «Myth Masks» → «Myth Mask».
+"""Имя подарка в единственном числе по имени коллекции: «Myth Masks» → «Myth Mask»,
+и адрес подарка на t.me (tme_slug).
 
 Нужно там, где адреса строятся от имени подарка: t.me/nft/MythMask-1 (supply.py),
 cdn.changes.tg/gifts/models/Myth Mask/... (sprites.py).
@@ -12,6 +13,16 @@ import aiohttp
 
 import net
 from net import GETGEMS_API
+
+
+def tme_slug(name: str) -> str:
+    """Имя подарка → адрес на t.me/nft: только латиница и цифры, «#» → «-».
+    «Hoarse Horse #9321» → HoarseHorse-9321, «Durov’s Cap #5» → DurovsCap-5,
+    «B-Day Candle» → BDayCandle. Одно правило для всего сервера и для глазика на сайте
+    (07.12.2026: раньше в трёх местах убирали только пробел и прямой апостроф — у Durov’s Caps
+    кривой апостроф ’, у B-Day Candle дефис; t.me на кривой адрес уводит на telegram.org,
+    и live.py считал такой лот сгоревшим)."""
+    return re.sub(r"[^A-Za-z0-9#]", "", name).replace("#", "-")
 
 
 def norm(s: str) -> str:

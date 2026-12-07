@@ -44,6 +44,7 @@ import aiohttp
 import net
 from net import GETGEMS_API
 from firstpage import first_page, dropped
+from giftnames import tme_slug
 from jobs import start_once
 import logging
 log = logging.getLogger("Live")
@@ -66,10 +67,6 @@ _tme_last = 0.0
 _tme_pause_until = 0.0
 _hist_inflight: dict[str, asyncio.Task] = {}
 
-
-def tme_slug(name: str) -> str:
-    """'Hoarse Horse #9321' → 'HoarseHorse-9321' (так же, как глазик на фронте)."""
-    return name.replace(" ", "").replace("'", "").replace("#", "-")
 
 
 def _burned_member(addr: str) -> str:

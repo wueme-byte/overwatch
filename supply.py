@@ -35,17 +35,11 @@ REFRESH_EVERY = 86400  # полный обход раз в сутки
 _QTY = re.compile(r"<th>Quantity</th><td>([^<]*)")
 
 
-def _slug(gift: str) -> str:
-    # "B-Day Candle" → "BDayCandle", "Durov's Cap" → "DurovsCap"
-    # (03.12.2026 функцию удалили, а вызов остался — суточное обновление упало бы; вернул 04.12)
-    return re.sub(r"[^A-Za-z0-9]", "", gift)
-
-
 async def _fetch_supply(session: aiohttp.ClientSession, gift: str) -> tuple[str, int | None]:
     """("ok", 181231) | ("missing", None) | ("throttled", None).
     Конкретный номер может быть сожжён/скрыт (302) — пробуем несколько."""
     for num in (1, 2, 3, 10, 100):
-        url = f"https://t.me/nft/{_slug(gift)}-{num}"
+        url = f"https://t.me/nft/{giftnames.tme_slug(gift)}-{num}"
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as resp:
                 if resp.status == 302:
