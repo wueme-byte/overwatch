@@ -148,13 +148,13 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
     const r = e.currentTarget.getBoundingClientRect()
     return { x: (e.clientX - r.left) * BOX / r.width, y: (e.clientY - r.top) * BOX / r.height }
   }
-  // маски выбираются в любом секторе, даже если подсвечен другой: подсветка переходит
-  // туда, куда коснулся палец (не надо сначала снимать её кнопкой снизу)
+  // маски выбираются в любом секторе, даже если подсвечен другой: тогда подсветка
+  // снимается совсем, а не переезжает в сектор под пальцем (07.12.2026, раньше переезжала)
   const pointAt = e => { const { x, y } = toLocal(e); return nearestPoint(L.points, x, y, L.size) }
   const onDown = e => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
     const p = pointAt(e)
-    if (p && focus !== null && p.g !== focus) setFocus(p.g)
+    if (p && focus !== null && p.g !== focus) setFocus(null)
     setPressed(p ? p.name : '')
     if (p) setHover(p.name)
   }
@@ -166,7 +166,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   }
   const onUp = e => {
     const p = pointAt(e)
-    if (p && focus !== null && p.g !== focus) setFocus(p.g)
+    if (p && focus !== null && p.g !== focus) setFocus(null)
     if (p && available(p.name)) {
       setPicked(prev => { const s = new Set(prev); if (s.has(p.name)) s.delete(p.name); else s.add(p.name); return s })
       setHover(p.name)
