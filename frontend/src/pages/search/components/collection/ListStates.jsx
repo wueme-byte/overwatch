@@ -1,5 +1,6 @@
 // Состояния списка лотов: загрузка, ошибка, пусто, листалка страниц.
 // (В8: вынесено из CollectionListings.jsx без изменений вёрстки)
+import telegramLogo from '../../../../assets/markets/telegram.svg'
 
 export function LoadingTerminal() {
   return (
@@ -20,19 +21,24 @@ export function LoadingTerminal() {
         </div>
 
         {/* lines */}
+        {/* Telegram первым и с логотипом — маркет внутри самого Telegram (07.12.2026) */}
         {[
-          { text: '> Connecting to Fragment...', suffix: '✓', suffixColor: '#4ade80', delay: '0s' },
-          { text: '> Connecting to GetGems...', suffix: '✓', suffixColor: '#4ade80', delay: '0.6s' },
-          { text: '> Connecting to MRKT...', suffix: '✓', suffixColor: '#4ade80', delay: '1.2s' },
-          { text: '> Connecting to Portals...', suffix: '✓', suffixColor: '#4ade80', delay: '1.8s' },
-          { text: '> Fetching listings...', suffix: null, delay: '2.4s' },
+          { text: '> Connecting to Telegram...', logo: telegramLogo, suffix: '✓', suffixColor: '#4ade80', delay: '0s' },
+          { text: '> Connecting to Fragment...', suffix: '✓', suffixColor: '#4ade80', delay: '0.6s' },
+          { text: '> Connecting to GetGems...', suffix: '✓', suffixColor: '#4ade80', delay: '1.2s' },
+          { text: '> Connecting to MRKT...', suffix: '✓', suffixColor: '#4ade80', delay: '1.8s' },
+          { text: '> Connecting to Portals...', suffix: '✓', suffixColor: '#4ade80', delay: '2.4s' },
+          { text: '> Fetching listings...', suffix: null, delay: '3.0s' },
         ].map((line, i) => (
           <div key={i} style={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             fontSize: 11, marginBottom: 8,
             opacity: 0, animation: `termLine 0.3s ${line.delay} forwards`,
           }}>
-            <span style={{ color: 'rgba(167,139,250,0.6)' }}>{line.text}</span>
+            <span style={{ color: 'rgba(167,139,250,0.6)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {line.text}
+              {line.logo && <img src={line.logo} alt="" style={{ width: 12, height: 12, display: 'block' }} />}
+            </span>
             {line.suffix
               ? <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
               : <span style={{ color: '#a78bfa', animation: 'termCursor 0.8s ease-in-out infinite' }}>█</span>
