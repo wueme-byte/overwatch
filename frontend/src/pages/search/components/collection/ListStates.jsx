@@ -37,11 +37,11 @@ export function LoadingTerminal() {
           }}>
             <span style={{ color: 'rgba(167,139,250,0.6)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               {line.text}
-              {/* самолётик постоял и улетел, как отправленное сообщение: один раз, только transform
+              {/* самолётик постоял, сделал петлю и улетел: один раз, только transform
                   и opacity (считает видеокарта); место под ним остаётся, строка не прыгает */}
               {line.logo && <img src={line.logo} alt="" className="ow-tg-fly" style={{
                 width: 12, height: 12, display: 'block',
-                animation: `termFly 0.8s cubic-bezier(.5,0,.75,0) calc(${line.delay} + 0.8s) forwards`,
+                animation: `termFly 1.6s linear calc(${line.delay} + 0.8s) forwards`,
               }} />}
             </span>
             {line.suffix
@@ -62,10 +62,20 @@ export function LoadingTerminal() {
           from { opacity: 0; transform: translateX(-6px); }
           to   { opacity: 1; transform: translateX(0); }
         }
+        /* разбег → мёртвая петля (круг радиусом 8px, нос по ходу движения) → улетает */
         @keyframes termFly {
-          0%   { transform: translate(0, 0) rotate(0); opacity: 1; }
-          15%  { transform: translate(-2px, 1px) rotate(-4deg); opacity: 1; }
-          100% { transform: translate(46px, -22px) rotate(-12deg) scale(0.6); opacity: 0; }
+          0%   { transform: translate(0, 0) rotate(0); }
+          8%   { transform: translate(-2px, 1px) rotate(-4deg); }
+          12%  { transform: translate(0, 0) rotate(0); }
+          18%  { transform: translate(5.7px, -2.3px) rotate(-45deg); }
+          24%  { transform: translate(8.0px, -8.0px) rotate(-90deg); }
+          30%  { transform: translate(5.7px, -13.7px) rotate(-135deg); }
+          36%  { transform: translate(0.0px, -16.0px) rotate(-180deg); }
+          42%  { transform: translate(-5.7px, -13.7px) rotate(-225deg); }
+          48%  { transform: translate(-8.0px, -8.0px) rotate(-270deg); }
+          54%  { transform: translate(-5.7px, -2.3px) rotate(-315deg); }
+          60%  { transform: translate(0, 0) rotate(-360deg); animation-timing-function: cubic-bezier(.5,0,.75,0); }
+          100% { transform: translate(46px, -22px) rotate(-372deg) scale(0.6); opacity: 0; }
         }
         @media (prefers-reduced-motion: reduce) { .ow-tg-fly { animation: none !important; } }
         @keyframes termCursor {
