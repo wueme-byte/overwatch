@@ -8,9 +8,12 @@ import portalsPattern from '../../../assets/markets/portals-pattern.png'
 import mrktPattern from '../../../assets/markets/mrkt-pattern.png'
 import telegramLogo from '../../../assets/markets/telegram.svg'
 import telegramPattern from '../../../assets/markets/telegram-pattern.svg'
+import fragmentLogo from '../../../assets/markets/fragment.svg'
+import fragmentPattern from '../../../assets/markets/fragment-pattern.svg'
 
 // Фирменный стиль площадок (цвета сняты с их логотипов).
 // Маркет обозначают полоска слева, лёгкий оттенок фона и бейдж под ценой.
+// Полоска — цвет rgb, если у маркета не задан свой stripe.
 // MRKT и Portals приходят через GetGems (ExternalSale) с прямой ссылкой на лот.
 export const MARKETS = {
   GetGems: {
@@ -32,22 +35,26 @@ export const MARKETS = {
     bold: true,
     pattern: { src: mrktPattern, size: 44, opacity: 0.14, brick: true },
   },
-  // маркет внутри самого Telegram: синий фирменный цвет (как у других маркетов — свой
-  // оттенок карточки и полоска). От голубого GetGems отличает белый бейдж с самолётиком,
-  // узор из круглых логотипов и цена в звёздах
+  // маркет внутри самого Telegram: синий фирменный оттенок карточки. От голубого GetGems
+  // отличает белый бейдж с самолётиком, узор из круглых логотипов и цена в звёздах.
+  // Полоска белая (07.12.2026) — синяя сливалась с Portals
   Telegram: {
     rgb: '42,171,238',
+    stripe: 'rgba(255,255,255,0.92)',
     badge: { top: '#ffffff', bottom: '#dbe7f3', edge: '#8a9bb0', color: '#1d8fd8' },
     logo: telegramLogo,
     bold: true,
     // вариант B (выбран 28.11): круглые логотипы среднего размера, наклон впечён в картинку
     pattern: { src: telegramPattern, size: 40, opacity: 0.18, brick: true },
   },
-  // оранжевый, а не янтарный — иначе сливается с жёлтым MRKT
+  // как их иконка (вариант A, 07.12.2026): графитовая кнопка с белым логотипом,
+  // серебристая полоска — заметно темнее белой у Telegram
   Fragment: {
-    rgb: '249,115,22',
-    badge: { top: '#fed7aa', bottom: '#f97316', edge: '#b4500c', color: '#ffffff' },
+    rgb: '148,160,176',
+    badge: { top: '#4a515c', bottom: '#1f2329', edge: '#0b0d10', color: '#ffffff' },
+    logo: fragmentLogo,
     bold: true,
+    pattern: { src: fragmentPattern, size: 40, opacity: 0.22, brick: true },
   },
 }
 

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <g transform="rotate(-14 100 100)"><rect x="48" y="48" width="104" height="104" rx="26" fill="#2a2f37"/>
+  <g transform="translate(100 100) scale(.42) translate(-128 -143)" fill="#ffffff" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"><path d="M68 88H188L128 116Z"/><path d="M60 101L121 129V196Z"/><path d="M196 101L135 129V196Z"/></g></g>
+</svg>

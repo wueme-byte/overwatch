@@ -55,7 +55,7 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
             ? '1px solid rgba(139,92,246,0.35)'
             : '1px solid rgba(255,255,255,0.07)',
           // верхняя Best Price — своя фиолетовая полоска Overwatch, какой бы ни был маркет (04.12.2026)
-          borderLeft: isBest ? `3px solid ${OW_PURPLE}` : `3px solid rgba(${market.rgb},0.85)`,
+          borderLeft: isBest ? `3px solid ${OW_PURPLE}` : `3px solid ${market.stripe || `rgba(${market.rgb},0.85)`}`,
           boxShadow: isBest ? '-2px 0 12px -4px rgba(139,92,246,0.9)' : 'none',
           overflow: 'hidden',
           textDecoration: 'none',
