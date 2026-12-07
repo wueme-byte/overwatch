@@ -37,7 +37,12 @@ export function LoadingTerminal() {
           }}>
             <span style={{ color: 'rgba(167,139,250,0.6)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               {line.text}
-              {line.logo && <img src={line.logo} alt="" style={{ width: 12, height: 12, display: 'block' }} />}
+              {/* самолётик постоял и улетел, как отправленное сообщение: один раз, только transform
+                  и opacity (считает видеокарта); место под ним остаётся, строка не прыгает */}
+              {line.logo && <img src={line.logo} alt="" className="ow-tg-fly" style={{
+                width: 12, height: 12, display: 'block',
+                animation: `termFly 0.8s cubic-bezier(.5,0,.75,0) calc(${line.delay} + 0.8s) forwards`,
+              }} />}
             </span>
             {line.suffix
               ? <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
@@ -57,6 +62,12 @@ export function LoadingTerminal() {
           from { opacity: 0; transform: translateX(-6px); }
           to   { opacity: 1; transform: translateX(0); }
         }
+        @keyframes termFly {
+          0%   { transform: translate(0, 0) rotate(0); opacity: 1; }
+          15%  { transform: translate(-2px, 1px) rotate(-4deg); opacity: 1; }
+          100% { transform: translate(46px, -22px) rotate(-12deg) scale(0.6); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) { .ow-tg-fly { animation: none !important; } }
         @keyframes termCursor {
           0%, 100% { opacity: 1; }
           50%       { opacity: 0; }
