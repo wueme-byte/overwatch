@@ -381,13 +381,18 @@ export default function Home() {
   const touchStartX = useRef(null)
   const touchStartY = useRef(null)
   const isDragging = useRef(false)
+  const gesture = useRef(null)      // направление жеста, решается один раз: 'x' — карусель, 'y' — страница
   const carouselRef = useRef(null)
 
+  // Палец по карточке вверх-вниз листает страницу (на маленьких экранах она не влезает),
+  // вбок — переключает карточки. Раньше карусель гасила любое движение, и страницу
+  // можно было листать только мимо карточек (07.12.2026, iPhone 7).
+  // Отменяем прокрутку, только когда жест уже признан горизонтальным.
   useEffect(() => {
     const el = carouselRef.current
     if (!el) return
     const handler = e => {
-      e.preventDefault()
+      if (gesture.current === 'x') e.preventDefault()
     }
     el.addEventListener('touchmove', handler, { passive: false })
     return () => el.removeEventListener('touchmove', handler)
@@ -400,13 +405,15 @@ export default function Home() {
     touchStartX.current = e.touches[0].clientX
     touchStartY.current = e.touches[0].clientY
     isDragging.current = false
+    gesture.current = null
     setIsTouching(true)
   }
   const onTouchMove = e => {
     if (touchStartX.current === null) return
     const dx = e.touches[0].clientX - touchStartX.current
-    const dy = Math.abs(e.touches[0].clientY - touchStartY.current)
-    if (Math.abs(dx) > dy) {
+    const dy = e.touches[0].clientY - touchStartY.current
+    if (!gesture.current && Math.hypot(dx, dy) > 8) gesture.current = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    if (gesture.current === 'x') {
       isDragging.current = true
       setDragOffset(dx)
     }
@@ -420,6 +427,16 @@ export default function Home() {
     else if (diff < -40) prev()
     touchStartX.current = null
     isDragging.current = false
+    gesture.current = null
+  }
+
+  // касание прервал сам браузер (например, забрал жест под прокрутку) — просто всё сбросить
+  const onTouchCancel = () => {
+    setIsTouching(false)
+    setDragOffset(0)
+    touchStartX.current = null
+    isDragging.current = false
+    gesture.current = null
   }
 
   const getPos = (i) => {
@@ -488,13 +505,14 @@ export default function Home() {
           <div ref={carouselRef} style={{
             position: 'absolute', top: -70, left: 0, right: 0, height: 430, paddingTop: 50,
             perspective: '1000px', perspectiveOrigin: '50% 50%',
-            overflow: 'hidden', touchAction: 'none',
+            overflow: 'hidden', touchAction: 'pan-y',
             WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
             maskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
           }}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
+            onTouchCancel={onTouchCancel}
           >
             {cards.map((card, i) => (
               <HomeCard
