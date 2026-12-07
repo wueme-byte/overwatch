@@ -21,9 +21,9 @@ export function LoadingTerminal() {
         </div>
 
         {/* lines */}
-        {/* Telegram первым и с логотипом — маркет внутри самого Telegram (07.12.2026) */}
+        {/* Telegram первым, и вместо галочки — его логотип (маркет внутри самого Telegram, 07.12.2026) */}
         {[
-          { text: '> Connecting to Telegram...', logo: telegramLogo, suffix: '✓', suffixColor: '#4ade80', delay: '0s' },
+          { text: '> Connecting to Telegram...', logo: telegramLogo, delay: '0s' },
           { text: '> Connecting to Fragment...', suffix: '✓', suffixColor: '#4ade80', delay: '0.6s' },
           { text: '> Connecting to GetGems...', suffix: '✓', suffixColor: '#4ade80', delay: '1.2s' },
           { text: '> Connecting to MRKT...', suffix: '✓', suffixColor: '#4ade80', delay: '1.8s' },
@@ -35,18 +35,17 @@ export function LoadingTerminal() {
             fontSize: 11, marginBottom: 8,
             opacity: 0, animation: `termLine 0.3s ${line.delay} forwards`,
           }}>
-            <span style={{ color: 'rgba(167,139,250,0.6)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {line.text}
-              {/* самолётик постоял, сделал петлю и улетел: один раз, только transform
-                  и opacity (считает видеокарта); место под ним остаётся, строка не прыгает */}
-              {line.logo && <img src={line.logo} alt="" className="ow-tg-fly" style={{
-                width: 12, height: 12, display: 'block',
-                animation: `termFly 1.6s linear calc(${line.delay} + 0.8s) forwards`,
-              }} />}
-            </span>
-            {line.suffix
-              ? <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
-              : <span style={{ color: '#a78bfa', animation: 'termCursor 0.8s ease-in-out infinite' }}>█</span>
+            <span style={{ color: 'rgba(167,139,250,0.6)' }}>{line.text}</span>
+            {/* самолётик на месте галочки постоял, сделал петлю и улетел: один раз, только
+                transform и opacity (считает видеокарта); место под ним остаётся, строка не прыгает */}
+            {line.logo
+              ? <img src={line.logo} alt="" className="ow-tg-fly" style={{
+                  width: 12, height: 12, display: 'block', marginLeft: 8,
+                  animation: `termFly 1.3s linear calc(${line.delay} + 0.8s) forwards`,
+                }} />
+              : line.suffix
+                ? <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
+                : <span style={{ color: '#a78bfa', animation: 'termCursor 0.8s ease-in-out infinite' }}>█</span>
             }
           </div>
         ))}
@@ -62,20 +61,26 @@ export function LoadingTerminal() {
           from { opacity: 0; transform: translateX(-6px); }
           to   { opacity: 1; transform: translateX(0); }
         }
-        /* разбег → мёртвая петля (круг радиусом 8px, нос по ходу движения) → улетает */
+        /* разбег → мёртвая петля (радиус 8px, нос по ходу движения) и без остановки улёт.
+           Каждый отрезок быстрее предыдущего в 1.12 раза: петля разгоняет самолётик */
         @keyframes termFly {
           0%   { transform: translate(0, 0) rotate(0); }
-          8%   { transform: translate(-2px, 1px) rotate(-4deg); }
-          12%  { transform: translate(0, 0) rotate(0); }
-          18%  { transform: translate(5.7px, -2.3px) rotate(-45deg); }
-          24%  { transform: translate(8.0px, -8.0px) rotate(-90deg); }
-          30%  { transform: translate(5.7px, -13.7px) rotate(-135deg); }
-          36%  { transform: translate(0.0px, -16.0px) rotate(-180deg); }
-          42%  { transform: translate(-5.7px, -13.7px) rotate(-225deg); }
-          48%  { transform: translate(-8.0px, -8.0px) rotate(-270deg); }
-          54%  { transform: translate(-5.7px, -2.3px) rotate(-315deg); }
-          60%  { transform: translate(0, 0) rotate(-360deg); animation-timing-function: cubic-bezier(.5,0,.75,0); }
-          100% { transform: translate(46px, -22px) rotate(-372deg) scale(0.6); opacity: 0; }
+          9.2% { transform: translate(-2px, 1px) rotate(-4deg); }
+          22.5% { transform: translate(4.0px, -1.1px) rotate(-30deg); }
+          30.2% { transform: translate(6.9px, -4.0px) rotate(-60deg); }
+          37.1% { transform: translate(8.0px, -8.0px) rotate(-90deg); }
+          43.3% { transform: translate(6.9px, -12.0px) rotate(-120deg); }
+          48.8% { transform: translate(4.0px, -14.9px) rotate(-150deg); }
+          53.7% { transform: translate(0, -16.0px) rotate(-180deg); }
+          58.1% { transform: translate(-4.0px, -14.9px) rotate(-210deg); }
+          62.0% { transform: translate(-6.9px, -12.0px) rotate(-240deg); }
+          65.5% { transform: translate(-8.0px, -8.0px) rotate(-270deg); }
+          68.6% { transform: translate(-6.9px, -4.0px) rotate(-300deg); }
+          71.4% { transform: translate(-4.0px, -1.1px) rotate(-330deg); }
+          73.9% { transform: translate(0, 0) rotate(-360deg); }
+          81.4% { transform: translate(14.0px, -2.0px) rotate(-368deg); }
+          89.8% { transform: translate(30.0px, -9.0px) rotate(-378deg); opacity: 0.9; }
+          100% { transform: translate(50.0px, -22.0px) rotate(-390deg) scale(0.6); opacity: 0; }
         }
         @media (prefers-reduced-motion: reduce) { .ow-tg-fly { animation: none !important; } }
         @keyframes termCursor {
