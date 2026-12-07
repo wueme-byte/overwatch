@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { pepePaths, capPaths, bunnyPaths } from '../../assets/giftPaths'
 import HomeCard from './components/HomeCard'
+import NetworkLines from './components/NetworkLines'
+import ShimmerTitle from './components/ShimmerTitle'
 
 /* ── icons ─────────────────────────────────────────────── */
 const GiftIcon = () => (
@@ -306,52 +308,52 @@ const Radar = () => {
           </text>
         })}
 
-        {/* pulse rings from center — CSS animated */}
-        {[0, 0.9, 1.8].map((delay, i) => (
-          <circle key={i} cx={C} cy={C} r={R} fill="none"
-            stroke={`rgba(167,139,250,${0.7 - i * 0.2})`}
-            strokeWidth={1.2 - i * 0.3}
-            style={{
-              transformOrigin: `${C}px ${C}px`,
-              animation: `radarPulse 2.8s ${delay}s linear infinite`,
-            }}
-          />
-        ))}
+      </svg>
 
-        {/* sweep trail */}
-        <g style={{ transformOrigin: `${C}px ${C}px`, animation: 'sweep 3s linear infinite', willChange: 'transform' }}>
+      {/* Движущиеся части радара — отдельными слоями HTML поверх неподвижного SVG.
+          Их крутит и гасит видеокарта (только transform и opacity); раньше они жили
+          внутри SVG, и весь радар перерисовывался 60 раз в секунду — телефон грелся (07.12.2026) */}
+      {[0, 0.9, 1.8].map((delay, i) => (
+        <div key={i} style={{
+          position: 'absolute', left: C - R, top: C - R, width: R * 2, height: R * 2,
+          borderRadius: '50%', boxSizing: 'border-box',
+          border: `${1.2 - i * 0.3}px solid rgba(167,139,250,${0.7 - i * 0.2})`,
+          transform: 'scale(0)', animation: `radarPulse 2.8s ${delay}s linear infinite`,
+        }}/>
+      ))}
+
+      {/* луч со шлейфом — один слой, вращается целиком */}
+      <div style={{ position: 'absolute', inset: 0, animation: 'sweep 3s linear infinite' }}>
+        <svg width="180" height="180" viewBox="0 0 180 180" style={{ display: 'block' }}>
           <path d={`M${C},${C} L${C},${C-R} A${R},${R} 0 0,0 ${C-R},${C} Z`}
             fill="rgba(109,40,217,0.12)"/>
           <path d={`M${C},${C} L${C},${C-R} A${R},${R} 0 0,0 ${C - R*0.71},${C - R*0.71} Z`}
             fill="rgba(139,92,246,0.18)"/>
-        </g>
-
-        {/* sweep arm */}
-        <g style={{ transformOrigin: `${C}px ${C}px`, animation: 'sweep 3s linear infinite', willChange: 'transform' }}>
           <line x1={C} y1={C} x2={C} y2={C-R+2}
             stroke="rgba(192,168,255,0.9)" strokeWidth="1"/>
           <circle cx={C} cy={C-R+5} r="2.5" fill="#c4b5fd"/>
           <circle cx={C} cy={C-42} r="1.2" fill="rgba(167,139,250,0.6)"/>
-        </g>
+        </svg>
+      </div>
 
-        {/* blips — CSS animated */}
-        {blips.map((b,i) => (
-          <g key={i}>
-            <circle cx={b.cx} cy={b.cy} r={b.r} fill={b.color}
-              style={{ animation: `blipBlink ${b.dur} ${b.delay} ease-in-out infinite` }}
-            />
-            <circle cx={b.cx} cy={b.cy} r={b.r * 4} fill="none" stroke={b.color} strokeWidth="0.6"
-              style={{
-                transformOrigin: `${b.cx}px ${b.cy}px`,
-                animation: `blipRing ${b.dur} ${b.delay} ease-out infinite`,
-              }}
-            />
-          </g>
-        ))}
+      {/* отметки целей: точка мигает, от неё расходится кольцо */}
+      {blips.map((b, i) => (
+        <div key={i}>
+          <div style={{
+            position: 'absolute', left: b.cx - b.r, top: b.cy - b.r, width: b.r * 2, height: b.r * 2,
+            borderRadius: '50%', background: b.color,
+            animation: `blipBlink ${b.dur} ${b.delay} ease-in-out infinite`,
+          }}/>
+          <div style={{
+            position: 'absolute', left: b.cx - b.r * 4, top: b.cy - b.r * 4, width: b.r * 8, height: b.r * 8,
+            borderRadius: '50%', boxSizing: 'border-box', border: `0.6px solid ${b.color}`,
+            transform: 'scale(0)', animation: `blipRing ${b.dur} ${b.delay} ease-out infinite`,
+          }}/>
+        </div>
+      ))}
 
-        {/* core glow */}
-        <circle cx={C} cy={C} r="10" fill="rgba(109,40,217,0.3)"/>
-      </svg>
+      {/* core glow — поверх луча и отметок, как было */}
+      <div style={{ position: 'absolute', left: C - 10, top: C - 10, width: 20, height: 20, borderRadius: '50%', background: 'rgba(109,40,217,0.3)' }}/>
 
       {/* center logo */}
       <div style={{
@@ -368,57 +370,6 @@ const Radar = () => {
   )
 }
 
-/* ── network lines ──────────────────────────────────────── */
-const NetworkLines = () => (
-  <svg
-    style={{
-      position: 'absolute', inset: 0, width: '100%', height: '100%',
-      pointerEvents: 'none', zIndex: 0, overflow: 'visible',
-    }}
-    preserveAspectRatio="none"
-  >
-    <defs>
-    </defs>
-
-    {/*
-      Все линии идут из точки ~(50%, 19%) — примерно центр радара.
-      Используем % через viewBox 100x100 + preserveAspectRatio="none"
-      Но лучше использовать vw/vh единицы через foreignObject — нет.
-      Проще: viewBox="0 0 390 844" и позиции хардкодим под телефон.
-      Линии выходят за края (отрицательные координаты / > 390 / > 844).
-    */}
-
-    {/* ↖ верхний левый — line-flow */}
-    <line x1="50%" y1="17%" x2="-5%"  y2="-2%"  stroke="rgba(139,92,246,0.18)" strokeWidth="0.7"/>
-    <line x1="50%" y1="17%" x2="-5%"  y2="-2%"  stroke="rgba(167,139,250,0.4)" strokeWidth="0.7" className="line-flow"/>
-    <circle cx="20%" cy="8%" r="2" fill="#7c3aed" opacity="0.5" className="node-pulse"/>
-    <line x1="20%" y1="8%" x2="-8%" y2="18%" stroke="rgba(139,92,246,0.1)" strokeWidth="0.5"/>
-
-    {/* ← левый — line-slow */}
-    <line x1="50%" y1="17%" x2="-5%"  y2="30%"  stroke="rgba(139,92,246,0.12)" strokeWidth="0.6"/>
-    <line x1="50%" y1="17%" x2="-5%"  y2="30%"  stroke="rgba(167,139,250,0.3)" strokeWidth="0.6" className="line-slow" style={{animationDelay:'0.3s'}}/>
-    <circle cx="14%" cy="26%" r="1.6" fill="#7c3aed" opacity="0.4" className="node-pulse" style={{animationDelay:'0.5s'}}/>
-    <line x1="14%" y1="26%" x2="-6%" y2="42%" stroke="rgba(139,92,246,0.08)" strokeWidth="0.5"/>
-
-    {/* → правый — статичный */}
-    <line x1="50%" y1="17%" x2="108%" y2="28%"  stroke="rgba(139,92,246,0.12)" strokeWidth="0.6"/>
-    <circle cx="87%" cy="25%" r="1.8" fill="#a78bfa" opacity="0.45" className="node-pulse" style={{animationDelay:'0.8s'}}/>
-
-    {/* ↙ нижний левый — статичный */}
-    <line x1="50%" y1="17%" x2="-5%"  y2="75%"  stroke="rgba(139,92,246,0.1)" strokeWidth="0.6"/>
-    <circle cx="22%" cy="52%" r="1.6" fill="#7c3aed" opacity="0.35" className="node-pulse" style={{animationDelay:'1.5s'}}/>
-    <line x1="22%" y1="52%" x2="-6%" y2="60%" stroke="rgba(139,92,246,0.07)" strokeWidth="0.4"/>
-
-    {/* ↘ нижний правый — статичный */}
-    <line x1="50%" y1="17%" x2="108%" y2="72%"  stroke="rgba(139,92,246,0.1)" strokeWidth="0.6"/>
-    <circle cx="78%" cy="50%" r="1.5" fill="#a78bfa" opacity="0.3" className="node-pulse" style={{animationDelay:'2s'}}/>
-
-    {/* прямо вниз — line-slow */}
-    <line x1="50%" y1="17%" x2="50%"  y2="105%" stroke="rgba(139,92,246,0.1)" strokeWidth="0.6"/>
-    <line x1="50%" y1="17%" x2="50%"  y2="105%" stroke="rgba(167,139,250,0.2)" strokeWidth="0.6" className="line-slow" style={{animationDelay:'1.8s'}}/>
-    <circle cx="50%" cy="60%" r="1.5" fill="#7c3aed" opacity="0.25" className="node-pulse" style={{animationDelay:'1.1s'}}/>
-  </svg>
-)
 
 /* ── styles ─────────────────────────────────────────────── */
 /* ── component ──────────────────────────────────────────── */
@@ -508,9 +459,9 @@ export default function Home() {
 
           <Radar/>
 
-          <h1 className="shimmer-text" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', margin: 0, lineHeight: 1 }}>
+          <ShimmerTitle style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', margin: 0, lineHeight: 1 }}>
             Overwatch
-          </h1>
+          </ShimmerTitle>
           <p style={{ fontSize: 11, color: '#3f3f46', marginTop: 8, letterSpacing: '0.14em', fontWeight: 500 }}>
             TELEGRAM GIFT LISTINGS
           </p>
