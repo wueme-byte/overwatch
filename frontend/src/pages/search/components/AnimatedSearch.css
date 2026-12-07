@@ -16,23 +16,28 @@
   will-change: width;
 }
 
-/* ── Фоновый слой — клипается из линзы в пилл ── */
+/* ── Фоновый слой ──
+   Закрытая лупа — плитка 34×34 как у карточки Search на главной (07.12.2026);
+   при раскрытии плитка вытягивается в строку-пилюлю. */
 .as-bg {
   position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: rgba(54, 35, 87, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  clip-path: circle(8px at 23px 18px);
-  transition: clip-path 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  inset: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  transition: inset 380ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-radius 380ms cubic-bezier(0.22, 1, 0.36, 1),
+              background 380ms ease, border-color 380ms ease;
   pointer-events: none;
-  will-change: clip-path;
 }
 
 /* ── Фон разворачивается при анимации или раскрытии ── */
 .as-animating .as-bg,
 .as-expanded .as-bg {
-  clip-path: circle(150% at 50% 50%);
+  inset: 0;
+  border-radius: 19px;
+  background: rgba(54, 35, 87, 0.5);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 /* ── Контейнер расширяется при анимации или раскрытии ── */
@@ -77,8 +82,6 @@
 /* ── SVG иконка лупы ── */
 .as-svg {
   flex-shrink: 0;
-  margin-top: 2px;
-  margin-left: 13px;
   position: relative;
   z-index: 1;
   will-change: transform;
@@ -92,18 +95,18 @@
 }
 
 /* В раскрытом поиске ручки нет — кружок, сдвинутый в лупе вверх-влево
-   (центр 9.5,9.5 из 24), переезжает в центр иконки (12,12), а иконка
-   теряет оптический сдвиг вниз, нужный только закрытой лупе. */
+   (центр 11,11 из 24), переезжает в центр иконки (12,12); сама иконка
+   отходит от края пилюли. */
 .as-expanded .as-lens {
-  transform: translate(2.5px, 2.5px);
+  transform: translate(1px, 1px);
 }
 .as-expanded .as-svg {
-  margin-top: 0;
+  margin-left: 8px;
 }
 
 /* ── Ручка лупы ── */
 .as-handle {
-  stroke-dasharray: 7.78;
+  stroke-dasharray: 6.16;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 200ms ease;
 }
@@ -115,12 +118,12 @@
 
 /* скрыта пока бар открыт */
 .as-expanded .as-handle {
-  stroke-dashoffset: 7.78;
+  stroke-dashoffset: 6.16;
   transition: none;
 }
 
 @keyframes handleHide {
-  to { stroke-dashoffset: 7.78; }
+  to { stroke-dashoffset: 6.16; }
 }
 
 /* ── Поле ввода ── */

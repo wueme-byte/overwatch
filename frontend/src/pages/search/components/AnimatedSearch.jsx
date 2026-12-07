@@ -47,15 +47,16 @@ export default function AnimatedSearch({ value, onChange, onExpandedChange }) {
       onClick={!expanded && !animating ? start : undefined}
     >
       <div className="as-bg" />
-      <svg className="as-svg" width="27" height="27" viewBox="0 0 24 24">
+      {/* та же лупа, что на карточке Search на главной (SearchIcon) */}
+      <svg className="as-svg" width="19" height="19" viewBox="0 0 24 24">
         <g className="as-lens">
-          <circle cx="9.5" cy="9.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.2"/>
+          <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2.2"/>
         </g>
         <path
-          d="M15.5 15.5 L21 21"
+          d="M16.65 16.65 L21 21"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2.0"
+          strokeWidth="2.2"
           strokeLinecap="round"
           className="as-handle"
         />
