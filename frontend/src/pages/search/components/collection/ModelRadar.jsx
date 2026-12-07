@@ -3,6 +3,7 @@ import ModelIcon from '../ModelIcon'
 import { modelImageUrl } from '../../../../api/listings'
 import { BOX, groupModels, layoutRadar, rimLabels, nearestPoint, isCrafted } from '../../../../lib/radarLayout'
 import { rarityColor } from '../../../../lib/rarity'
+import { rarityChip } from '../cardLook'
 
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
 // в центре самые редкие (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
@@ -14,7 +15,8 @@ import { rarityColor } from '../../../../lib/rarity'
 
 const PURPLE = '#c4b5fd'
 const PRESS_SCALE = 1.9
-// Невысокий экран (старые iPhone): карточка модели и подписи компактнее — круг крупнее
+// Невысокий экран (старые iPhone): карточка модели и подписи компактнее — круг крупнее.
+// 07.12.2026 (iPhone 7): карточка ещё на ~30% ниже, кнопки процентов в один ряд с прокруткой
 const SHORT_SCREEN = 700
 const RADAR_BLEED = 12    // на сколько круг выходит за поля окна с каждой стороны
 const ICON_GAP = 1        // маска почти во всю свою ячейку (у картинок и так прозрачные края)
@@ -31,7 +33,7 @@ const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0')
 // Крупная модель в карточке сверху. Чёткие картинки 256 px радар подгружает заранее
 // (preloadSharp, как только открылся), так что обычно она сразу чёткая. Не успела — пока
 // показываем кусок общей картинки и плавно проявляем чёткую поверх, без рывка.
-const BIG = 104, BIG_SHORT = 72
+const BIG = 104, BIG_SHORT = 52
 const sharpReady = new Set()       // url чётких картинок, которые браузер уже скачал
 const SHADOW = 'drop-shadow(0 6px 14px rgba(0,0,0,0.6))'
 
@@ -192,13 +194,16 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
     <div style={{
       position: 'fixed', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column',
       background: 'radial-gradient(circle at 50% 45%, rgba(88,28,220,0.28), rgba(8,8,8,0.92) 60%), rgba(8,8,8,0.88)',
-      padding: 'calc(var(--tg-top, 0px) + 10px) 16px calc(16px + env(safe-area-inset-bottom))',
+      padding: short
+        ? 'calc(var(--tg-top, 0px) + 6px) 16px calc(10px + env(safe-area-inset-bottom))'
+        : 'calc(var(--tg-top, 0px) + 10px) 16px calc(16px + env(safe-area-inset-bottom))',
       fontFamily: 'inherit', color: '#fff', animation: 'ow-radar-in 220ms ease',
     }}>
       <style>{`
         @keyframes ow-radar-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
         @keyframes ow-radar-sweep { to { transform: rotate(360deg); } }
         .ow-radar-dot { transition: transform .14s ease-out, opacity .2s; }
+        .ow-legend::-webkit-scrollbar { display: none; }
         @media (prefers-reduced-motion: reduce) {
           .ow-radar-sweep { animation: none !important; }
           .ow-radar-dot { transition: none; }
@@ -220,7 +225,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
           <div style={{ flex: 1, display: 'flex', padding: 3, borderRadius: 999, background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)' }}>
             {[['reg', `Models · ${regNames.length}`], ['craft', `Crafted · ${craftNames.length}`]].map(([m, label]) => (
               <button key={m} onClick={() => switchMode(m)} aria-pressed={mode === m} style={{
-                flex: 1, padding: '9px 0', borderRadius: 999, border: 'none', cursor: 'pointer',
+                flex: 1, padding: short ? '7px 0' : '9px 0', borderRadius: 999, border: 'none', cursor: 'pointer',
                 fontSize: 13, fontWeight: 800,
                 background: mode === m ? 'linear-gradient(90deg, #7c3aed, #8b5cf6)' : 'transparent',
                 color: mode === m ? '#fff' : 'rgba(255,255,255,0.55)',
@@ -236,25 +241,23 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
 
       {/* модель под пальцем — крупно, чтобы рассмотреть (на круге маски мелкие) */}
       <div style={{
-        marginTop: short ? 10 : 12, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, padding: short ? '8px 12px' : '12px 14px',
-        borderRadius: 20, background: 'radial-gradient(circle at 18% 50%, rgba(139,92,246,0.28), rgba(23,18,42,0.94) 60%)',
-        border: '1px solid rgba(139,92,246,0.35)', minHeight: big + (short ? 16 : 24), boxSizing: 'border-box',
+        marginTop: short ? 8 : 12, flexShrink: 0, display: 'flex', alignItems: 'center', gap: short ? 10 : 14, padding: short ? '6px 12px' : '12px 14px',
+        borderRadius: short ? 16 : 20, background: 'radial-gradient(circle at 18% 50%, rgba(139,92,246,0.28), rgba(23,18,42,0.94) 60%)',
+        border: '1px solid rgba(139,92,246,0.35)', minHeight: big + (short ? 12 : 24), boxSizing: 'border-box',
       }}>
         {hv && <BigModel collection={title} name={hv} icons={icons} size={big} />}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: short ? 3 : 6 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: short ? 2 : 6 }}>
           {hv && rarity[hv] && (
-            <span style={{ alignSelf: 'flex-start', padding: '3px 9px', borderRadius: 7, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
-              ...(isCrafted(rarity[hv])
-                ? { background: tint(tierColor(rarity[hv]), 0.18), color: tierColor(rarity[hv]) }
-                : { background: 'rgba(139,92,246,0.25)', color: PURPLE }) }}>
-              {isCrafted(rarity[hv]) ? String(rarity[hv]).toUpperCase() : rarity[hv]}
+            // процент — такая же выпуклая кнопочка, как на карточке лота (07.12.2026), чуть крупнее
+            <span style={{ alignSelf: 'flex-start', whiteSpace: 'nowrap', ...rarityChip(rarity[hv]), fontSize: short ? 11 : 13, padding: short ? '1px 6px' : '2px 8px', borderRadius: short ? 6 : 7 }}>
+              {rarity[hv]}
             </span>
           )}
-          <span style={{ fontSize: short ? 18 : 20, fontWeight: 800, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', textTransform: 'capitalize' }}>{hv || '—'}</span>
-          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
+          <span style={{ fontSize: short ? 16 : 20, fontWeight: 800, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: short ? 1 : 2, WebkitBoxOrient: 'vertical', textTransform: 'capitalize' }}>{hv || '—'}</span>
+          <span style={{ fontSize: short ? 12 : 13, color: 'rgba(255,255,255,0.6)' }}>
             {hvInfo?.count ? <>floor <b style={{ color: '#fff' }}>{fmtTon(hvInfo.floor)}</b> · {hvInfo.count} on sale</> : 'not on sale now'}
           </span>
-          <span style={{ fontSize: 11, fontWeight: 800, color: hv && picked.has(hv) ? PURPLE : 'rgba(255,255,255,0.4)' }}>
+          <span style={{ fontSize: short ? 10 : 11, fontWeight: 800, color: hv && picked.has(hv) ? PURPLE : 'rgba(255,255,255,0.4)' }}>
             {hv ? hoverHint(picked.has(hv), available(hv)) : ''}
           </span>
         </div>
@@ -332,13 +335,17 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
 
       {/* группы: тап — подсветить только эту */}
       {/* у крафтовых кнопка в цвете своего уровня; числа моделей не пишем (сколько выбрано — в лотке ниже) */}
-      <div style={{ flexShrink: 0, display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginBottom: short ? 8 : 10 }}>
+      <div className="ow-legend" style={{ flexShrink: 0, marginBottom: short ? 6 : 10, ...(short
+        ? { overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px 6px', padding: '0 16px' }
+        : {}) }}>
+      <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: short ? 'nowrap' : 'wrap', width: short ? 'max-content' : 'auto', margin: '0 auto' }}>
         {legend.map(g => {
           const on = focus === g.g
           const c = crafted ? tierColor(g.label) : null
           return (
             <button key={g.label + g.g} onClick={() => setFocus(on ? null : g.g)} aria-pressed={on} style={{
-              padding: '6px 11px', borderRadius: 999, cursor: 'pointer', fontSize: 11.5, fontWeight: 700,
+              padding: short ? '5px 10px' : '6px 11px', borderRadius: 999, cursor: 'pointer', fontSize: short ? 11 : 11.5, fontWeight: 700,
+              flexShrink: 0, whiteSpace: 'nowrap',
               color: c || PURPLE,
               background: c ? tint(c, on ? 0.3 : 0.1) : on ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.05)',
               border: `1px solid ${c ? tint(c, on ? 1 : 0.4) : on ? '#a78bfa' : 'rgba(255,255,255,0.1)'}`,
@@ -346,13 +353,14 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
           )
         })}
       </div>
+      </div>
 
       {/* выбранные — только когда что-то выбрано */}
-      {pickedList.length > 0 && <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: short ? '4px 12px' : '6px 12px', minHeight: short ? 40 : 46, boxSizing: 'border-box',
+      {pickedList.length > 0 && <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: short ? '3px 12px' : '6px 12px', minHeight: short ? 36 : 46, boxSizing: 'border-box',
         borderRadius: 16, background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
           {pickedList.slice(0, 12).map(n => (
-            <span key={n} style={{ marginRight: -4 }}><ModelIcon name={n} size={30} icons={icons} /></span>
+            <span key={n} style={{ marginRight: -4 }}><ModelIcon name={n} size={short ? 26 : 30} icons={icons} /></span>
           ))}
         </div>
         <span style={{ fontSize: 13, fontWeight: 800, color: PURPLE, whiteSpace: 'nowrap' }}>{pickedList.length} selected</span>
@@ -361,7 +369,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
         </button>
       </div>}
       <button onClick={() => onApply(pickedList)} style={{
-        flexShrink: 0, marginTop: short ? 8 : 10, width: '100%', padding: short ? 13 : 15, borderRadius: 16, border: 'none', cursor: 'pointer',
+        flexShrink: 0, marginTop: short ? 6 : 10, width: '100%', padding: short ? 11 : 15, borderRadius: 16, border: 'none', cursor: 'pointer',
         background: 'linear-gradient(90deg, #7c3aed, #8b5cf6)', color: '#fff', fontSize: 15, fontWeight: 800,
         boxShadow: '0 8px 24px rgba(124,58,237,0.45)',
       }}>{cta}</button>

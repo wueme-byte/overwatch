@@ -4,10 +4,9 @@
 import { useEffect, useRef, memo } from 'react'
 import { priceColor, popIn, DEC_STYLE } from './priceFx'
 import { useCardFx } from './useCardFx'
-import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg } from './cardLook'
+import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg, RARITY_RAISED, RARITY_PRESSED, rarityChip } from './cardLook'
 import { MarketPattern, MarketBadge, BestGlow } from './CardDecor'
 import { backdropCss } from '../../../lib/backdropColors'
-import { rarityColor } from '../../../lib/rarity'
 import ModelIcon from './ModelIcon'
 import gramLogo from '../../../assets/markets/gram.png'
 
@@ -16,16 +15,6 @@ const EYE_LEFT = 122
 // глазик рисуется 24×24, а нажимается в зоне 36×40 (мимо него труднее промахнуться
 // и случайно открыть маркет); по бокам зона не заходит на процент и цветную каплю
 const EYE_SIZE = 24, EYE_HIT_X = 6, EYE_HIT_Y = 8
-
-// кнопка процента: выпуклая / вдавленная
-const RARITY_RAISED = {
-  transform: 'translateY(0)',
-  boxShadow: '0 1.5px 0 rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14)',
-}
-const RARITY_PRESSED = {
-  transform: 'translateY(1px)',
-  boxShadow: '0 0.5px 0 rgba(0,0,0,0.6), inset 0 1px 2px rgba(0,0,0,0.35)',
-}
 
 // memo: перерисовывается, только если поменялись её собственные данные (замер 04.12.2026:
 // на слабом телефоне перерисовка всех 15 карточек на каждое изменение давала рывки).
@@ -110,12 +99,8 @@ function CardTitle({ item, rarity, onRarityClick }) {
             onPointerUp={e => Object.assign(e.currentTarget.style, RARITY_RAISED)}
             onPointerLeave={e => Object.assign(e.currentTarget.style, RARITY_RAISED)}
             style={{
-              position: 'relative',
-              flexShrink: 0, fontWeight: 700, color: rarityColor(rarity),
-              padding: '1px 6px', margin: '-2px 0', borderRadius: 6,
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 100%)',
-              border: '1px solid rgba(255,255,255,0.16)',
-              ...RARITY_RAISED,
+              position: 'relative', flexShrink: 0, margin: '-2px 0',
+              ...rarityChip(rarity),
               transition: 'transform 80ms ease, box-shadow 80ms ease',
               cursor: onRarityClick ? 'pointer' : 'default',
             }}

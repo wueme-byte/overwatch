@@ -10,6 +10,7 @@ import telegramLogo from '../../../assets/markets/telegram.svg'
 import telegramPattern from '../../../assets/markets/telegram-pattern.svg'
 import fragmentLogo from '../../../assets/markets/fragment.svg'
 import fragmentPattern from '../../../assets/markets/fragment-pattern.svg'
+import { rarityColor } from '../../../lib/rarity'
 
 // Фирменный стиль площадок (цвета сняты с их логотипов).
 // Маркет обозначают полоска слева, лёгкий оттенок фона и бейдж под ценой.
@@ -88,6 +89,24 @@ export function button3d({ top, bottom, edge }) {
     transform: 'translateY(-1px)',
   }
 }
+
+// Процент редкости — выпуклая кнопочка (блик сверху, торец снизу); при нажатии вдавливается.
+// Один вид для карточки лота и для окна моделей (07.12.2026)
+export const RARITY_RAISED = {
+  transform: 'translateY(0)',
+  boxShadow: '0 1.5px 0 rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14)',
+}
+export const RARITY_PRESSED = {
+  transform: 'translateY(1px)',
+  boxShadow: '0 0.5px 0 rgba(0,0,0,0.6), inset 0 1px 2px rgba(0,0,0,0.35)',
+}
+export const rarityChip = pct => ({
+  fontWeight: 700, color: rarityColor(pct),
+  padding: '1px 6px', borderRadius: 6,
+  background: 'linear-gradient(180deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 100%)',
+  border: '1px solid rgba(255,255,255,0.16)',
+  ...RARITY_RAISED,
+})
 
 export const BEST_BG = 'linear-gradient(135deg, rgba(109,40,217,0.2) 0%, rgba(139,92,246,0.07) 100%)'
 // оттенок маркета слева, растворяется к середине карточки
