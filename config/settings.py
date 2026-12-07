@@ -20,6 +20,10 @@ class Settings:
     FRAGMENT_STEL_TOKEN: str = os.getenv("FRAGMENT_STEL_TOKEN", "")
     FRAGMENT_STEL_TON_TOKEN: str = os.getenv("FRAGMENT_STEL_TON_TOKEN", "")
     FRAGMENT_PROXY: str = os.getenv("FRAGMENT_PROXY", "")
+    # ежедневная сводка посетителей (bot/daily_report.py): кому слать (Telegram id владельца)
+    # и в котором часу по Киеву. Пусто — сводка выключена
+    ADMIN_CHAT_ID: int = int(os.getenv("ADMIN_CHAT_ID") or 0)
+    REPORT_HOUR: int = int(os.getenv("REPORT_HOUR", "9"))
 
 
 settings = Settings()

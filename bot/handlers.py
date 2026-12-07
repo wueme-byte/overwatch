@@ -1,4 +1,4 @@
-"""Бот Overwatch: только /start с кнопкой в мини-апп.
+"""Бот Overwatch: /start с кнопкой в мини-апп (сводка владельцу и /stats — bot/daily_report.py).
 
 В7 (28.11.2026): старые текстовые команды (/collection, /models, /theme, /track,
 /untrack, /mysubs) убраны. Ими никто не пользовался (подписок в Redis 0), /track

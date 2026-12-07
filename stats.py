@@ -11,6 +11,7 @@ Redis:
 Дневные ключи живут 90 дней.
 
 Посмотреть: docker exec overwatch-api-1 python stats.py [дней=4]
+Каждое утро бот присылает владельцу сводку за вчера (day_summary → bot/daily_report.py).
 """
 import hashlib
 import hmac
@@ -102,16 +103,56 @@ async def report(redis, days: int = 4) -> str:
             if u.get("username"):
                 who += f" @{u['username']}"
             mine = [e for e in events if e["id"] == vid]
-            cols: dict[str, int] = {}
-            for e in mine:
-                if e["event"] == "collection" and e["collection"]:
-                    cols[e["collection"]] = cols.get(e["collection"], 0) + 1
+            cols, opens = _activity(mine)
             times = [datetime.fromtimestamp(e["t"], KYIV).strftime("%H:%M") for e in mine]
             span = f"{times[0]}–{times[-1]}" if times else ""
-            col_s = ", ".join(f"{c}×{n}" if n > 1 else c for c, n in cols.items()) or "только главная/поиск"
-            out.append(f"  {vid} {who.strip()}  [{span}, заходов {sum(1 for e in mine if e['event'] == 'open')}]")
-            out.append(f"      смотрел: {col_s}")
+            out.append(f"  {vid} {who.strip()}  [{span}, заходов {opens}]")
+            out.append(f"      смотрел: {cols_text(cols)}")
     return "\n".join(out)
+
+
+def _activity(events: list[dict]) -> tuple[dict[str, int], int]:
+    """События одного посетителя → (коллекция → сколько раз открыл, сколько раз открыл апп)."""
+    cols: dict[str, int] = {}
+    for e in events:
+        if e["event"] == "collection" and e["collection"]:
+            cols[e["collection"]] = cols.get(e["collection"], 0) + 1
+    return cols, sum(1 for e in events if e["event"] == "open")
+
+
+def cols_text(cols: dict[str, int]) -> str:
+    return ", ".join(f"{c}×{n}" if n > 1 else c for c, n in cols.items()) or "только главная/поиск"
+
+
+async def day_summary(redis, day: str, exclude: set[str] = frozenset()) -> dict:
+    """Итог дня для ежедневной сводки бота (bot/daily_report.py).
+
+    exclude — id посетителей, которых не считать (сам владелец, «tg:<id>»).
+    Возвращает {visitors: [{id, name, username, opens, cols, new}], web: N}:
+    гости из Telegram — поимённо, заходы из браузера — только числом (это почти всегда боты).
+    """
+    visitors = (await redis.smembers(f"stats:visitors:{day}")) - set(exclude)
+    events = [json.loads(x) for x in await redis.lrange(f"stats:log:{day}", 0, -1)]
+    tg = []
+    for vid in sorted(v for v in visitors if v.startswith("tg:")):
+        u = await redis.hgetall(f"stats:user:{vid}")
+        cols, opens = _activity([e for e in events if e["id"] == vid])
+        first = int(u.get("first_seen", 0))
+        tg.append({"id": vid, "name": u.get("name", ""), "username": u.get("username", ""),
+                   "opens": opens, "cols": cols, "new": bool(first) and _day(first) == day})
+    # самые активные — сверху
+    tg.sort(key=lambda v: (-v["opens"], -sum(v["cols"].values())))
+    return {"visitors": tg, "web": sum(1 for v in visitors if not v.startswith("tg:"))}
+
+
+async def unique_tg_visitors(redis, last_day: str, days: int, exclude: set[str] = frozenset()) -> int:
+    """Сколько разных людей из Telegram заходило за days дней, заканчивая last_day."""
+    end = datetime.strptime(last_day, "%Y-%m-%d")
+    seen: set[str] = set()
+    for i in range(days):
+        day = (end - timedelta(days=i)).strftime("%Y-%m-%d")
+        seen |= await redis.smembers(f"stats:visitors:{day}")
+    return sum(1 for v in seen - set(exclude) if v.startswith("tg:"))
 
 
 if __name__ == "__main__":
