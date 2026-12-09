@@ -3,7 +3,12 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-import api
+import catalog
+import common
+from routes import info
+from routes import listings as lst
+
+REAL_COLLECTIONS_LIST = catalog.collections_list   # до подмены в фикстуре
 
 COLS = [{"name": "Myth Masks", "address": "EQmyth", "image": None},
         {"name": "Plush Pepes", "address": "EQpepe", "image": None}]
@@ -15,38 +20,36 @@ def fixed_collections(monkeypatch):
         return COLS
     async def empty(_redis):
         return {}
-    monkeypatch.setattr(api, "_collections_list", fake_list)
-    monkeypatch.setattr(api, "get_supply", empty)
-    monkeypatch.setattr(api, "get_floor", empty)
-    monkeypatch.setattr(api, "NEW_COLLECTIONS", ["Myth Masks"])
+    monkeypatch.setattr(catalog, "collections_list", fake_list)
+    monkeypatch.setattr(info, "get_supply", empty)
+    monkeypatch.setattr(info, "get_floor", empty)
+    monkeypatch.setattr(info, "NEW_COLLECTIONS", ["Myth Masks"])
 
 
 @pytest.mark.parametrize("given", ["Myth Masks", "myth masks", "  MYTH MASKS ", "EQmyth"])
 def test_known_collection_is_canonicalized(given):
-    assert asyncio.run(api._canon_collection(given)) == "Myth Masks"
+    assert asyncio.run(catalog.canon_collection(given)) == "Myth Masks"
 
 
 @pytest.mark.parametrize("given", ["Totally Fake", "x'; DROP", ""])
 def test_unknown_collection_rejected(given):
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api._canon_collection(given))
+        asyncio.run(catalog.canon_collection(given))
     assert e.value.status_code == 404
 
 
 def test_collections_mark_new():
-    got = {c["name"]: (c["is_new"], c["new_rank"]) for c in asyncio.run(api.get_collections())}
+    got = {c["name"]: (c["is_new"], c["new_rank"]) for c in asyncio.run(info.get_collections())}
     assert got == {"Myth Masks": (True, 0), "Plush Pepes": (False, None)}
 
 
 def test_internal_error_hides_details():
-    e = api._internal_error(RuntimeError("redis://secret:6379"))
+    e = common.internal_error(RuntimeError("redis://secret:6379"))
     assert e.status_code == 500 and e.detail == "Internal error"
 
 
 def test_failed_getgems_does_not_cache_empty_list(monkeypatch):
     """В8: если GetGems упал, пустой список не запоминается на сутки."""
-    import importlib
-    real = importlib.reload(api)          # настоящий _collections_list, без подмены выше
     stored = {}
 
     class R:
@@ -55,9 +58,9 @@ def test_failed_getgems_does_not_cache_empty_list(monkeypatch):
 
     async def boom(_key=""):
         raise RuntimeError("GetGems 502")
-    monkeypatch.setattr(real, "redis", R())
-    monkeypatch.setattr(real, "fetch_gift_collections", boom)
-    assert asyncio.run(real._collections_list()) == []
+    monkeypatch.setattr(catalog, "redis", R())
+    monkeypatch.setattr(catalog, "fetch_gift_collections", boom)
+    assert asyncio.run(REAL_COLLECTIONS_LIST()) == []
     assert stored == {}
 
 
@@ -65,7 +68,6 @@ def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
     """/listings: у каждой модели число лотов и самый дешёвый в TON (лоты в USDT не считаются)."""
     import asyncio
     from decimal import Decimal
-    import api
 
     lots = [
         make_listing(uid="g:1", nft_address="a1", name="M #1", model="Alpha", price_ton=Decimal("7")),
@@ -82,11 +84,11 @@ def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
 
     async def fake_hidden(redis):
         return set()
-    monkeypatch.setattr(api, "_canon_collection", fake_canon)
-    monkeypatch.setattr(api.orchestrator, "fetch_listings", fake_fetch)
-    monkeypatch.setattr(api, "hidden_set", fake_hidden)
-    monkeypatch.setattr(api.telegram_market, "enabled", False, raising=False)
-    res = asyncio.run(api.get_listings(collection="Myth Masks", model=None, backdrop=None,
+    monkeypatch.setattr(catalog, "canon_collection", fake_canon)
+    monkeypatch.setattr(common.orchestrator, "fetch_listings", fake_fetch)
+    monkeypatch.setattr(lst, "hidden_set", fake_hidden)
+    monkeypatch.setattr(lst.telegram_market, "enabled", False, raising=False)
+    res = asyncio.run(lst.get_listings(collection="Myth Masks", model=None, backdrop=None,
                                        min_ton=None, max_ton=None, page=1, page_size=20))
     models = {m["name"]: m for m in res["models"]}
     assert models["Alpha"]["count"] == 3 and models["Alpha"]["floor"] == 5.5
@@ -95,21 +97,21 @@ def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
 
 def test_visible_lots_cached_per_data_and_hidden(make_listing):
     """Шаг 6 аудита: фильтры коллекции считаются раз на версию данных и набор скрытых."""
-    api._visible_cache.clear()
+    lst._visible_cache.clear()
     lots = [make_listing(uid=f"g:{i}", nft_address=f"a{i}", model="Zorro") for i in range(3)]
-    first = api._visible("Myth Masks", lots, set())
-    assert api._visible("Myth Masks", lots, set()) is first               # из кэша
-    hid = api._visible("Myth Masks", lots, {"b:a0"})                      # скрыли лот — пересчёт
+    first = lst._visible("Myth Masks", lots, set())
+    assert lst._visible("Myth Masks", lots, set()) is first               # из кэша
+    hid = lst._visible("Myth Masks", lots, {"b:a0"})                      # скрыли лот — пересчёт
     assert [lot.nft_address for lot in hid[0]] == ["a1", "a2"] and hid[1][0]["count"] == 2
     fresh = list(lots)                                                     # новая версия данных
-    assert api._visible("Myth Masks", fresh, {"b:a0"}) is not hid
+    assert lst._visible("Myth Masks", fresh, {"b:a0"}) is not hid
 
 
 def test_unknown_collection_hides_internal_text(monkeypatch):
     """Шаг 5: ValueError с подробностями (по-русски) клиенту не уходит."""
     async def boom(name):
         raise ValueError("Коллекция «Myth Masks» не найдена: внутренние подробности")
-    monkeypatch.setattr(api.orchestrator, "fetch_listings", boom)
+    monkeypatch.setattr(common.orchestrator, "fetch_listings", boom)
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api._listings_of("Myth Masks"))
+        asyncio.run(catalog.listings_of("Myth Masks"))
     assert e.value.status_code == 404 and e.value.detail == "Unknown collection"
