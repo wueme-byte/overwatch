@@ -162,7 +162,14 @@ def test_cached_answer_skips_telegram(fake_redis, monkeypatch):
 
 def test_only_beta_users_allowed(monkeypatch):
     monkeypatch.setattr(hq.settings, "HQ_USERS", frozenset({42}))
+    monkeypatch.setattr(hq.settings, "HQ_OPEN", False)
     assert hq.allowed(42) and not hq.allowed(43)
+
+
+def test_open_to_everyone(monkeypatch):
+    monkeypatch.setattr(hq.settings, "HQ_USERS", frozenset({42}))
+    monkeypatch.setattr(hq.settings, "HQ_OPEN", True)
+    assert hq.allowed(42) and hq.allowed(43)
 
 
 def test_ton_price_kept_on_failure_and_cached(monkeypatch):

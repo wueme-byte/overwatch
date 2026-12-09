@@ -19,7 +19,8 @@ NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
 WARM_COLLECTIONS = NEW_COLLECTIONS
 WARM_EVERY = 20 * 60
 HQ_WATCH_KEY = "hq:collections"   # = hq.WATCH_KEY (не импортируем hq, чтобы не тянуть Telegram)
-MAX_HQ = 30                       # потолок: лимит GetGems общий с поиском
+MAX_HQ = 15                       # потолок: лимит GetGems общий с поиском (штаб открыт всем —
+                                  # коллекций много; остальные оцениваются по запасной копии)
 
 
 async def _hq_collections(redis) -> list[str]:

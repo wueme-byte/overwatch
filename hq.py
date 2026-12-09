@@ -27,7 +27,7 @@
 так что цены по фонам всегда готовы. Впервые увиденную коллекцию сразу ставим на загрузку.
 
 Ответ держим в Redis CACHE_TTL секунд: повторный вход не дёргает Telegram.
-Пока бета: открыто только тем, кто в settings.HQ_USERS (по умолчанию — владелец).
+Кому открыт: settings.HQ_USERS — список id (по умолчанию владелец) или «*» — всем (с 09.12.2026).
 """
 import asyncio
 import json
@@ -58,7 +58,8 @@ BOT_API = "https://api.telegram.org/bot{token}/getUserGifts"
 
 
 def allowed(user_id: int) -> bool:
-    return user_id in settings.HQ_USERS
+    """Кому открыт штаб: всем (HQ_USERS=*) или списку id (по умолчанию — владелец)."""
+    return settings.HQ_OPEN or user_id in settings.HQ_USERS
 
 
 def _hex(color: int | None) -> str | None:
