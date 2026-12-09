@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+import { apiFetch } from './base'
 
 // Штаб — подарки из профиля пользователя (hq.py на сервере).
 // Кто это, сервер узнаёт по initData с подписью Telegram.
@@ -19,7 +19,7 @@ export function fetchHq({ fresh = false } = {}) {
   if (pending && !fresh && Date.now() - loadedAt < FRESH_MS) return pending
   loadedAt = Date.now()
   const init_data = window.Telegram?.WebApp?.initData || null
-  pending = fetch(`${BASE}/hq`, {
+  pending = apiFetch(`/hq`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ init_data }),

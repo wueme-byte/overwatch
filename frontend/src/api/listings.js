@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+import { BASE, apiFetch } from './base'
 
 export async function fetchListings({ collection, model, backdrop, minTon, maxTon, page = 1, pageSize = 20 }) {
   const params = new URLSearchParams({ collection, page, page_size: pageSize })
@@ -8,7 +8,7 @@ export async function fetchListings({ collection, model, backdrop, minTon, maxTo
   if (minTon)   params.append('min_ton', minTon)
   if (maxTon)   params.append('max_ton', maxTon)
 
-  const res = await fetch(`${BASE}/listings?${params}`)
+  const res = await apiFetch(`/listings?${params}`)
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Unknown error' }))
     throw new Error(err.detail ?? 'Request failed')
@@ -34,7 +34,7 @@ export function fetchListingsShared(params) {
 
 // Редкость моделей { "Hue Jester": "3%" }; первый раз собирается несколько секунд
 export async function fetchRarity(collection) {
-  const res = await fetch(`${BASE}/rarity?${new URLSearchParams({ collection })}`)
+  const res = await apiFetch(`/rarity?${new URLSearchParams({ collection })}`)
   if (!res.ok) return {}
   return res.json()
 }
@@ -44,7 +44,8 @@ export async function fetchRarity(collection) {
 //   prices — { адрес: новая цена } — у кого цена сменилась.
 // checkNow — адреса, по которым только что нажали глазик: сервер спросит t.me сразу
 export async function checkLive(collection, items, checkNow = []) {
-  const res = await fetch(`${BASE}/listings/live`, {
+  const res = await apiFetch(`/listings/live`, {
+    timeout: 15_000,   // опрос раз в 6 с: подвисший ответ не держим дольше
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -61,7 +62,7 @@ export async function checkLive(collection, items, checkNow = []) {
 // Одна картинка со всеми моделями коллекции (сервер собирает её сам, первый раз — в фоне):
 // { ready: true, url, tile, cols, rows, models: { модель: клетка }, missing: [...] } | { ready: false }
 export async function fetchModelSprite(collection) {
-  const res = await fetch(`${BASE}/models/sprite?${new URLSearchParams({ collection })}`)
+  const res = await apiFetch(`/models/sprite?${new URLSearchParams({ collection })}`)
   if (!res.ok) return { ready: false }
   const data = await res.json()
   return data.ready ? { ...data, url: `${BASE}${data.url}` } : data

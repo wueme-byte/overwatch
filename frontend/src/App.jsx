@@ -4,6 +4,7 @@ import Home from './pages/home'
 import Search from './pages/search'
 import Themes from './pages/themes'
 import DesktopBlock from './pages/desktop'
+import ErrorBoundary from './components/ErrorBoundary'
 
 // Штаб (бета) грузится отдельным файлом: остальным пользователям он не нужен
 const Hq = lazy(() => import('./pages/hq'))
@@ -25,15 +26,17 @@ export default function App() {
 
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <Routes>
-        {/* штаб открывается поверх главной: она остаётся под ним, пока штаб раскрывается кругом */}
-        <Route path="/" element={<Home />}>
-          <Route path="hq" element={<Suspense fallback={null}><Hq /></Suspense>} />
-        </Route>
-        <Route path="/search" element={<Search />} />
-        <Route path="/themes" element={<Themes />} />
-        <Route path="*" element={<ToHome />} />
-      </Routes>
+      <ErrorBoundary>
+        <Routes>
+          {/* штаб открывается поверх главной: она остаётся под ним, пока штаб раскрывается кругом */}
+          <Route path="/" element={<Home />}>
+            <Route path="hq" element={<Suspense fallback={null}><Hq /></Suspense>} />
+          </Route>
+          <Route path="/search" element={<Search />} />
+          <Route path="/themes" element={<Themes />} />
+          <Route path="*" element={<ToHome />} />
+        </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   )
 }
