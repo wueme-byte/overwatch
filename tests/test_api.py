@@ -115,3 +115,16 @@ def test_unknown_collection_hides_internal_text(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(catalog.listings_of("Myth Masks"))
     assert e.value.status_code == 404 and e.value.detail == "Unknown collection"
+
+
+def test_theme_names_map_to_catalog(monkeypatch):
+    """Подборки берут только коллекции каталога: «bow tie», «durov's cap» → канонические имена;
+    чужое имя не превращается в закачку с GetGems (09.12.2026: шквал 429)."""
+    from routes import themes
+
+    async def cols():
+        return [{"name": "Bow Ties"}, {"name": "Durov’s Caps"}, {"name": "Precious Peaches"}]
+    monkeypatch.setattr(catalog, "collections_list", cols)
+    known = asyncio.run(themes._catalog_names())
+    assert known["bow tie"] == "Bow Ties" and known["durov's cap"] == "Durov’s Caps"
+    assert known["precious peach"] == "Precious Peaches" and "totally fake" not in known

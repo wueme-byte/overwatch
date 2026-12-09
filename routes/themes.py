@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
+import catalog
 from common import listing_dict, orchestrator
 from filters import apply_filters
 from orchestrator import _usd_sort_key
@@ -14,6 +15,19 @@ log = logging.getLogger("api")
 router = APIRouter()
 
 THEMES: dict = json.loads((Path(__file__).resolve().parent.parent / "themes.json").read_text())
+
+
+def _forms(name: str) -> set[str]:
+    """Как имя коллекции может быть записано в themes.json: «Durov’s Caps» →
+    {«durov's caps», «durov's cap», «durov's ca»} — без регистра, с прямым апострофом,
+    в единственном числе (-s / -es)."""
+    n = name.strip().lower().replace("’", "'")
+    return {n, n.removesuffix("s"), n.removesuffix("es")}
+
+
+async def _catalog_names() -> dict[str, str]:
+    """{форма имени: каноническое имя} по каталогу коллекций."""
+    return {f: c["name"] for c in await catalog.collections_list() for f in _forms(c["name"])}
 
 
 @router.get("/themes")
@@ -36,9 +50,17 @@ async def get_theme_listings(
     if not theme:
         raise HTTPException(status_code=404, detail=f"Theme '{theme_id}' not found")
 
+    known = await _catalog_names()
+
     async def fetch_item(item: dict):
+        # Только коллекции из каталога (как К3 для /listings): в themes.json имена записаны
+        # вручную и в единственном числе («bow tie»), и раньше каждое такое имя запускало
+        # полную закачку с GetGems — 10 коллекций на запрос, шквал 429 (09.12.2026).
+        name = known.get(item["collection"].strip().lower().replace("’", "'"))
+        if name is None:
+            return []
         try:
-            listings = await orchestrator.fetch_listings(item["collection"])
+            listings = await orchestrator.fetch_listings(name)
             return apply_filters(listings, item["model"])
         except Exception as e:
             log.warning(f"Error fetching {item['collection']}: {e}")
