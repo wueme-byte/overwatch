@@ -41,8 +41,8 @@ export default function Trendline({ points }) {
               </linearGradient>
             </defs>
             <path className="tl-fill" d={`${d}L${W} ${H}L0 ${H}Z`} fill={`url(#f${id})`} />
-            <path className="tl-line" pathLength="1" d={d} fill="none" stroke={`url(#s${id})`}
-              strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path className="tl-line" d={d} fill="none" stroke={`url(#s${id})`}
+              strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" />
           </svg>
           {/* точка «сейчас» — HTML, чтобы осталась круглой при растянутой по ширине линии */}
           <i className="tl-dot" style={{ top: `${endY}%` }} />

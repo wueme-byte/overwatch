@@ -374,6 +374,11 @@ const Radar = () => {
 
 
 /* ── styles ─────────────────────────────────────────────── */
+/* ── размеры: обычная главная и компактная для невысоких экранов ── */
+const SHORT_SCREEN = '(max-height: 759px)'
+const REGULAR = { heroTop: 60, radar: 1, live: 16, divider: 28, card: 320, dots: 50, visual: 1 }
+const COMPACT = { heroTop: 48, radar: 0.54, live: 10, divider: 12, card: 250, dots: 30, visual: 0.72 }
+
 /* ── component ──────────────────────────────────────────── */
 export default function Home() {
   const navigate = useNavigate()
@@ -385,6 +390,16 @@ export default function Home() {
   const isDragging = useRef(false)
   const gesture = useRef(null)      // направление жеста, решается один раз: 'x' — карусель, 'y' — страница
   const carouselRef = useRef(null)
+  // Невысокий экран (iPhone 7/SE в Telegram ≈ 640px): компактная главная — радар меньше,
+  // карточка ниже, отступы плотнее, чтобы плашка Portfolio была видна без прокрутки (09.12.2026)
+  const [short, setShort] = useState(() => window.matchMedia(SHORT_SCREEN).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(SHORT_SCREEN)
+    const on = () => setShort(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const L = short ? COMPACT : REGULAR
   // Штаб (бета): сервер отвечает данными только тем, кому он открыт, — им и показываем вход.
   // Остальные получают отказ, и главная у них не меняется.
   const [hqOpen, setHqOpen] = useState(false)
@@ -494,9 +509,12 @@ export default function Home() {
         }}/>
 
         {/* ── hero ── */}
-        <div style={{ padding: '60px 24px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 1 }}>
+        <div style={{ padding: `${L.heroTop}px 24px 0`, display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 1 }}>
 
-          <Radar/>
+          {/* радар рисуется в 180px; на невысоком экране — уменьшенная копия */}
+          <div style={{ width: 180 * L.radar, height: 160 * L.radar }}>
+            <div style={{ transform: `scale(${L.radar})`, transformOrigin: 'top left' }}><Radar/></div>
+          </div>
 
           <ShimmerTitle style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', margin: 0, lineHeight: 1 }}>
             Overwatch
@@ -507,7 +525,7 @@ export default function Home() {
 
           {/* live badge */}
           <div style={{
-            marginTop: 16, display: 'flex', alignItems: 'center', gap: 6,
+            marginTop: L.live, display: 'flex', alignItems: 'center', gap: 6,
             background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)',
             borderRadius: 100, padding: '5px 12px',
           }}>
@@ -517,15 +535,15 @@ export default function Home() {
         </div>
 
         {/* ── divider ── */}
-        <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent)', margin: '28px 24px' }}/>
+        <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent)', margin: `${L.divider}px 24px` }}/>
 
         {/* ── 3D carousel + dots ── */}
-        <div style={{ position: 'relative', zIndex: 1, height: 370 }}>
+        <div style={{ position: 'relative', zIndex: 1, height: L.dots + L.card, '--card-h': `${L.card}px`, '--card-visual': L.visual }}>
           {/* Окно карусели обрезает свечение карточки (overflow: hidden). Чтобы сверху
               не было ровной линии среза: окно на 40px выше (карточка на прежнем месте),
               а края окна растворяются маской — свечение гаснет плавно, как внизу. */}
           <div ref={carouselRef} style={{
-            position: 'absolute', top: -70, left: 0, right: 0, height: 430, paddingTop: 50,
+            position: 'absolute', top: -70, left: 0, right: 0, height: 110 + L.card, paddingTop: 50,
             perspective: '1000px', perspectiveOrigin: '50% 50%',
             overflow: 'hidden', touchAction: 'pan-y',
             WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',

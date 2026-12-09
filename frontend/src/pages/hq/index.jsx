@@ -55,6 +55,24 @@ export default function Hq() {
   const origin = location.state?.origin || { x: vw - 54, y: vh - 64 }
   const animate = !!location.state?.origin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+  // Пока открыт кабинет, его нельзя «утащить» пальцем (09.12, iPhone):
+  // 1) Telegram не сворачивает мини-приложение свайпом вниз (disableVerticalSwipes, Bot API 7.7+);
+  // 2) страница под ним (главная) зафиксирована — iOS не таскает её пружиной при упоре в край.
+  // При выходе всё возвращается, прокрутка главной — на прежнем месте.
+  useEffect(() => {
+    const tg = window.Telegram?.WebApp
+    const swipes = tg?.isVersionAtLeast?.('7.7')
+    try { if (swipes) tg.disableVerticalSwipes() } catch { /* старый Telegram */ }
+    const y = window.scrollY, b = document.body.style
+    const prev = { position: b.position, top: b.top, width: b.width, overflow: b.overflow }
+    Object.assign(b, { position: 'fixed', top: `-${y}px`, width: '100%', overflow: 'hidden' })
+    return () => {
+      try { if (swipes) tg.enableVerticalSwipes() } catch { /* старый Telegram */ }
+      Object.assign(b, prev)
+      window.scrollTo(0, y)
+    }
+  }, [])
+
   useEffect(() => {
     let alive = true
     fetchHq()

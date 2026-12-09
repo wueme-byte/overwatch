@@ -52,7 +52,8 @@ export default function HomeCard({ card, position, dragOffset, isTouching, onCli
       }}
     >
       {/* визуал на фоне */}
-      <div style={{ position: 'absolute', inset: 0, opacity: 0.7 }}>
+      {/* на невысоком экране карточка ниже — превью уменьшается (--card-visual, pages/home: COMPACT) */}
+      <div style={{ position: 'absolute', inset: 0, opacity: 0.7, transform: 'scale(var(--card-visual, 1))', transformOrigin: 'top center' }}>
         {card.visual}
       </div>
 
