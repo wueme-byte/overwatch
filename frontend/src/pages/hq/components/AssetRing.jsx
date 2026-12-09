@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Dec from './Dec'
 import PriceLine from './PriceLine'
 import gramLogo from '../../../assets/markets/gram.png'
-import { fmtTon, fmtUsd, thumb } from '../fmt'
+import { fmtTon, thumb } from '../fmt'
+import { ringSegments, REGULAR } from '../ringLayout'
 
 /* Кольцо-прицел: КОЛЛЕКЦИИ по кругу. Переключатель над кольцом (mode):
    'value' — длина куска = доля в стоимости, 'count' — доля по количеству подарков.
@@ -36,12 +37,9 @@ import { fmtTon, fmtUsd, thumb } from '../fmt'
    цифры в центре расшифровываются (Dec). После сборки задержки снимаются — переключение
    VALUE/COUNT идёт обычным плавным переходом. */
 
-export const REGULAR = '__regular'   // ключ серого куска «неулучшенные»
 const OUTSIDE_MAX = 12   // коллекций: больше — подписи только внутри
 const ORBIT_BIG = 28   // px: самая крупная картинка на орбите
 const ON_RING = 22   // px: картинка такого размера помещается на сам кусок, меньше — на орбиту
-const MIN_ARC = 32   // px: минимальный кусок — помещается картинка ~27px
-const TRUE_SHARE = 0.25   // эта доля кольца всегда делится строго по настоящим долям
 const BOOT_AT = 450   // мс от появления кольца: штаб в это время ещё раскрывается кругом
 const BOOT_SEGS = 750 // за сколько мс защёлкиваются все куски
 const BOOT_END = 2200 // после этого — обычный режим
@@ -65,20 +63,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
 
   const GAP = slices.length + (regular ? 1 : 0) > 1 ? 3 : 0
   // куски для режима m: значение, длина (минимум каждому ненулевому, остаток — по долям), подпись
-  const layout = m => {
-    const sg = slices.map(s => ({ key: s.key, s, v: m === 'count' ? s.count : s.value, col: colors.get(s.key) }))
-    if (regular) sg.push({ key: REGULAR, s: null, v: m === 'count' ? regular : 0, col: 'rgba(255,255,255,.3)' })
-    const units = sg.reduce((a, s) => a + s.v, 0) || 1
-    const active = sg.filter(s => s.v > 0).length || 1
-    const minL = Math.min(MIN_ARC, C * (1 - TRUE_SHARE) / active)
-    const spare = C - minL * active
-    for (const s of sg) {
-      s.len = s.v > 0 ? minL + spare * s.v / units : 0
-      const usd = s.s && m === 'value' && tonUsd ? fmtUsd(s.s.value * tonUsd) : null
-      s.label = usd || `×${s.s ? s.s.count : regular}`
-    }
-    return { sg, minL }
-  }
+  const layout = m => ringSegments({ slices, regular, colors, mode: m, tonUsd, C })
   const { sg: segs, minL: minLen } = layout(mode)
   const lens = segs.map(s => s.len)
   // хоть одной картинке тесно на куске — все картинки на орбиту
