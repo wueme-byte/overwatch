@@ -17,7 +17,7 @@ from rarity import model_rarity, load_seed, KEY as RARITY_KEY
 from supply import load_supply_seed, supply_loop, get_all as get_supply
 from floor import floor_loop, get_all as get_floor
 import net
-from live import live_status, live_prices, hidden_set, is_hidden
+from live import live_status, live_prices, hidden_set, is_hidden, remember_shown, trusted_items
 from stats import record as record_visit, verify_init_data
 import hq
 import history
@@ -185,6 +185,7 @@ async def get_listings(
     start = (page - 1) * page_size
     page_items = filtered[start:start + page_size]
     await _remember_tg_shown(collection, page_items)
+    await remember_shown(redis, page_items)
 
     return {
         "total": len(filtered),
@@ -230,10 +231,13 @@ async def _remember_tg_shown(collection: str, page_items: list) -> None:
 
 
 class LiveItem(BaseModel):
-    address: str
-    name: str
-    price_ton: str
-    model: str | None = Field(None, max_length=100)   # крафтовые не сгорают (live.py)
+    # статусы считаем только по адресу: имя, цену и модель сервер берёт из своих данных
+    # (live.trusted_items), иначе чужим именем можно было «сжечь» любой лот у всех.
+    # Остальные поля — то, что видно на экране: по цене считаем «подешевел/подорожал».
+    address: str = Field(..., max_length=100)
+    name: str = Field("", max_length=200)
+    price_ton: str = Field("", max_length=40)
+    model: str | None = Field(None, max_length=100)
 
 
 class LiveCheck(BaseModel):
@@ -263,10 +267,11 @@ async def listings_live(body: LiveCheck):
         crafted = {m for m, v in rarity.items() if not m.startswith("__") and not v.endswith("%")}
     except Exception:
         crafted = set()
-    items = [i.model_dump() for i in body.items]
-    status = await live_status(redis, listings, items,
+    on_screen = [i.model_dump() for i in body.items]
+    trusted = await trusted_items(redis, listings, [i["address"] for i in on_screen])
+    status = await live_status(redis, listings, trusted,
                                also_present=tg_seen, crafted=crafted, check_now=set(body.check_now))
-    prices = await live_prices(redis, listings, items, skip=set(status))
+    prices = await live_prices(redis, listings, on_screen, skip=set(status))
     return {"status": status, "prices": prices}
 
 

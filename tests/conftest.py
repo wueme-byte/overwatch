@@ -27,6 +27,9 @@ class FakeRedis:
     async def setex(self, k, ttl, v):
         self.data[k] = v
 
+    async def mget(self, keys):
+        return [self.data.get(k) for k in keys]
+
     async def exists(self, k):
         return int(k in self.data)
 

@@ -179,3 +179,50 @@ def test_fresh_cache_saved_under_collection_key(monkeypatch, make_listing, fake_
     asyncio.run(NFTOrchestrator(fake_redis)._do_fetch("Myth Masks"))
     assert "nft:listings:Myth Masks" in fake_redis.data
     assert not any("#" in k for k in fake_redis.data)
+
+
+def test_live_uses_server_names_not_client(monkeypatch, make_listing, fake_redis):
+    """К1 аудита 09.12.2026: имя подарка для t.me — только с сервера.
+    Раньше чужое имя к настоящему адресу (t.me: «нет такого» → редирект) прятало лот
+    у всех навсегда. Теперь клиент присылает лишь адреса; незнакомые сервер пропускает."""
+    import asyncio
+    import live
+
+    async def run():
+        lots = [make_listing(uid="p:1", nft_address="a1", name="Myth Mask #1", price_ton=Decimal("5")),
+                make_listing(uid="p:2", nft_address="a2", name="Myth Mask #2", price_ton=Decimal("7"))]
+        await live.remember_shown(fake_redis, lots)          # /listings показал оба
+        now = lots[:1]                                         # a2 потом пропал из выдачи
+        return await live.trusted_items(fake_redis, now, ["a1", "a2", "evil", "a1"])
+
+    items = asyncio.run(run())
+    assert items == [
+        {"address": "a1", "name": "Myth Mask #1", "price_ton": "5", "model": None},   # из выдачи
+        {"address": "a2", "name": "Myth Mask #2", "price_ton": "7", "model": None},   # из памяти показа
+    ]                                                          # «evil» и повтор a1 отброшены
+
+
+def test_live_forged_name_cannot_burn(monkeypatch, make_listing):
+    """Клиент прислал настоящий адрес с выдуманным именем: t.me спрашиваем по имени сервера,
+    и раз подарок жив — ничего не прячем."""
+    import asyncio
+    import live
+    asked = []
+
+    async def fake_tme(session, name):
+        asked.append(name)
+        return name != "Myth Mask #1"        # «сгорел» только для чужого имени
+
+    async def no_history(redis, col_addr):
+        return {}
+    monkeypatch.setattr(live, "_tme_burned", fake_tme)
+    monkeypatch.setattr(live, "_history", no_history)
+    r = _LiveRedis()
+    lots = [make_listing(uid="p:1", nft_address="a1", name="Myth Mask #1", model="Zorro")]
+
+    async def run():
+        items = await live.trusted_items(r, lots, ["a1"])
+        return await live.live_status(r, lots, items, check_now={"a1"})
+
+    assert asyncio.run(run()) == {}
+    assert asked == ["Myth Mask #1"] and not r.z

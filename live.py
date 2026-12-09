@@ -60,7 +60,9 @@ ALIVE_TTL = 2 * 60                 # «подарок жив» по t.me пом�
 TME_PER_CALL = 4                   # не больше 4 запросов к t.me на один опрос
 TME_GAP = 0.5                      # между запросами к t.me не меньше 0.5 с
 TME_COOLDOWN = 90                  # t.me начал отказывать — пауза 90 с
-REPRICE_TTL = 6 * 60               # новую цену с первой страницы помним, пока полная выдача не догонит (5 мин)
+SHOWN_KEY = "nft:shown:"           # + адрес: имя и цена лота, когда сервер его показал
+SHOWN_TTL = 6 * 60 * 60            # карточка на экране дольше 6 часов — пропажу уже не проверим
+REPRICE_TTL = 6 * 60              # новую цену с первой страницы помним, пока полная выдача не догонит (5 мин)
 
 _tme_lock = asyncio.Lock()
 _tme_last = 0.0
@@ -95,6 +97,56 @@ def is_hidden(listing, hidden: set[str]) -> bool:
     return (_burned_member(listing.nft_address) in hidden
             or _gone_member(listing.nft_address, price) in hidden
             or _sold_member(listing.nft_address, price) in hidden)
+
+
+def _lot_info(listing) -> dict:
+    """То, что живому опросу нужно знать о лоте, — из данных сервера."""
+    return {"address": listing.nft_address, "name": listing.name,
+            "price_ton": str(listing.price_ton), "model": listing.model}
+
+
+async def remember_shown(redis, lots: list) -> None:
+    """Запомнить лоты, которые сервер отдал на экран (/listings).
+    Пропадёт лот из выдачи — его имя и цену живой опрос возьмёт отсюда, а не у клиента."""
+    if not lots:
+        return
+    try:
+        pipe = redis.pipeline()
+        for lot in lots:
+            pipe.setex(f"{SHOWN_KEY}{lot.nft_address}", SHOWN_TTL, json.dumps(_lot_info(lot)))
+        await pipe.execute()
+    except Exception as e:
+        log.warning(f"shown: {type(e).__name__}: {e!r}")
+
+
+async def trusted_items(redis, listings, addresses: list[str]) -> list[dict]:
+    """Карточки с экрана — по данным сервера, а не клиента.
+
+    Имя подарка решает, какую страницу t.me спросить, а ответ «сгорел» прячет лот
+    у всех навсегда. Поэтому имя и цену берём из текущей выдачи, а для пропавших —
+    из запомненного при показе (remember_shown). Адрес, которого сервер не знает,
+    пропускаем: про него ничего не проверяем и ничего не прячем.
+    """
+    present = {lot.nft_address: lot for lot in listings}
+    unknown = [a for a in dict.fromkeys(addresses) if a not in present]
+    shown: dict[str, dict] = {}
+    if unknown:
+        try:
+            raw = await redis.mget([f"{SHOWN_KEY}{a}" for a in unknown])
+        except Exception:
+            raw = [None] * len(unknown)
+        for addr, val in zip(unknown, raw, strict=True):
+            with suppress(ValueError, TypeError):
+                info = json.loads(val)
+                if info.get("address") == addr:
+                    shown[addr] = info
+    items = []
+    for addr in dict.fromkeys(addresses):
+        if addr in present:
+            items.append(_lot_info(present[addr]))
+        elif addr in shown:
+            items.append(shown[addr])
+    return items
 
 
 async def _fetch_history(col_addr: str) -> dict[str, str]:
@@ -267,7 +319,8 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
                       crafted: set[str] | None = None, check_now: set[str] | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
-    items: [{"address", "name", "price_ton", "model"?}] — то, что сейчас на экране.
+    items: [{"address", "name", "price_ton", "model"?}] — карточки с экрана по данным
+    сервера (trusted_items), не клиента: от имени зависит, какую страницу t.me спросить.
     listings: текущая выдача коллекции (orchestrator.fetch_listings).
     crafted: крафтовые модели коллекции — они не сгорают: t.me про них не спрашиваем,
     пропал с продажи — сразу SOLD.
