@@ -30,6 +30,18 @@ class FakeRedis:
     async def exists(self, k):
         return int(k in self.data)
 
+    async def delete(self, k):
+        return int(self.data.pop(k, None) is not None)
+
+    async def hset(self, k, mapping):
+        self.data.setdefault(k, {}).update(mapping)
+
+    async def hgetall(self, k):
+        return dict(self.data.get(k) or {})
+
+    async def expire(self, k, ttl):
+        return int(k in self.data)
+
     def pipeline(self):
         r, ops = self, []
 

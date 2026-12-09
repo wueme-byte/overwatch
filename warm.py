@@ -7,6 +7,9 @@
 Это ЕДИНСТВЕННОЕ место, где задаётся категория NEW (В7): /collections отдаёт по этому
 списку поля is_new и new_rank, приложение берёт плашку NEW и порядок оттуда.
 Порядок в списке = порядок на экране.
+
+Ещё подогреваем коллекции, подарки из которых лежат в штабах (hq.WATCH_KEY, не больше
+MAX_HQ): при каждой загрузке считается флор по фонам, и штаб показывает цены сразу.
 """
 import asyncio
 import logging
@@ -15,12 +18,23 @@ log = logging.getLogger("Warm")
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
 WARM_COLLECTIONS = NEW_COLLECTIONS
 WARM_EVERY = 20 * 60
+HQ_WATCH_KEY = "hq:collections"   # = hq.WATCH_KEY (не импортируем hq, чтобы не тянуть Telegram)
+MAX_HQ = 30                       # потолок: лимит GetGems общий с поиском
+
+
+async def _hq_collections(redis) -> list[str]:
+    try:
+        names = sorted(await redis.smembers(HQ_WATCH_KEY))
+    except Exception as e:
+        log.warning(f"hq collections: {type(e).__name__}: {e!r}")
+        return []
+    return [n for n in names if n not in WARM_COLLECTIONS][:MAX_HQ]
 
 
 async def warm_loop(orchestrator):
     await asyncio.sleep(15)  # дать API подняться
     while True:
-        for name in WARM_COLLECTIONS:
+        for name in WARM_COLLECTIONS + await _hq_collections(orchestrator.redis):
             try:
                 listings = await orchestrator.fetch_listings(name, force_refresh=True)
                 log.info(f"{name}: {len(listings)} лотов")

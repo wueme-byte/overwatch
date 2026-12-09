@@ -24,6 +24,11 @@ class Settings:
     # и в котором часу по Киеву. Пусто — сводка выключена
     ADMIN_CHAT_ID: int = int(os.getenv("ADMIN_CHAT_ID") or 0)
     REPORT_HOUR: int = int(os.getenv("REPORT_HOUR", "9"))
+    # Штаб (hq.py) пока в бете: Telegram id через запятую; пусто — только владелец
+    HQ_USERS: frozenset = frozenset(
+        int(x) for x in (os.getenv("HQ_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
+    # только для локальной разработки: чей штаб показывать без Telegram (на сервере не задавать)
+    HQ_DEV_USER: int = int(os.getenv("HQ_DEV_USER") or 0)
 
 
 settings = Settings()

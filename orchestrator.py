@@ -10,6 +10,7 @@ import net
 from jobs import start_once
 from fetchers import GetGemsClient, FragmentClient
 from fetchers.telegram import telegram_market
+from filters import backdrop_floors, model_floors
 from models import NFTListing, Marketplace
 from config.settings import settings, get_fragment_cookies
 import logging
@@ -21,6 +22,10 @@ if settings.FRAGMENT_PROXY:
 CACHE_TTL = settings.CACHE_TTL
 TON_PRICE_FALLBACK = Decimal("3.0")
 COLLECTIONS_CACHE_KEY = "nft:collections"
+# флор по фонам коллекции: hash {фон: цена TON}; пишется при каждой загрузке (_store), живёт
+# как запасная копия лотов. Читает штаб (hq.py) — без ожидания загрузки
+BACKDROP_FLOOR_KEY = "nft:bdfloor:{}"
+MODEL_FLOOR_KEY = "nft:mfloor:{}"     # то же по моделям (на любом фоне): {модель: цена TON}
 # Запасная копия листингов: когда свежий кэш (CACHE_TTL) истёк, отдаём её сразу,
 # а свежие данные подтягиваем в фоне — чтобы пользователь не ждал полную загрузку.
 STALE_TTL = 6 * 3600
@@ -34,8 +39,12 @@ FRAGMENT_TIMEOUT = 30.0
 TELEGRAM_TIMEOUT = 25.0
 
 
-async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal:
-    """Получает курс TON/USD с CoinGecko."""
+TON_PRICE_TTL = 5 * 60   # курс спрашиваем не чаще раза в 5 минут: бесплатный CoinGecko режет
+                         # частые запросы, а подогрев грузит много коллекций подряд (09.12.2026)
+
+
+async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal | None:
+    """Получает курс TON/USD с CoinGecko. Не ответил — None (оставим прошлый курс)."""
     try:
         async with session.get(
             "https://api.coingecko.com/api/v3/simple/price",
@@ -45,8 +54,8 @@ async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal:
             data = await resp.json()
             return Decimal(str(data["the-open-network"]["usd"]))
     except Exception as e:
-        log.warning(f"Не удалось получить курс TON: {e}, используем {TON_PRICE_FALLBACK}$")
-        return TON_PRICE_FALLBACK
+        log.warning(f"Не удалось получить курс TON: {e!r} — оставляю прошлый")
+        return None
 
 
 def _deserialize_listing(item: dict) -> NFTListing:
@@ -73,6 +82,7 @@ class NFTOrchestrator:
         # последний известный курс TON/USD — для общей сортировки, когда в выдачу
         # подмешиваются лоты не из кэша (маркет Telegram по фильтру)
         self.ton_price: Decimal = TON_PRICE_FALLBACK
+        self._ton_at: float | None = None      # когда курс последний раз получен (None — ещё ни разу)
         # В1: slug → (версия данных, готовый список NFTListing). Раньше на КАЖДЫЙ запрос
         # из Redis приходил JSON (у Myth Masks 15 МБ) и разбирался заново: ~0.7–0.85 с
         # на сервере с одним ядром, и всё это время API больше никому не отвечал.
@@ -95,6 +105,55 @@ class NFTOrchestrator:
 
     def _stale_key(self, slug: str) -> str:
         return f"nft:listings:stale:{slug}"
+
+    @property
+    def ton_known(self) -> bool:
+        """Настоящий курс уже получен (а не запасной TON_PRICE_FALLBACK)."""
+        return self._ton_at is not None
+
+    async def _current_ton_price(self, session) -> Decimal:
+        """Курс TON/USD: свежий (≤ TON_PRICE_TTL) — из памяти; иначе спросить CoinGecko.
+        CoinGecko отказал — остаётся последний удачный курс, а не запасные 3$ (раньше при
+        отказе курс сбрасывался на 3$, и сортировка по доллару в поиске ехала)."""
+        if self._ton_at is not None and time.time() - self._ton_at < TON_PRICE_TTL:
+            return self.ton_price
+        price = await _fetch_ton_price(session)
+        if price is not None:
+            self.ton_price, self._ton_at = price, time.time()
+        return self.ton_price
+
+    async def ton_rate(self) -> Decimal | None:
+        """Курс TON/USD для штаба — сам по себе, не дожидаясь загрузки коллекций (они могут ждать
+        лимит GetGems). Те же правила: не чаще раза в TON_PRICE_TTL. Курса нет — None."""
+        price = await self._current_ton_price(net.session())
+        return price if self.ton_known else None
+
+    def prefetch(self, collection_slug: str) -> None:
+        """Загрузить коллекцию в фоне, ничего не ждать (штаб: впервые увиденная коллекция)."""
+        self._start_fetch(collection_slug)
+
+    async def _attr_floors(self, names: list[str], key_fmt: str, compute) -> dict[str, dict[str, float]]:
+        """Флор по признаку (фон, модель) из Redis: {коллекция: {значение: цена}}. Таблички нет
+        (её пишет _store), но есть лоты в кэше или запасной копии — считаем из них сразу, без сети.
+        Ни того ни другого (коллекцию 6 часов никто не открывал) — коллекции в ответе нет."""
+        pipe = self.redis.pipeline()
+        for n in names:
+            pipe.hgetall(key_fmt.format(n))
+            pipe.exists(self._cache_key(n), self._stale_key(n))
+        res = await pipe.execute()
+        out = {}
+        for n, h, cached in zip(names, res[::2], res[1::2]):
+            if h:
+                out[n] = {k: float(v) for k, v in h.items()}
+            elif cached:
+                out[n] = compute(await self.fetch_listings(n))   # из кэша: без ожидания сети
+        return out
+
+    async def backdrop_floors(self, names: list[str]) -> dict[str, dict[str, float]]:
+        return await self._attr_floors(names, BACKDROP_FLOOR_KEY, backdrop_floors)
+
+    async def model_floors(self, names: list[str]) -> dict[str, dict[str, float]]:
+        return await self._attr_floors(names, MODEL_FLOOR_KEY, model_floors)
 
     def _start_fetch(self, collection_slug: str) -> asyncio.Task:
         """Запускает загрузку коллекции, если она ещё не идёт; возвращает задачу."""
@@ -222,7 +281,7 @@ class NFTOrchestrator:
         # источники загружаются параллельно; ответ каждого — по его имени
         sources = {
             "GetGems": self._getgems_with_twins(gg, col_addr, display_name),
-            "ton": _fetch_ton_price(session),
+            "ton": self._current_ton_price(session),
         }
         frag_cookies = get_fragment_cookies()
         if not frag_cookies:
@@ -239,9 +298,7 @@ class NFTOrchestrator:
                 telegram_market.get_listings(col_addr, col_name), timeout=TELEGRAM_TIMEOUT)
         got = dict(zip(sources, await asyncio.gather(*sources.values(), return_exceptions=True)))
 
-        ton_price = got["ton"] if isinstance(got["ton"], Decimal) else TON_PRICE_FALLBACK
-        if isinstance(got["ton"], Decimal):
-            self.ton_price = ton_price
+        ton_price = got["ton"] if isinstance(got["ton"], Decimal) else self.ton_price
         log.debug(f"Курс TON: ${ton_price}")
 
         # В2: последний удачный ответ Fragment и Telegram храним отдельно. Если источник
@@ -276,6 +333,12 @@ class NFTOrchestrator:
         pipe.setex(self._cache_key(collection_slug), CACHE_TTL, payload)
         pipe.setex(self._stale_key(collection_slug), STALE_TTL, payload)
         pipe.setex(self._ver_key(collection_slug), STALE_TTL, ver)
+        for key_fmt, compute in ((BACKDROP_FLOOR_KEY, backdrop_floors), (MODEL_FLOOR_KEY, model_floors)):
+            k, fl = key_fmt.format(collection_slug), compute(deduped)
+            pipe.delete(k)
+            if fl:
+                pipe.hset(k, mapping={m: str(v) for m, v in fl.items()})
+                pipe.expire(k, STALE_TTL)
         await pipe.execute()
         # в памяти — копия «как из Redis» (Decimal/Enum те же), чтобы ответы не отличались
         self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])

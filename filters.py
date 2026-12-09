@@ -67,3 +67,29 @@ def filter_options(listings: list[NFTListing]) -> tuple[list[dict], list[str]]:
             backdrops.add(b)
     models = [{"name": m, "image": images[m], "count": count[m], "floor": floor.get(m)} for m in sorted(images)]
     return models, sorted(backdrops)
+
+
+def _floors_by(listings: list[NFTListing], key) -> dict[str, float]:
+    """Самый дешёвый лот по значению key(лот). Только цены в TON
+    (у лотов в USDT price_ton — сумма в USDT)."""
+    out: dict[str, float] = {}
+    for l in listings:
+        k = key(l)
+        if not k or l.currency != "TON" or l.price_ton is None:
+            continue
+        price = float(l.price_ton)
+        if 0 < price < out.get(k, float("inf")):
+            out[k] = price
+    return out
+
+
+def backdrop_floors(listings: list[NFTListing]) -> dict[str, float]:
+    """Флор по каждому фону: {"Black": 37.0, ...}. Нужно штабу (hq.py): редкий фон стоит
+    дороже флора коллекции (09.12.2026)."""
+    return _floors_by(listings, lambda l: l.attributes.get("Backdrop"))
+
+
+def model_floors(listings: list[NFTListing]) -> dict[str, float]:
+    """Флор по каждой модели на любом фоне: {"Spider Sense": 8.9, ...}. Штаб показывает его
+    рядом с ценой подарка на его фоне — видно, насколько, например, Black дороже обычного."""
+    return _floors_by(listings, lambda l: l.model)

@@ -97,6 +97,58 @@ def series(name: str, since: float, path: str = None) -> list[dict]:
         con.close()
 
 
+def first_floor_since(names: list[str], since: float, path: str = None) -> dict[str, tuple[int, float]]:
+    """Самый ранний снимок каждой коллекции не раньше since: {имя: (час, флор в TON)}.
+    Флор снимка — минимум по маркетам. Нужен штабу (hq.py): «как стоила коллекция неделю назад»."""
+    if not names:
+        return {}
+    con = _connect(path)
+    try:
+        marks = ",".join("?" * len(names))
+        cur = con.execute(
+            "SELECT c.name, h.hour, MIN(h.price_mton) FROM floor_history h "
+            "JOIN collections c ON c.id = h.collection_id "
+            f"WHERE c.name IN ({marks}) AND h.hour = ("
+            "  SELECT MIN(h2.hour) FROM floor_history h2 "
+            "  WHERE h2.collection_id = h.collection_id AND h2.hour >= ?) "
+            "GROUP BY c.name, h.hour",
+            (*names, int(since)),
+        )
+        return {name: (hr, p / 1000) for name, hr, p in cur}
+    finally:
+        con.close()
+
+
+def floor_series(names: list[str], since: float, step: int = HOUR, path: str = None) -> dict[str, list[list]]:
+    """Линии флора для графиков: {имя: [[час, флор TON], ...]} с момента since.
+    Флор часа — минимум по маркетам; точки прорежены до одной на step секунд (берём последнюю)."""
+    if not names:
+        return {}
+    con = _connect(path)
+    try:
+        marks = ",".join("?" * len(names))
+        cur = con.execute(
+            "SELECT c.name, h.hour, MIN(h.price_mton) FROM floor_history h "
+            "JOIN collections c ON c.id = h.collection_id "
+            f"WHERE c.name IN ({marks}) AND h.hour >= ? "
+            "GROUP BY c.name, h.hour ORDER BY c.name, h.hour",
+            (*names, int(since)),
+        )
+        out: dict[str, dict[int, list]] = {}
+        for name, hr, p in cur:
+            out.setdefault(name, {})[hr // step] = [hr, p / 1000]   # позже в том же окне — перезапишет
+        return {name: list(by.values()) for name, by in out.items()}
+    finally:
+        con.close()
+
+
+def trends(names: list[str], days: int = 7, step: int = 6 * HOUR, path: str = None) -> dict[str, list[float]]:
+    """Линии флора для карточек коллекций на странице Search: {имя: [флор, ...]} за последние
+    days дней, точка раз в step (по умолчанию 7 дней × 4 = ~28 точек). Меньше 2 точек — коллекции нет."""
+    series = floor_series(names, time.time() - days * 86400, step, path)
+    return {n: [round(p, 3) for _, p in pts] for n, pts in series.items() if len(pts) >= 2}
+
+
 if __name__ == "__main__":
     import sys
     from datetime import datetime, timezone

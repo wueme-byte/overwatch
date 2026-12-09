@@ -19,6 +19,8 @@ from floor import floor_loop, get_all as get_floor
 import net
 from live import live_status, live_prices, hidden_set, is_hidden
 from stats import record as record_visit, verify_init_data
+import hq
+import history
 from warm import warm_loop, NEW_COLLECTIONS
 import sprites
 from config.settings import settings
@@ -294,6 +296,33 @@ async def visit(body: Visit, request: Request):
     return {"ok": True}
 
 
+class HqRequest(BaseModel):
+    # Telegram.WebApp.initData: по подписи узнаём, чей это штаб
+    init_data: str | None = Field(None, max_length=4096)
+
+
+@app.post("/hq")
+async def get_hq(body: HqRequest):
+    """Штаб — подарки из профиля пользователя (hq.py). Только по initData с верной подписью;
+    пока бета — только для settings.HQ_USERS. Главная по ответу решает, показывать ли
+    вход в штаб: 401/403 — плашки нет."""
+    if body.init_data:
+        user = verify_init_data(body.init_data, settings.BOT_TOKEN)
+        if not user:
+            raise HTTPException(status_code=401, detail="Open from Telegram")
+        user_id = user["id"]
+        if not hq.allowed(user_id):
+            raise HTTPException(status_code=403, detail="Not available yet")
+    elif settings.HQ_DEV_USER:       # локальная разработка без Telegram (на сервере не задан)
+        user_id = settings.HQ_DEV_USER
+    else:
+        raise HTTPException(status_code=401, detail="Open from Telegram")
+    try:
+        return await hq.get_hq(redis, user_id, orchestrator)
+    except Exception as e:
+        raise _internal_error(e)
+
+
 @app.get("/rarity")
 async def get_rarity(collection: str = Query(...)):
     """Редкость моделей коллекции: {"Hue Jester": "3%", ...}.
@@ -367,6 +396,29 @@ async def get_model_sprite_file(file_name: str):
     # имя файла меняется вместе с содержимым — браузер может хранить его сколько угодно
     return FileResponse(path, media_type="image/webp",
                         headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+TRENDS_KEY = "nft:trends7"
+TRENDS_TTL = 15 * 60      # история пишется раз в час — чаще пересчитывать незачем
+
+
+@app.get("/collections/trends")
+async def get_collection_trends():
+    """Недельные линии флора всех коллекций для карточек на Search: {имя: [флор, ...]}
+    (history.trends). Одним ответом и из кэша — страница не делает 125 запросов."""
+    with suppress(Exception):
+        cached = await redis.get(TRENDS_KEY)
+        if cached:
+            return json.loads(cached)
+    names = [c["name"] for c in await _collections_list()]
+    try:
+        data = await asyncio.to_thread(history.trends, names)
+    except Exception as e:
+        log.warning(f"trends: {type(e).__name__}: {e!r}")
+        return {}
+    with suppress(Exception):
+        await redis.setex(TRENDS_KEY, TRENDS_TTL, json.dumps(data))
+    return data
 
 
 @app.get("/collections")
