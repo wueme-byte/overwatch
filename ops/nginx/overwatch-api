@@ -1,0 +1,46 @@
+# Сервер: /etc/nginx/sites-enabled/overwatch-api. Строки «managed by Certbot» — от certbot.
+# Зоны лимитов — в overwatch-ratelimit.conf. /listings/live и /hq дорогие (t.me, Bot API,
+# GetGems), им сверху общего лимита — свой, строже.
+server {
+    server_name api.overwatchgifts.help;
+    limit_req_status 429;
+
+    location / {
+        limit_req zone=ow_api burst=100 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location = /listings/live {
+        limit_req zone=ow_api burst=100 nodelay;
+        limit_req zone=ow_live burst=10 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location = /hq {
+        limit_req zone=ow_api burst=100 nodelay;
+        limit_req zone=ow_hq burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/api.overwatchgifts.help/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/api.overwatchgifts.help/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+
+server {
+    if ($host = api.overwatchgifts.help) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    server_name api.overwatchgifts.help;
+    listen 80;
+    return 404; # managed by Certbot
+}
