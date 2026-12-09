@@ -241,3 +241,17 @@ def test_background_fetch_does_not_evict_hot_collections(make_listing, fake_redi
     assert list(o._mem) == [hot]
     asyncio.run(o._store(hot, [make_listing(nft_address="new")]))         # свежие данные
     assert [lot.nft_address for lot in asyncio.run(o.fetch_listings(hot))] == ["new"]
+
+
+def test_current_price_priority(make_listing):
+    """Шаг 13 аудита: какая цена свежее — первая страница, память или полная выдача."""
+    import live
+    lot = make_listing(price_ton=Decimal("9"), fetched_at=100.0)
+    assert live._current_price("7", "8|50", lot) == "7"            # первая страница — главнее всех
+    assert live._current_price(None, "8|50", lot) == "9"           # выдача новее памяти
+    assert live._current_price(None, "8|150", lot) == "8"          # память новее выдачи
+    assert live._current_price(None, "8|150", None) == "8"
+    assert live._current_price(None, None, lot) == "9"
+    assert live._current_price(None, None, None) is None
+    assert live._differs("7", "7.0") is False and live._differs("7", "8") is True
+    assert live._differs(None, "8") is False and live._differs("7", "") is False

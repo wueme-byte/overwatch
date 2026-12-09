@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from decimal import Decimal
 
+from .money import Money
+
 
 class Marketplace(str, Enum):
     GETGEMS = "GetGems"
@@ -27,7 +29,17 @@ class NFTListing:
     fetched_at: float               # unix timestamp
     model: str | None = None    # вариация внутри коллекции (Pinkie Cap, Macintosh...)
     attributes: dict = field(default_factory=dict)  # все атрибуты из metadata
-    currency: str = "TON"          # "TON" или "USDT"
+    currency: str = "TON"          # "TON" или "USDT"; у USDT price_ton — сумма в USDT!
+
+    @property
+    def price(self) -> Money:
+        """Цена вместе с валютой — читать цену лучше так, а не через price_ton (models/money.py)."""
+        return Money(self.price_ton, self.currency)
+
+    @property
+    def ton(self) -> Decimal | None:
+        """Цена в TON; у лотов в USDT — None."""
+        return self.price.ton
 
     @property
     def price_display(self) -> str:

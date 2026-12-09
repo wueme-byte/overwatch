@@ -70,9 +70,7 @@ def _deserialize_listing(item: dict) -> NFTListing:
 
 def _usd_sort_key(listing: NFTListing, ton_price: Decimal) -> Decimal:
     """Приводит цену к USD для единой сортировки TON и USDT лотов."""
-    if listing.currency == "USDT":
-        return listing.price_ton  # price_ton уже хранит сумму в USDT
-    return listing.price_ton * ton_price
+    return listing.price.usd(ton_price)
 
 
 class NFTOrchestrator:

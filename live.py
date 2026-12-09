@@ -364,6 +364,31 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     return result
 
 
+def _current_price(page_price: str | None, remembered: str | None, lot) -> str | None:
+    """Самая свежая известная цена лота (аудит, шаг 13: вынесено из live_prices).
+
+    page_price — с первой страницы GetGems (свежее всего); remembered — «цена|когда»,
+    увиденная там раньше (nft:reprice); lot — лот полной выдачи или None.
+    Полная выдача, обновлённая позже запомненного, важнее памяти."""
+    if page_price is not None:
+        return page_price
+    full = str(lot.price_ton) if lot is not None else None
+    if remembered:
+        price, at = remembered.split("|")
+        return full if lot is not None and lot.fetched_at > float(at) else price
+    return full
+
+
+def _differs(new: str | None, shown: str) -> bool:
+    """Цена сменилась? Непонятные строки — «нет»: лучше не тронуть карточку, чем ошибиться."""
+    if new is None:
+        return False
+    try:
+        return Decimal(new) != Decimal(shown)
+    except (InvalidOperation, TypeError):
+        return False
+
+
 async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dict[str, str]:
     """{адрес: новая цена} для карточек с экрана, у которых цена сменилась.
 
@@ -386,21 +411,8 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
         addr = it["address"]
         if addr in skip:
             continue
-        lot = present.get(addr)
-        new = fresh.get(addr)
-        if new is None and mem:
-            price, at = mem.split("|")
-            # полная выдача свежее запомненного — верим ей
-            new = str(lot.price_ton) if lot is not None and lot.fetched_at > float(at) else price
-        if new is None and lot is not None:
-            new = str(lot.price_ton)
-        if new is None:
-            continue
-        try:
-            changed = Decimal(new) != Decimal(it["price_ton"])
-        except (InvalidOperation, TypeError):
-            continue
-        if changed:
+        new = _current_price(fresh.get(addr), mem, present.get(addr))
+        if _differs(new, it["price_ton"]):
             out[addr] = new
             if addr in fresh:
                 with suppress(Exception):

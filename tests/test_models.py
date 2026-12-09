@@ -41,3 +41,20 @@ def test_supply_slug():
     from giftnames import tme_slug
     assert tme_slug("B-Day Candle") == "BDayCandle"
     assert tme_slug("Durov's Cap") == "DurovsCap"
+
+
+def test_money_keeps_currency():
+    """Шаг 11 аудита: у USDT-лота price_ton — доллары; через .price/.ton это не спутать."""
+    from decimal import Decimal as D
+    from models import Money
+    usdt, ton = Money(D("50"), "USDT"), Money(D("10"), "TON")
+    assert usdt.ton is None and ton.ton == D("10")
+    assert usdt.usd(D("2")) == D("50") and ton.usd(D("2")) == D("20")
+    assert usdt.in_ton(D("2")) == D("25") and usdt.in_ton(None) is None and ton.in_ton(None) == D("10")
+
+
+def test_listing_price_accessors(make_listing):
+    from decimal import Decimal as D
+    lot = make_listing(price_ton=D("50"), currency="USDT")
+    assert lot.ton is None and lot.price.currency == "USDT"
+    assert make_listing(price_ton=D("7")).ton == D("7")

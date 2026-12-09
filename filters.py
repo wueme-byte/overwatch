@@ -1,4 +1,9 @@
+from collections.abc import Callable
+from decimal import Decimal
+
 from models import NFTListing
+
+Check = Callable[[NFTListing], bool]
 
 
 def apply_filters(
@@ -9,38 +14,57 @@ def apply_filters(
     max_ton: float | None = None,
     backdrop: str | list[str] | None = None,
     exact_model: bool = False,
+    ton_usd: Decimal | None = None,
 ) -> list[NFTListing]:
-    # model/backdrop: одна строка (бот, темы) или список (мультивыбор в приложении).
-    # Для списка подходит лот, совпавший с ЛЮБЫМ из значений; правило совпадения то же.
-    # exact_model: модель совпадает целиком (приложение выбирает из точного списка моделей).
-    # Без него — по части названия (темы пишутся вручную: «Ladybug» ищет и «Ladybugs»);
-    # в приложении так «Kitsune» тянула и крафтовую «Mystic Kitsune».
-    # (04.12.2026 убран параметр attrs: его всегда передавали пустым, фильтр не работал.)
-    result = listings
+    """Лоты, подходящие под все заданные условия (пустое условие не фильтрует).
 
-    models = [model] if isinstance(model, str) else [m for m in (model or []) if m]
-    if models:
-        models_lower = [m.lower() for m in models]
-        if exact_model:
-            wanted = set(models_lower)
-            result = [lot for lot in result if lot.model and lot.model.lower() in wanted]
-        else:
-            result = [
-                lot for lot in result
-                if lot.model and any(m in lot.model.lower() for m in models_lower)
-            ]
+    model, backdrop — одна строка (темы) или список (мультивыбор): подходит лот, совпавший
+    с ЛЮБЫМ из значений. Модель — точное имя (exact_model: приложение выбирает из точного
+    списка) или подстрока (темы пишутся вручную: «Ladybug» ищет и «Ladybugs»). Цена от/до — в TON;
+    лоты в USDT переводятся по курсу ton_usd, без курса в диапазон не попадают.
+    Каждое условие — отдельная проверка ниже (аудит, шаг 13: была одна функция на 28 веток).
+    """
+    checks = [c for c in (
+        _model_check(model, exact_model),
+        _price_check(min_ton, max_ton, ton_usd),
+        _backdrop_check(backdrop),
+    ) if c is not None]
+    if not checks:
+        return listings
+    return [lot for lot in listings if all(c(lot) for c in checks)]
 
-    if min_ton is not None:
-        result = [lot for lot in result if float(lot.price_ton) >= min_ton]
 
-    if max_ton is not None:
-        result = [lot for lot in result if float(lot.price_ton) <= max_ton]
+def _as_set(value: str | list[str] | None) -> set[str]:
+    """Одно значение или список → множество непустых."""
+    return {value} if isinstance(value, str) else {v for v in (value or []) if v}
 
-    backdrops = {backdrop} if isinstance(backdrop, str) else {b for b in (backdrop or []) if b}
-    if backdrops:
-        result = [lot for lot in result if lot.attributes.get("Backdrop") in backdrops]
 
-    return result
+def _model_check(model: str | list[str] | None, exact: bool) -> Check | None:
+    wanted = {m.lower() for m in _as_set(model)}
+    if not wanted:
+        return None
+    if exact:
+        return lambda lot: bool(lot.model) and lot.model.lower() in wanted
+    return lambda lot: bool(lot.model) and any(m in lot.model.lower() for m in wanted)
+
+
+def _price_check(min_ton: float | None, max_ton: float | None, ton_usd: Decimal | None) -> Check | None:
+    if min_ton is None and max_ton is None:
+        return None
+    lo = Decimal(str(min_ton)) if min_ton is not None else None
+    hi = Decimal(str(max_ton)) if max_ton is not None else None
+
+    def check(lot: NFTListing) -> bool:
+        ton = lot.price.in_ton(ton_usd)
+        return ton is not None and (lo is None or ton >= lo) and (hi is None or ton <= hi)
+    return check
+
+
+def _backdrop_check(backdrop: str | list[str] | None) -> Check | None:
+    wanted = _as_set(backdrop)
+    if not wanted:
+        return None
+    return lambda lot: lot.attributes.get("Backdrop") in wanted
 
 
 def filter_options(listings: list[NFTListing]) -> tuple[list[dict], list[str]]:
@@ -58,8 +82,8 @@ def filter_options(listings: list[NFTListing]) -> tuple[list[dict], list[str]]:
         if lot.model:
             images.setdefault(lot.model, lot.image_url)
             count[lot.model] = count.get(lot.model, 0) + 1
-            if lot.currency == "TON" and lot.price_ton is not None:   # у лотов в USDT price_ton — сумма в USDT
-                price = float(lot.price_ton)
+            if lot.ton is not None:                  # флор — только по ценам в TON
+                price = float(lot.ton)
                 if 0 < price < floor.get(lot.model, float("inf")):
                     floor[lot.model] = price
         b = lot.attributes.get("Backdrop")
@@ -70,14 +94,13 @@ def filter_options(listings: list[NFTListing]) -> tuple[list[dict], list[str]]:
 
 
 def _floors_by(listings: list[NFTListing], key) -> dict[str, float]:
-    """Самый дешёвый лот по значению key(лот). Только цены в TON
-    (у лотов в USDT price_ton — сумма в USDT)."""
+    """Самый дешёвый лот по значению key(лот). Только цены в TON (lot.ton)."""
     out: dict[str, float] = {}
     for lot in listings:
         k = key(lot)
-        if not k or lot.currency != "TON" or lot.price_ton is None:
+        if not k or lot.ton is None:
             continue
-        price = float(lot.price_ton)
+        price = float(lot.ton)
         if 0 < price < out.get(k, float("inf")):
             out[k] = price
     return out

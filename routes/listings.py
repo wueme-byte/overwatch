@@ -86,7 +86,8 @@ async def get_listings(
     # сгоревшие и только что проданные/снятые (см. live.py) не показываем
     hidden = await hidden_set(redis)
     listings, all_models, all_backdrops = _visible(collection, listings, hidden)
-    pick = dict(min_ton=min_ton, max_ton=max_ton, backdrop=backdrop, exact_model=True)
+    pick = dict(min_ton=min_ton, max_ton=max_ton, backdrop=backdrop, exact_model=True,
+                ton_usd=orchestrator.ton_price)
     filtered = apply_filters(listings, model, **pick)
 
     # Маркет Telegram: в общей выдаче только самые дешёвые лоты коллекции, а редкие
