@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useMatch, Outlet } from 'react-router-dom'
 import { pepePaths, capPaths, bunnyPaths } from '../../assets/giftPaths'
 import HomeCard from './components/HomeCard'
 import NetworkLines from './components/NetworkLines'
 import ShimmerTitle from './components/ShimmerTitle'
+import HqEntry from './components/HqEntry'
+import { fetchHq } from '../../api/hq'
 
 /* ── icons ─────────────────────────────────────────────── */
 const GiftIcon = () => (
@@ -383,6 +385,25 @@ export default function Home() {
   const isDragging = useRef(false)
   const gesture = useRef(null)      // направление жеста, решается один раз: 'x' — карусель, 'y' — страница
   const carouselRef = useRef(null)
+  // Штаб (бета): сервер отвечает данными только тем, кому он открыт, — им и показываем вход.
+  // Остальные получают отказ, и главная у них не меняется.
+  const [hqOpen, setHqOpen] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetchHq().then(() => alive && setHqOpen(true)).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  // Пока открыт штаб, главная под ним не видна — прячем её, когда штаб раскрылся,
+  // чтобы её анимации не грели телефон зря
+  const inHq = !!useMatch('/hq')
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!inHq) return
+    const t = setTimeout(() => setHidden(true), 1100)
+    return () => { clearTimeout(t); setHidden(false) }
+  }, [inHq])
 
   // Палец по карточке вверх-вниз листает страницу (на маленьких экранах она не влезает),
   // вбок — переключает карточки. Раньше карусель гасила любое движение, и страницу
@@ -446,7 +467,8 @@ export default function Home() {
   }
 
   return (
-    <div style={{ background: '#080808', minHeight: 'var(--tg-viewport-stable-height, 100vh)', display: 'flex', flexDirection: 'column', position: 'relative', overflowX: 'hidden' }}>
+    <>
+    <div style={{ background: '#080808', minHeight: 'var(--tg-viewport-stable-height, 100vh)', display: 'flex', flexDirection: 'column', position: 'relative', overflowX: 'hidden', visibility: hidden ? 'hidden' : undefined }}>
 
         <NetworkLines/>
 
@@ -546,11 +568,14 @@ export default function Home() {
 
         {/* ── footer ── */}
         <div style={{ marginTop: 'auto', padding: '8px 24px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
+          {hqOpen && <div style={{ margin: '0 -10px 14px' }}><HqEntry/></div>}
           <div style={{ fontSize: 10, color: '#27272a', letterSpacing: '0.1em', fontWeight: 600 }}>
             GETGEMS · FRAGMENT
           </div>
         </div>
 
     </div>
+    <Outlet context={{ showHome: () => setHidden(false) }}/>
+    </>
   )
 }
