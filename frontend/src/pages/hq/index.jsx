@@ -119,7 +119,7 @@ export default function Hq() {
               <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
-          <b className="hq-cp"><Dec text={`AGENT ${agent.letter}`.trim()} delay={250} /></b>
+          <b className="hq-cp"><Dec text="PORTFOLIO" delay={250} /></b>
           <span className="hq-un">{agent.username}</span>
         </div>
 
@@ -142,10 +142,10 @@ export default function Hq() {
             {data.gifts.length > 0 && (
               <div className="hq-plates">
                 <button className="hq-plate" onClick={() => setSheet('list')}>
-                  <b><Dec text="LIST OF ALL GIFTS" delay={1300} /></b><small><Dec text={`${data.gifts.length} NFT · ${slices.length} COLLECTIONS`} delay={1400} /></small>
+                  <b><Dec text="ALL GIFTS" delay={1300} /></b><small><Dec text={`${data.gifts.length} NFT · ${slices.length} COLLECTIONS`} delay={1400} /></small>
                 </button>
                 <button className="hq-plate" onClick={() => setSheet('info')}>
-                  <b><Dec text="MORE INFO" delay={1350} /></b><small><Dec text="TOP · AVERAGE · WEEK" delay={1450} /></small>
+                  <b><Dec text="STATS" delay={1350} /></b><small><Dec text="TOP · AVERAGE · WEEK" delay={1450} /></small>
                 </button>
               </div>
             )}
@@ -159,7 +159,7 @@ export default function Hq() {
           </div>
         )}
 
-        <div className="hq-sh"><Dec className="hq-lb" text="LOADOUT" delay={1500} /><Dec className="hq-lb" text="SOON" delay={1550} /></div>
+        <div className="hq-sh"><Dec className="hq-lb" text="EQUIPMENT" delay={1500} /><Dec className="hq-lb" text="SOON" delay={1550} /></div>
         <Weapon t={TOOLS[slot]} />
         <Slots selected={slot} onSelect={setSlot} />
       </div>
@@ -168,7 +168,7 @@ export default function Hq() {
       {data && (
         <div className={`hqs${sheet ? ' on' : ''}`} aria-hidden={!sheet}>
           <div className="hqs-top">
-            <span className="hq-lb">{sheet === 'info' ? 'MORE INFO' : `ALL GIFTS · ${data.gifts.length} NFT`}</span>
+            <span className="hq-lb">{sheet === 'info' ? 'STATS' : `ALL GIFTS · ${data.gifts.length} NFT`}</span>
             <button className="hq-back" onClick={() => setSheet(null)} aria-label="Close">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                 <path d="M6 6l12 12M18 6L6 18" />

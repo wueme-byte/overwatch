@@ -1,11 +1,10 @@
 import { useRef, useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { tgAgent } from '../../../api/hq'
-// шрифт подписи; файл скачивается, только если плашка показана
-import '@fontsource/jetbrains-mono/latin-700.css'
 import './HqEntry.css'
 
-/* Вход в штаб: плашка «Touch to enter HQ» с сенсором отпечатка справа.
+/* Вход в штаб (в интерфейсе — «Portfolio», 09.12): плашка «Touch to unlock Portfolio»
+   с сенсором отпечатка справа.
    Тап — луч проходит по отпечатку, линии загораются зелёным, «Identity confirmed»,
    и через ~0.8 с открывается /hq: штаб раскрывается кругом из точки отпечатка
    (координаты передаём в state перехода). Видна только тем, кому сервер открыл штаб. */
@@ -68,7 +67,7 @@ export default function HqEntry() {
   }
 
   return (
-    <button className={`hqe${on ? ' on' : ''}`} onClick={enter} aria-label="Touch to enter HQ">
+    <button className={`hqe${on ? ' on' : ''}`} onClick={enter} aria-label="Touch to unlock Portfolio">
       <span className="hqe-pulse" />
       <span className="hqe-pad" ref={padRef}>
         <Fingerprint className="hqe-base" />
@@ -76,12 +75,12 @@ export default function HqEntry() {
         <i className="hqe-beam" />
       </span>
       <span className="hqe-t hqe-t1">
-        <b>Touch to enter HQ</b>
-        <small>{agent.username ? `AGENT ${agent.username.toUpperCase()}` : 'AGENTS ONLY'}</small>
+        <b>Touch to unlock Portfolio</b>
+        <small>Gifts · Value · Equipment</small>
       </span>
       <span className="hqe-t hqe-t2">
         <b>Identity confirmed</b>
-        <small>WELCOME BACK{agent.letter ? `, AGENT ${agent.letter}` : ''}</small>
+        <small>Welcome back{agent.letter ? `, agent ${agent.letter}` : ''}</small>
       </span>
     </button>
   )

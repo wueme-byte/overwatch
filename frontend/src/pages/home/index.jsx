@@ -568,7 +568,8 @@ export default function Home() {
 
         {/* ── footer ── */}
         <div style={{ marginTop: 'auto', padding: '8px 24px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          {hqOpen && <div style={{ margin: '0 -10px 14px' }}><HqEntry/></div>}
+          {/* ширина — как у карточки Search (100vw − 48px): отступы футера 24px */}
+          {hqOpen && <div style={{ margin: '0 0 14px' }}><HqEntry/></div>}
           <div style={{ fontSize: 10, color: '#27272a', letterSpacing: '0.1em', fontWeight: 600 }}>
             GETGEMS · FRAGMENT
           </div>

@@ -267,7 +267,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
                 </div>
               )}
               <PriceLine points={series?.[sel.key]} /></div>
-          : <div className="hqr-pk mut"><Dec text={slices.length ? 'TAP OR SLIDE' : 'NO GIFTS YET'} delay={BOOT_AT + 600} /></div>}
+          : <div className="hqr-pk mut"><Dec text={slices.length ? 'TAP A GIFT' : 'NO GIFTS YET'} delay={BOOT_AT + 600} /></div>}
       </div>
     </div>
   )
