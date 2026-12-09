@@ -2,8 +2,12 @@
 services:
   redis:
     image: redis:7-alpine
-    # К4: потолок памяти, при нехватке вытесняются давно не нужные ключи (сервер 1 ГБ)
-    command: redis-server --maxmemory 200mb --maxmemory-policy allkeys-lru
+    # К4: потолок памяти (сервер 1 ГБ). При нехватке вытесняются только ключи со сроком
+    # жизни, первыми — те, что скоро истекут сами: кэши (минуты–6 ч) раньше статистики
+    # (~90 дней). Ключи без срока — nft:hidden, nft:rarity:*, nft:floor, nft:supply,
+    # hq:collections — не вытесняются никогда (аудит, шаг 3, 09.12.2026). Новый кэш
+    # обязан ставить срок жизни, иначе он станет «вечным».
+    command: redis-server --maxmemory 200mb --maxmemory-policy volatile-ttl
     restart: always
 
   api:
