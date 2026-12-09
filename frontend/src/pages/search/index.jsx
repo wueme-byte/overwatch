@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fetchCollections } from '../../api/collections'
+import { fetchCollections, fetchTrends } from '../../api/collections'
 import AnimatedSearch from './components/AnimatedSearch'
 import CollectionCard from './components/CollectionCard'
 import CollectionListings from './components/CollectionListings'
@@ -57,6 +57,7 @@ export default function Search() {
 
   const [exiting, setExiting]         = useState(false)
   const [collections, setCollections] = useState([])
+  const [trends, setTrends]           = useState({})      // недельные линии флора: {имя: [...]}
   const [searchOpen, setSearchOpen]   = useState(false)
   const [loadingCols, setLoadingCols] = useState(true)
   const [colsError, setColsError]     = useState(false)
@@ -64,6 +65,13 @@ export default function Search() {
   const [selected, setSelected]       = useState(null)
 
   useEffect(() => { loadCollections(setCollections, setColsError, setLoadingCols) }, [])
+
+  // линии флора за неделю — отдельным лёгким запросом, не задерживают список коллекций
+  useEffect(() => {
+    let alive = true
+    fetchTrends().then(t => alive && setTrends(t))
+    return () => { alive = false }
+  }, [])
   const retryCollections = () => {
     setLoadingCols(true)
     setColsError(false)
@@ -192,6 +200,7 @@ export default function Search() {
                 key={col.address || col.name}
                 col={col}
                 isNew={isNewCollection(col)}
+                trend={trends[col.name]}
                 onClick={() => setSelected(col)}
               />
             ))}

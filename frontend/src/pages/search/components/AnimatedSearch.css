@@ -17,13 +17,14 @@
 }
 
 /* ── Фоновый слой ──
-   Закрытая лупа — плитка 34×34 как у карточки Search на главной (07.12.2026);
-   при раскрытии плитка вытягивается в строку-пилюлю. */
+   Закрытая лупа — круг 32×32, как кнопка «назад» слева (09.12.2026: светлая квадратная
+   плитка рядом с круглой фиолетовой стрелкой смотрелась чужой); при раскрытии круг
+   вытягивается в строку-пилюлю. */
 .as-bg {
   position: absolute;
-  inset: 2px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  inset: 3px;
+  border-radius: 16px;
+  background: rgba(139, 92, 246, 0.12);
   border: 1px solid rgba(139, 92, 246, 0.25);
   transition: inset 380ms cubic-bezier(0.22, 1, 0.36, 1),
               border-radius 380ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -141,6 +142,11 @@
   z-index: 1;
   transition: opacity 120ms ease 320ms;
   pointer-events: none;
+}
+
+/* закрытая лупа: невидимое поле не занимает места, иначе иконка съезжает из центра круга */
+.as-container:not(.as-expanded):not(.as-animating) .as-input {
+  flex: 0 0 0;
 }
 
 .as-expanded .as-input {

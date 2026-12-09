@@ -133,3 +133,20 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* недельная линия флора под карточкой коллекции (pages/search/components/Trendline.jsx) */
+.tl { position: relative; height: 14px; margin: 2px 4px 0; }
+.tl svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tl-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: tlDraw .8s cubic-bezier(.4,0,.2,1) .1s forwards; }
+@keyframes tlDraw { to { stroke-dashoffset: 0; } }
+.tl-fill { opacity: 0; animation: tlFade .4s ease-out .7s forwards; }
+.tl-dot {
+  position: absolute; right: -2px; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%;
+  background: var(--c); box-shadow: 0 0 5px 1px var(--c); opacity: 0; animation: tlFade .3s ease-out .85s forwards;
+}
+@keyframes tlFade { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .tl-line { animation: none; stroke-dashoffset: 0; }
+  .tl-fill, .tl-dot { animation: none; opacity: 1; }
+}
+
