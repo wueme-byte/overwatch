@@ -91,3 +91,25 @@ def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
     models = {m["name"]: m for m in res["models"]}
     assert models["Alpha"]["count"] == 3 and models["Alpha"]["floor"] == 5.5
     assert models["Beta"]["count"] == 1 and models["Beta"]["floor"] == 9.0
+
+
+def test_visible_lots_cached_per_data_and_hidden(make_listing):
+    """Шаг 6 аудита: фильтры коллекции считаются раз на версию данных и набор скрытых."""
+    api._visible_cache.clear()
+    lots = [make_listing(uid=f"g:{i}", nft_address=f"a{i}", model="Zorro") for i in range(3)]
+    first = api._visible("Myth Masks", lots, set())
+    assert api._visible("Myth Masks", lots, set()) is first               # из кэша
+    hid = api._visible("Myth Masks", lots, {"b:a0"})                      # скрыли лот — пересчёт
+    assert [lot.nft_address for lot in hid[0]] == ["a1", "a2"] and hid[1][0]["count"] == 2
+    fresh = list(lots)                                                     # новая версия данных
+    assert api._visible("Myth Masks", fresh, {"b:a0"}) is not hid
+
+
+def test_unknown_collection_hides_internal_text(monkeypatch):
+    """Шаг 5: ValueError с подробностями (по-русски) клиенту не уходит."""
+    async def boom(name):
+        raise ValueError("Коллекция «Myth Masks» не найдена: внутренние подробности")
+    monkeypatch.setattr(api.orchestrator, "fetch_listings", boom)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(api._listings_of("Myth Masks"))
+    assert e.value.status_code == 404 and e.value.detail == "Unknown collection"

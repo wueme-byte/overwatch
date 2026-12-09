@@ -226,3 +226,18 @@ def test_live_forged_name_cannot_burn(monkeypatch, make_listing):
 
     assert asyncio.run(run()) == {}
     assert asked == ["Myth Mask #1"] and not r.z
+
+
+def test_background_fetch_does_not_evict_hot_collections(make_listing, fake_redis):
+    """Шаг 6 аудита: подогрев 15+ коллекций не вытесняет из памяти те, что смотрят люди.
+    В память кладёт только запрос пользователя; свежая загрузка обновляет уже лежащее там."""
+    o = NFTOrchestrator(fake_redis)
+    hot = "Myth Masks"
+    fake_redis.data.update({o._cache_key(hot): json.dumps([vars(make_listing())], default=str),
+                            o._ver_key(hot): "v1"})
+    asyncio.run(o.fetch_listings(hot))                                   # человек открыл
+    for i in range(20):                                                   # подогрев по кругу
+        asyncio.run(o._store(f"Warm {i}", [make_listing(nft_address=f"w{i}")]))
+    assert list(o._mem) == [hot]
+    asyncio.run(o._store(hot, [make_listing(nft_address="new")]))         # свежие данные
+    assert [l.nft_address for l in asyncio.run(o.fetch_listings(hot))] == ["new"]

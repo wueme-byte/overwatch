@@ -340,8 +340,12 @@ class NFTOrchestrator:
                 pipe.hset(k, mapping={m: str(v) for m, v in fl.items()})
                 pipe.expire(k, STALE_TTL)
         await pipe.execute()
-        # в памяти — копия «как из Redis» (Decimal/Enum те же), чтобы ответы не отличались
-        self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])
+        # в памяти — копия «как из Redis» (Decimal/Enum те же), чтобы ответы не отличались.
+        # Только если коллекция там уже есть (её смотрят): фоновый подогрев качает 15+
+        # коллекций по кругу и иначе вытеснял из памяти те, что открывают люди, — Myth Masks
+        # разбиралась из Redis (15 МБ, ~0.3 с) на каждый запрос (аудит, шаг 6, 09.12.2026).
+        if collection_slug in self._mem:
+            self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])
 
 
 def _enrich_fragment(gg_lots: list[NFTListing], frag_lots: list[NFTListing]) -> list[NFTListing]:

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import asyncio
+from collections import OrderedDict
 from pathlib import Path
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -138,12 +139,61 @@ async def _canon_collection(name: str) -> str:
     raise HTTPException(status_code=404, detail="Unknown collection")
 
 
+async def _listings_of(name: str) -> tuple[str, list]:
+    """Каноническое имя коллекции + её лоты; сбои — сразу в HTTP-ответы.
+    Одно место вместо пяти одинаковых try/except в эндпоинтах (аудит, шаг 5).
+    Текст ValueError (по-русски, с подробностями) клиенту не отдаём — только в лог."""
+    name = await _canon_collection(name)
+    try:
+        return name, await orchestrator.fetch_listings(name)
+    except ValueError as e:
+        log.info(f"listings {name!r}: {e}")
+        raise HTTPException(status_code=404, detail="Unknown collection") from None
+    except Exception as e:
+        raise _internal_error(e) from e
+
+
+def _gift_name(listings: list) -> str:
+    """Базовое имя подарка по лотам: «Myth Mask #84387» → «Myth Mask»."""
+    return listings[0].name.split(" #")[0].strip()
+
+
+async def _collection_address(name: str, listings: list) -> str:
+    """Адрес коллекции из каталога; нет в каталоге — по первому лоту."""
+    return next((c["address"] for c in await _collections_list() if c["name"] == name),
+                listings[0].collection_address)
+
+
 @app.get("/health")
 async def health():
     """В6: для проверки здоровья контейнера (docker healthcheck). Отвечает, только если
     API живой и видит Redis; ничего тяжёлого не делает."""
     await redis.ping()
     return {"ok": True}
+
+
+# Видимые лоты и варианты фильтров коллекции — один раз на версию данных и набор
+# скрытых, а не на каждый запрос: у Myth Masks (8–18 тыс. лотов) это ~45 мс CPU на проде,
+# и пока они считаются, сервер не отвечает никому (аудит, шаг 6, 09.12.2026).
+# Версию узнаём по самому списку: orchestrator отдаёт тот же объект, пока данные те же.
+VISIBLE_MAX = 8
+_visible_cache: "OrderedDict[str, tuple[list, frozenset, tuple]]" = OrderedDict()
+
+
+def _visible(collection: str, listings: list, hidden: set[str]) -> tuple[list, list, list]:
+    """(лоты без скрытых, модели, фоны) — см. filters.filter_options."""
+    hidden_key = frozenset(hidden)
+    hit = _visible_cache.get(collection)
+    if hit and hit[0] is listings and hit[1] == hidden_key:
+        _visible_cache.move_to_end(collection)
+        return hit[2]
+    visible = [lot for lot in listings if not is_hidden(lot, hidden)] if hidden else listings
+    out = (visible, *filter_options(visible))
+    _visible_cache[collection] = (listings, hidden_key, out)
+    _visible_cache.move_to_end(collection)
+    while len(_visible_cache) > VISIBLE_MAX:
+        _visible_cache.popitem(last=False)
+    return out
 
 
 @app.get("/listings")
@@ -157,20 +207,11 @@ async def get_listings(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=500),
 ):
-    collection = await _canon_collection(collection)
-    try:
-        listings = await orchestrator.fetch_listings(collection)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise _internal_error(e)
+    collection, listings = await _listings_of(collection)
 
     # сгоревшие и только что проданные/снятые (см. live.py) не показываем
     hidden = await hidden_set(redis)
-    if hidden:
-        listings = [l for l in listings if not is_hidden(l, hidden)]
-
-    all_models, all_backdrops = filter_options(listings)
+    listings, all_models, all_backdrops = _visible(collection, listings, hidden)
     pick = dict(min_ton=min_ton, max_ton=max_ton, backdrop=backdrop, exact_model=True)
     filtered = apply_filters(listings, model, **pick)
 
@@ -251,13 +292,7 @@ class LiveCheck(BaseModel):
 async def listings_live(body: LiveCheck):
     """Что случилось с карточками на экране:
     {"status": {адрес: "burned"|"sold"|"gone"}, "prices": {адрес: новая цена}}."""
-    body.collection = await _canon_collection(body.collection)
-    try:
-        listings = await orchestrator.fetch_listings(body.collection)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise _internal_error(e)
+    body.collection, listings = await _listings_of(body.collection)
     try:
         tg_seen = set(await redis.smembers(f"nft:tgseen:{body.collection}"))
     except Exception:
@@ -332,13 +367,7 @@ async def get_hq(body: HqRequest):
 async def get_rarity(collection: str = Query(...)):
     """Редкость моделей коллекции: {"Hue Jester": "3%", ...}.
     Отдельно от /listings: первый раз собирается несколько секунд, дальше из Redis."""
-    collection = await _canon_collection(collection)
-    try:
-        listings = await orchestrator.fetch_listings(collection)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise _internal_error(e)
+    collection, listings = await _listings_of(collection)
     if not listings:
         return {}
     return await model_rarity(redis, listings[0].collection_name, listings)
@@ -349,21 +378,14 @@ async def get_model_sprite(collection: str = Query(...)):
     """Одна картинка со всеми моделями коллекции (sprites.py): {"ready": True, "url",
     "tile", "cols", "models": {модель: клетка}, ...}. Первый раз — {"ready": False},
     картинка собирается в фоне; фронт пока показывает иконки по одной."""
-    collection = await _canon_collection(collection)
-    try:
-        listings = await orchestrator.fetch_listings(collection)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise _internal_error(e)
+    collection, listings = await _listings_of(collection)
     if not listings:
         return {"ready": False}
     name = listings[0].collection_name
     rarity = await model_rarity(redis, name, listings)
     models = set(rarity) | {l.model for l in listings if l.model}
-    address = next((c["address"] for c in await _collections_list() if c["name"] == name),
-                   listings[0].collection_address)
-    gift = listings[0].name.split(" #")[0].strip()
+    address = await _collection_address(name, listings)
+    gift = _gift_name(listings)
     return await sprites.sprite_info(name, address, gift, list(models))
 
 
@@ -371,22 +393,15 @@ async def get_model_sprite(collection: str = Query(...)):
 async def get_model_image(collection: str = Query(...), model: str = Query(..., max_length=100)):
     """Крупная картинка одной модели (256 px) — карточка «под пальцем» в радаре.
     Только модели этой коллекции: чужие имена не превращаются в запросы к источникам."""
-    collection = await _canon_collection(collection)
-    try:
-        listings = await orchestrator.fetch_listings(collection)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise _internal_error(e)
+    collection, listings = await _listings_of(collection)
     if not listings:
         raise HTTPException(status_code=404, detail="Not found")
     name = listings[0].collection_name
     rarity = await model_rarity(redis, name, listings)
     if model not in rarity and model not in {l.model for l in listings}:
         raise HTTPException(status_code=404, detail="Unknown model")
-    address = next((c["address"] for c in await _collections_list() if c["name"] == name),
-                   listings[0].collection_address)
-    gift = listings[0].name.split(" #")[0].strip()
+    address = await _collection_address(name, listings)
+    gift = _gift_name(listings)
     path = await sprites.model_image(name, address, gift, model)
     if path is None:
         raise HTTPException(status_code=404, detail="No image")
