@@ -188,7 +188,7 @@ class TelegramMarket:
         r = await self._invoke(F.payments.GetResaleStarGifts(
             gift_id=gift_id, offset="", limit=limit, sort_by_price=True, attributes=attrs))
         now = time.time()
-        out = [l for l in (_to_listing(g, collection_name, collection_address, now) for g in r.gifts) if l]
+        out = [lot for lot in (_to_listing(g, collection_name, collection_address, now) for g in r.gifts) if lot]
         log.info(f"{collection_name}: по фильтру {len(out)} лотов (models={len(models)}, backdrops={len(backdrops)})")
         return out
 

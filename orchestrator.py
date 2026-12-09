@@ -87,7 +87,7 @@ class NFTOrchestrator:
         # из Redis приходил JSON (у Myth Masks 15 МБ) и разбирался заново: ~0.7–0.85 с
         # на сервере с одним ядром, и всё это время API больше никому не отвечал.
         # Теперь разбираем один раз на каждую новую версию данных.
-        self._mem: "OrderedDict[str, tuple[str, list[NFTListing]]]" = OrderedDict()
+        self._mem: OrderedDict[str, tuple[str, list[NFTListing]]] = OrderedDict()
 
     def _cache_key(self, slug: str) -> str:
         return f"nft:listings:{slug}"
@@ -142,7 +142,7 @@ class NFTOrchestrator:
             pipe.exists(self._cache_key(n), self._stale_key(n))
         res = await pipe.execute()
         out = {}
-        for n, h, cached in zip(names, res[::2], res[1::2]):
+        for n, h, cached in zip(names, res[::2], res[1::2], strict=True):
             if h:
                 out[n] = {k: float(v) for k, v in h.items()}
             elif cached:
@@ -201,7 +201,7 @@ class NFTOrchestrator:
             raise results[0]
 
         listings = list(results[0])
-        for twin, res in zip(twins, results[1:]):
+        for twin, res in zip(twins, results[1:], strict=True):
             if isinstance(res, Exception):
                 log.warning(f"Двойник {twin[:10]}... не загрузился: {res}")
             else:
@@ -220,7 +220,7 @@ class NFTOrchestrator:
                 return [_deserialize_listing(i) for i in json.loads(saved)]
             return result
         if asked:
-            await self.redis.setex(key, STALE_TTL, json.dumps([vars(l) for l in result], default=str))
+            await self.redis.setex(key, STALE_TTL, json.dumps([vars(lot) for lot in result], default=str))
         return result
 
     async def fetch_listings(self, collection_slug: str, force_refresh: bool = False) -> list[NFTListing]:
@@ -296,7 +296,7 @@ class NFTOrchestrator:
         if telegram_market.enabled and col_name:
             sources["Telegram"] = asyncio.wait_for(
                 telegram_market.get_listings(col_addr, col_name), timeout=TELEGRAM_TIMEOUT)
-        got = dict(zip(sources, await asyncio.gather(*sources.values(), return_exceptions=True)))
+        got = dict(zip(sources, await asyncio.gather(*sources.values(), return_exceptions=True), strict=True))
 
         ton_price = got["ton"] if isinstance(got["ton"], Decimal) else self.ton_price
         log.debug(f"Курс TON: ${ton_price}")
@@ -327,7 +327,7 @@ class NFTOrchestrator:
 
     async def _store(self, collection_slug: str, deduped: list[NFTListing]) -> None:
         """Свежая выдача — в кэш (CACHE_TTL), в запасную копию (STALE_TTL) и в память процесса."""
-        payload = json.dumps([vars(l) for l in deduped], default=str)
+        payload = json.dumps([vars(lot) for lot in deduped], default=str)
         ver = f"{time.time():.6f}"
         pipe = self.redis.pipeline()
         pipe.setex(self._cache_key(collection_slug), CACHE_TTL, payload)
@@ -350,13 +350,13 @@ class NFTOrchestrator:
 
 def _enrich_fragment(gg_lots: list[NFTListing], frag_lots: list[NFTListing]) -> list[NFTListing]:
     """Лотам Fragment без фона дописываем атрибуты (и модель) того же подарка из GetGems."""
-    gg_attrs_by_name = {l.name: l.attributes for l in gg_lots if l.attributes.get("Backdrop")}
+    gg_attrs_by_name = {lot.name: lot.attributes for lot in gg_lots if lot.attributes.get("Backdrop")}
     out = []
-    for l in frag_lots:
-        if not l.attributes.get("Backdrop") and l.name in gg_attrs_by_name:
-            gg_a = gg_attrs_by_name[l.name]
-            l = NFTListing(**{**vars(l), "attributes": {**gg_a, **l.attributes}, "model": l.model or gg_a.get("Model")})
-        out.append(l)
+    for lot in frag_lots:
+        if not lot.attributes.get("Backdrop") and lot.name in gg_attrs_by_name:
+            gg_a = gg_attrs_by_name[lot.name]
+            lot = NFTListing(**{**vars(lot), "attributes": {**gg_a, **lot.attributes}, "model": lot.model or gg_a.get("Model")})
+        out.append(lot)
     return out
 
 

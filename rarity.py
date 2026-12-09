@@ -171,7 +171,7 @@ async def model_rarity(redis: Redis, collection: str, listings: list[NFTListing]
     key = KEY.format(collection)
     known: dict[str, str] = await redis.hgetall(key)
 
-    models = {l.model for l in listings if l.model}
+    models = {lot.model for lot in listings if lot.model}
     missing = models - known.keys()
     recheck_ok = time.time() - _changes_checked.get(collection, 0) > CHANGES_RECHECK
     if listings and (DONE_MARK not in known or (missing and recheck_ok)):
@@ -180,11 +180,11 @@ async def model_rarity(redis: Redis, collection: str, listings: list[NFTListing]
 
     # по нескольку представителей на каждую модель, у которой ещё нет цифры
     samples: dict[str, list[str]] = {}
-    for l in listings:
-        if l.model and l.model not in known:
-            names = samples.setdefault(l.model, [])
+    for lot in listings:
+        if lot.model and lot.model not in known:
+            names = samples.setdefault(lot.model, [])
             if len(names) < TRIES_PER_MODEL:
-                names.append(l.name)
+                names.append(lot.name)
 
     if samples:
         start_once(_filling, collection, lambda: _fill(redis, collection, samples),
@@ -195,7 +195,8 @@ async def model_rarity(redis: Redis, collection: str, listings: list[NFTListing]
 async def load_seed(redis: Redis, path: str = "rarity_seed.json") -> None:
     """При старте API: заранее собранная редкость (seed_rarity.py) → Redis.
     Коллекции, где источник уже применён (есть DONE_MARK), не трогаем."""
-    import json, os
+    import json
+    import os
     if not os.path.exists(path):
         return
     with open(path) as f:

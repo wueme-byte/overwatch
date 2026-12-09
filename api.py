@@ -81,19 +81,19 @@ app.add_middleware(
 )
 
 
-def _listing_dict(l) -> dict:
+def _listing_dict(lot) -> dict:
     return {
-        "name": l.name,
-        "nft_address": l.nft_address,
-        "model": l.model,
-        "collection_name": l.collection_name,
-        "price_ton": str(l.price_ton),
-        "price_usd": str(l.price_usd) if l.price_usd else None,
-        "currency": l.currency,
-        "marketplace": l.marketplace.value,
-        "listing_url": l.listing_url,
-        "image_url": l.image_url,
-        "attributes": l.attributes,
+        "name": lot.name,
+        "nft_address": lot.nft_address,
+        "model": lot.model,
+        "collection_name": lot.collection_name,
+        "price_ton": str(lot.price_ton),
+        "price_usd": str(lot.price_usd) if lot.price_usd else None,
+        "currency": lot.currency,
+        "marketplace": lot.marketplace.value,
+        "listing_url": lot.listing_url,
+        "image_url": lot.image_url,
+        "attributes": lot.attributes,
     }
 
 
@@ -121,7 +121,7 @@ async def _telegram_filtered(collection: str, col_addr: str, models: list[str], 
         log.warning(f"Telegram по фильтру ({collection}): {type(e).__name__}: {e!r}")
         return []
     with suppress(Exception):
-        await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(l) for l in res], default=str))
+        await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(lot) for lot in res], default=str))
     return res
 
 
@@ -220,7 +220,7 @@ async def get_listings(
     if (model or backdrop) and telegram_market.enabled:
         col_addr = listings[0].collection_address if listings else ""
         extra = await _telegram_filtered(collection, col_addr, model or [], backdrop or [])
-        extra = [l for l in extra if not (hidden and is_hidden(l, hidden))]
+        extra = [lot for lot in extra if not (hidden and is_hidden(lot, hidden))]
         filtered = _merge_telegram(filtered, apply_filters(extra, model, **pick))
 
     start = (page - 1) * page_size
@@ -232,7 +232,7 @@ async def get_listings(
         "total": len(filtered),
         "page": page,
         "page_size": page_size,
-        "items": [_listing_dict(l) for l in page_items],
+        "items": [_listing_dict(lot) for lot in page_items],
         "models": all_models,
         "backdrops": all_backdrops,
     }
@@ -244,22 +244,22 @@ def _merge_telegram(filtered: list, extra: list) -> list:
     if not extra:
         return filtered
     merged = list(filtered)
-    pos = {l.name: i for i, l in enumerate(merged)}
-    for l in extra:
-        i = pos.get(l.name)
+    pos = {lot.name: i for i, lot in enumerate(merged)}
+    for lot in extra:
+        i = pos.get(lot.name)
         if i is None:
-            pos[l.name] = len(merged)
-            merged.append(l)
+            pos[lot.name] = len(merged)
+            merged.append(lot)
         elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
-            merged[i] = l
-    merged.sort(key=lambda l: _usd_sort_key(l, orchestrator.ton_price))
+            merged[i] = lot
+    merged.sort(key=lambda lot: _usd_sort_key(lot, orchestrator.ton_price))
     return merged
 
 
 async def _remember_tg_shown(collection: str, page_items: list) -> None:
     """Показанные лоты Telegram запоминаем: живой опрос не должен считать «проданным»
     лот, которого нет среди самых дешёвых (его просто не было в общей выдаче)."""
-    tg_shown = [l.nft_address for l in page_items if (l.nft_address or "").startswith("tg:")]
+    tg_shown = [lot.nft_address for lot in page_items if (lot.nft_address or "").startswith("tg:")]
     if not tg_shown:
         return
     try:
@@ -360,7 +360,7 @@ async def get_hq(body: HqRequest):
     try:
         return await hq.get_hq(redis, user_id, orchestrator)
     except Exception as e:
-        raise _internal_error(e)
+        raise _internal_error(e) from e
 
 
 @app.get("/rarity")
@@ -383,7 +383,7 @@ async def get_model_sprite(collection: str = Query(...)):
         return {"ready": False}
     name = listings[0].collection_name
     rarity = await model_rarity(redis, name, listings)
-    models = set(rarity) | {l.model for l in listings if l.model}
+    models = set(rarity) | {lot.model for lot in listings if lot.model}
     address = await _collection_address(name, listings)
     gift = _gift_name(listings)
     return await sprites.sprite_info(name, address, gift, list(models))
@@ -398,7 +398,7 @@ async def get_model_image(collection: str = Query(...), model: str = Query(..., 
         raise HTTPException(status_code=404, detail="Not found")
     name = listings[0].collection_name
     rarity = await model_rarity(redis, name, listings)
-    if model not in rarity and model not in {l.model for l in listings}:
+    if model not in rarity and model not in {lot.model for lot in listings}:
         raise HTTPException(status_code=404, detail="Unknown model")
     address = await _collection_address(name, listings)
     gift = _gift_name(listings)
@@ -514,15 +514,15 @@ async def get_theme_listings(
 
     results = await asyncio.gather(*[fetch_item(item) for item in theme["items"]])
 
-    all_listings = [l for batch in results for l in batch]
+    all_listings = [lot for batch in results for lot in batch]
 
     # сортируем по price_ton
-    all_listings.sort(key=lambda l: l.price_ton)
+    all_listings.sort(key=lambda lot: lot.price_ton)
 
     if min_ton is not None:
-        all_listings = [l for l in all_listings if float(l.price_ton) >= min_ton]
+        all_listings = [lot for lot in all_listings if float(lot.price_ton) >= min_ton]
     if max_ton is not None:
-        all_listings = [l for l in all_listings if float(l.price_ton) <= max_ton]
+        all_listings = [lot for lot in all_listings if float(lot.price_ton) <= max_ton]
 
     total = len(all_listings)
     start = (page - 1) * page_size
@@ -533,5 +533,5 @@ async def get_theme_listings(
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": [_listing_dict(l) for l in page_items],
+        "items": [_listing_dict(lot) for lot in page_items],
     }

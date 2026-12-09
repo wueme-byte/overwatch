@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from decimal import Decimal
-from typing import Optional
 
 
 class Marketplace(str, Enum):
@@ -21,12 +20,12 @@ class NFTListing:
     nft_address: str
     price_nano: int                 # price in nanotons (raw)
     price_ton: Decimal              # price_nano / 1e9
-    price_usd: Optional[Decimal]
+    price_usd: Decimal | None
     marketplace: Marketplace
     listing_url: str
-    image_url: Optional[str]
+    image_url: str | None
     fetched_at: float               # unix timestamp
-    model: Optional[str] = None    # вариация внутри коллекции (Pinkie Cap, Macintosh...)
+    model: str | None = None    # вариация внутри коллекции (Pinkie Cap, Macintosh...)
     attributes: dict = field(default_factory=dict)  # все атрибуты из metadata
     currency: str = "TON"          # "TON" или "USDT"
 

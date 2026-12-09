@@ -274,7 +274,7 @@ async def _ask_tme(redis, queue: list[tuple[int, dict]]) -> dict[str, str]:
     result: dict[str, str] = {}
     budget = TME_PER_CALL
     session = net.session()
-    for (prio, it), alive in zip(queue, alive_flags):
+    for (prio, it), alive in zip(queue, alive_flags, strict=True):
         addr = it["address"]
         if alive and prio != EYE:
             if prio == MISSING:
@@ -334,7 +334,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     # пропали из первой страницы GetGems — уже не на продаже, хотя полная выдача ещё старая
     page = await first_page(redis, col_addr) if col_addr else None
     snap = _Snapshot(
-        present={l.nft_address: l for l in listings},
+        present={lot.nft_address: lot for lot in listings},
         history=history,
         hidden=await hidden_set(redis),
         gone_now=dropped(page, listings, {it["address"] for it in items}),
@@ -372,7 +372,7 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
     """
     if not items or not listings:
         return {}
-    present = {l.nft_address: l for l in listings}
+    present = {lot.nft_address: lot for lot in listings}
     page = await first_page(redis, listings[0].collection_address)   # уже в кэше после live_status
     fresh = (page or {}).get("prices") or {}
     # цену, увиденную на первой странице, помним REPRICE_TTL: лот могут вытеснить со страницы
@@ -382,7 +382,7 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
     except Exception:
         remembered = [None] * len(items)
     out: dict[str, str] = {}
-    for it, mem in zip(items, remembered):
+    for it, mem in zip(items, remembered, strict=True):
         addr = it["address"]
         if addr in skip:
             continue

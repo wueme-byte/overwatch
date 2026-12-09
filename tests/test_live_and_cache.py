@@ -17,11 +17,11 @@ def test_tme_slug():
 
 
 def test_is_hidden(make_listing):
-    l = make_listing(nft_address="A", price_ton=Decimal("7"))
-    assert is_hidden(l, {"b:A"})                       # сгорел — всегда
-    assert is_hidden(l, {"s:A:7"})                     # продан по этой цене
-    assert not is_hidden(l, {"s:A:8"})                 # снова выставлен по другой цене
-    assert not is_hidden(l, set())
+    lot = make_listing(nft_address="A", price_ton=Decimal("7"))
+    assert is_hidden(lot, {"b:A"})                       # сгорел — всегда
+    assert is_hidden(lot, {"s:A:7"})                     # продан по этой цене
+    assert not is_hidden(lot, {"s:A:8"})                 # снова выставлен по другой цене
+    assert not is_hidden(lot, set())
 
 
 def test_memory_cache_reparses_only_on_new_version(make_listing, fake_redis):
@@ -38,7 +38,7 @@ def test_memory_cache_reparses_only_on_new_version(make_listing, fake_redis):
     fake_redis.data[o._cache_key(slug)] = json.dumps([vars(make_listing(nft_address="x"))], default=str)
     fake_redis.data[o._ver_key(slug)] = "v2"            # пришли свежие данные
     third = asyncio.run(o.fetch_listings(slug))
-    assert [l.nft_address for l in third] == ["x"]
+    assert [lot.nft_address for lot in third] == ["x"]
 
 
 def test_tme_stub_page_is_not_alive(monkeypatch):
@@ -240,4 +240,4 @@ def test_background_fetch_does_not_evict_hot_collections(make_listing, fake_redi
         asyncio.run(o._store(f"Warm {i}", [make_listing(nft_address=f"w{i}")]))
     assert list(o._mem) == [hot]
     asyncio.run(o._store(hot, [make_listing(nft_address="new")]))         # свежие данные
-    assert [l.nft_address for l in asyncio.run(o.fetch_listings(hot))] == ["new"]
+    assert [lot.nft_address for lot in asyncio.run(o.fetch_listings(hot))] == ["new"]

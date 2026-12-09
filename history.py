@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS floor_history (
 """
 
 
-def _connect(path: str = None) -> sqlite3.Connection:
+def _connect(path: str | None = None) -> sqlite3.Connection:
     path = path or DB_PATH
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     con = sqlite3.connect(path, timeout=10)
@@ -57,7 +57,7 @@ def _collection_id(con: sqlite3.Connection, name: str) -> int:
     return con.execute("SELECT id FROM collections WHERE name = ?", (name,)).fetchone()[0]
 
 
-def save(snapshots: dict[str, dict[str, Decimal]], now: float = None, path: str = None) -> int:
+def save(snapshots: dict[str, dict[str, Decimal]], now: float | None = None, path: str | None = None) -> int:
     """{коллекция: {маркет: флор TON}} → строки текущего часа. Возвращает число записанных строк.
     Синхронная (sqlite3) — из async звать через asyncio.to_thread."""
     hour = int(now if now is not None else time.time()) // HOUR * HOUR
@@ -81,7 +81,7 @@ def save(snapshots: dict[str, dict[str, Decimal]], now: float = None, path: str 
     return rows
 
 
-def series(name: str, since: float, path: str = None) -> list[dict]:
+def series(name: str, since: float, path: str | None = None) -> list[dict]:
     """Ряд коллекции с момента since: [{hour, market, price}], price в TON."""
     con = _connect(path)
     try:
@@ -97,7 +97,7 @@ def series(name: str, since: float, path: str = None) -> list[dict]:
         con.close()
 
 
-def first_floor_since(names: list[str], since: float, path: str = None) -> dict[str, tuple[int, float]]:
+def first_floor_since(names: list[str], since: float, path: str | None = None) -> dict[str, tuple[int, float]]:
     """Самый ранний снимок каждой коллекции не раньше since: {имя: (час, флор в TON)}.
     Флор снимка — минимум по маркетам. Нужен штабу (hq.py): «как стоила коллекция неделю назад»."""
     if not names:
@@ -119,7 +119,7 @@ def first_floor_since(names: list[str], since: float, path: str = None) -> dict[
         con.close()
 
 
-def floor_series(names: list[str], since: float, step: int = HOUR, path: str = None) -> dict[str, list[list]]:
+def floor_series(names: list[str], since: float, step: int = HOUR, path: str | None = None) -> dict[str, list[list]]:
     """Линии флора для графиков: {имя: [[час, флор TON], ...]} с момента since.
     Флор часа — минимум по маркетам; точки прорежены до одной на step секунд (берём последнюю)."""
     if not names:
@@ -142,7 +142,7 @@ def floor_series(names: list[str], since: float, step: int = HOUR, path: str = N
         con.close()
 
 
-def trends(names: list[str], days: int = 7, step: int = 6 * HOUR, path: str = None) -> dict[str, list[float]]:
+def trends(names: list[str], days: int = 7, step: int = 6 * HOUR, path: str | None = None) -> dict[str, list[float]]:
     """Линии флора для карточек коллекций на странице Search: {имя: [флор, ...]} за последние
     days дней, точка раз в step (по умолчанию 7 дней × 4 = ~28 точек). Меньше 2 точек — коллекции нет."""
     series = floor_series(names, time.time() - days * 86400, step, path)
@@ -151,14 +151,16 @@ def trends(names: list[str], days: int = 7, step: int = 6 * HOUR, path: str = No
 
 if __name__ == "__main__":
     import sys
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
     con = _connect()
     n = con.execute("SELECT COUNT(*) FROM floor_history").fetchone()[0]
     cols = con.execute("SELECT COUNT(*) FROM collections").fetchone()[0]
     hours = con.execute("SELECT COUNT(DISTINCT hour), MIN(hour), MAX(hour) FROM floor_history").fetchone()
     con.close()
     size = os.path.getsize(DB_PATH) / 1024
-    fmt = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:00 UTC") if t else "—"
+
+    def fmt(t):
+        return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%d %H:00 UTC") if t else "—"
     print(f"{DB_PATH}: {size:.0f} КБ, строк {n}, коллекций {cols}, часов {hours[0]} ({fmt(hours[1])} … {fmt(hours[2])})")
     if len(sys.argv) > 1:
         for r in series(sys.argv[1], time.time() - 3 * 24 * HOUR):

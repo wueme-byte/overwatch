@@ -25,15 +25,15 @@ def _gift(**kw):
 
 
 def test_listing_from_telegram_gift():
-    l = _to_listing(_gift(), "Myth Masks", "EQcol", 0.0)
-    assert l.marketplace == Marketplace.TELEGRAM
-    assert l.name == "Myth Mask #43880"
-    assert l.price_ton == Decimal("10.35")
-    assert l.nft_address == "tg:MythMask-43880"
-    assert l.listing_url == "https://t.me/nft/MythMask-43880"
-    assert l.model == "Red Eye"
-    assert l.attributes["Backdrop"] == "Navy Blue" and l.attributes["Symbol"] == "Skull"
-    assert l.attributes["tg_stars"] == 661 and l.attributes["tg_ton_only"] is True
+    lot = _to_listing(_gift(), "Myth Masks", "EQcol", 0.0)
+    assert lot.marketplace == Marketplace.TELEGRAM
+    assert lot.name == "Myth Mask #43880"
+    assert lot.price_ton == Decimal("10.35")
+    assert lot.nft_address == "tg:MythMask-43880"
+    assert lot.listing_url == "https://t.me/nft/MythMask-43880"
+    assert lot.model == "Red Eye"
+    assert lot.attributes["Backdrop"] == "Navy Blue" and lot.attributes["Symbol"] == "Skull"
+    assert lot.attributes["tg_stars"] == 661 and lot.attributes["tg_ton_only"] is True
 
 
 def test_gift_without_ton_price_is_skipped():
@@ -49,7 +49,8 @@ def test_collection_name_matches_singular_gift_title():
 
 def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redis, monkeypatch):
     """Лот маркета Telegram, который GetGems видит как свой, показывается один раз — как Telegram."""
-    import asyncio, orchestrator
+    import asyncio
+    import orchestrator
     from decimal import Decimal as D
     gg = make_listing(name="Myth Mask #43880", nft_address="EQonchain", price_ton=D("10.35"))
     tg = make_listing(name="Myth Mask #43880", nft_address="tg:MythMask-43880", price_ton=D("10.35"),
@@ -68,13 +69,14 @@ def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redi
     monkeypatch.setattr(orchestrator.telegram_market, "enabled", True)
     monkeypatch.setattr(orchestrator.telegram_market, "get_listings", tg_fetch)
     out = asyncio.run(o._do_fetch("EQ" + "x" * 46))
-    names = [(l.name, l.marketplace) for l in out]
+    names = [(lot.name, lot.marketplace) for lot in out]
     assert names == [("Myth Mask #1", Marketplace.GETGEMS), ("Myth Mask #43880", Marketplace.TELEGRAM)]
 
 
 def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
     """Фильтр по модели: дорогие лоты Telegram (не вошедшие в общую выдачу) встают на место по цене."""
-    import asyncio, api
+    import asyncio
+    import api
     from decimal import Decimal as D
     gg_cheap = make_listing(name="Myth Mask #1", nft_address="EQ1", price_ton=D("100"), model="Red Eye")
     gg_dup = make_listing(name="Myth Mask #2", nft_address="EQ2", price_ton=D("300"), model="Red Eye")
@@ -110,7 +112,8 @@ def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
 
 def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
     """Лот Telegram, показанный по фильтру, отсутствует в общей выдаче — это не «продан»."""
-    import asyncio, live
+    import asyncio
+    import live
 
     class R:
         async def zrangebyscore(self, *a): return []

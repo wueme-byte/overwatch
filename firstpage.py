@@ -155,7 +155,7 @@ async def _fetch(redis, col_addr: str) -> dict:
     cols = [col_addr, *twins]
     results = await asyncio.gather(*(_one_page(session, a) for a in cols), return_exceptions=True)
     pages, prices = {}, {}
-    for col, r in zip(cols, results):
+    for col, r in zip(cols, results, strict=True):
         if isinstance(r, Exception):
             if col == col_addr:
                 raise r
@@ -216,6 +216,6 @@ def dropped(page: dict | None, listings, screen: set[str]) -> set[str]:
     if not page or not screen:
         return set()
     out = screen & set(page["gone"])
-    other_market = {l.nft_address for l in listings
-                    if l.nft_address in out and l.marketplace not in GG_MARKETS}
+    other_market = {lot.nft_address for lot in listings
+                    if lot.nft_address in out and lot.marketplace not in GG_MARKETS}
     return out - other_market
