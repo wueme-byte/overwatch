@@ -31,7 +31,7 @@ const ThemeIcon = () => (
 const cards = [
   {
     id: 'search', title: 'Search', path: '/search',
-    description: 'Find the best price across GetGems, Fragment, MRKT & Portals by collection or model',
+    description: 'Find the best price across the entire Telegram ecosystem',
     icon: <SearchIcon />, tag: 'Collection · Model · Price',
     color2: '#a78bfa',
     bg: 'linear-gradient(145deg, #110822 0%, #0d0520 60%, #080410 100%)',
@@ -571,7 +571,7 @@ export default function Home() {
           {/* ширина — как у карточки Search (100vw − 48px): отступы футера 24px */}
           {hqOpen && <div style={{ margin: '0 0 14px' }}><HqEntry/></div>}
           <div style={{ fontSize: 10, color: '#27272a', letterSpacing: '0.1em', fontWeight: 600 }}>
-            GETGEMS · FRAGMENT
+            GETGEMS · FRAGMENT · MRKT · PORTALS
           </div>
         </div>
 

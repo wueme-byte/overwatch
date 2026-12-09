@@ -50,13 +50,14 @@
 @keyframes hqeBeam { from { transform: none; opacity: 1; } to { transform: translateY(43px); opacity: 1; } }
 
 /* текст — в одном стиле с карточкой Search: белый заголовок 800 с плотной разрядкой,
-   под ним фиолетовая строка как «Collection · Model · Price» */
+   под ним подпись как описание «Find the best price…» */
 .hqe-t { position: absolute; left: 20px; top: 50%; right: 80px; transform: translateY(-50%); transition: opacity .2s; }
 /* «Touch to unlock Portfolio» длинная — размер по ширине экрана; на самых узких — две строки */
 .hqe-t b { display: block; font-weight: 800; font-size: clamp(15px, 4.7vw, 19px); line-height: 1.1; letter-spacing: -.4px; color: #fff; }   /* узкий экран — перенос на 2 строки */
 .hqe-t small {
-  display: block; margin-top: 5px; font-size: 11px; font-weight: 600; letter-spacing: .06em;
-  color: #a78bfa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* как описание карточки Search («Find the best price…»): 13px, обычный, белый 45% */
+  display: block; margin-top: 5px; font-size: 13px; font-weight: 400; line-height: 1.4;
+  color: rgba(255,255,255,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hqe-t2 { opacity: 0; }
 .hqe-t2 b { color: #34e07a; }
