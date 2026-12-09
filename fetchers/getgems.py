@@ -5,10 +5,11 @@ import aiohttp
 from decimal import Decimal
 from models import NFTListing, Marketplace
 import logging
-log = logging.getLogger("GetGems")
 
 import net
 from net import GETGEMS_API
+
+log = logging.getLogger("GetGems")
 
 # Параллельная загрузка больших коллекций (см. GetGemsClient.get_listings)
 SEQUENTIAL_PAGES = 3          # столько страниц грузим по очереди, прежде чем делить по цене

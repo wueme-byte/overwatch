@@ -22,7 +22,7 @@ def test_compose_grid_and_missing():
     assert im.format == "WEBP"
     assert im.size == (sprites.COLS * sprites.TILE, 2 * sprites.TILE)   # 13 иконок → 2 ряда
     # картинка вписана в клетку по центру: в середине первой клетки — красный
-    r, g, b, a = im.convert("RGBA").getpixel((sprites.TILE // 2, sprites.TILE // 2))
+    r, _g, b, a = im.convert("RGBA").getpixel((sprites.TILE // 2, sprites.TILE // 2))
     assert r > 200 and b < 60 and a > 200
 
 

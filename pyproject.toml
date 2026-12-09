@@ -1,0 +1,22 @@
+# Настройки инструментов проверки (аудит, шаги 7 и 9). Запуск всего сразу — make check.
+
+[tool.ruff]
+target-version = "py312"          # как в Dockerfile
+extend-exclude = ["venv", "frontend", "tg-data", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP", "SIM", "RUF", "ASYNC"]
+ignore = [
+    "E501",                       # длинные строки: комментарии по-русски, переносить ради 120 знаков незачем
+    "RUF001", "RUF002", "RUF003", # «неоднозначные» буквы — это кириллица и типографика (—, «»), так задумано
+    "B008",                       # Query(...) в аргументах — так устроен FastAPI
+    "UP042",                      # Marketplace(str, Enum): StrEnum меняет str(), а он пишется в кэш
+    "SIM117",                     # вложенные async with с семафором читаются яснее
+    "ASYNC230", "ASYNC240",       # маленькие файлы читаются при старте; см. аудит, низкие замечания
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["RUF012", "ASYNC110"] # подделки Redis с данными в классе; тест ждёт фоновую сборку циклом
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

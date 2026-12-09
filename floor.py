@@ -17,6 +17,7 @@ Redis: hash nft:floor  {имя коллекции: "6.12"}
 GetGems есть лоты всех трёх маркетов, так что это тот же один запрос.
 """
 import asyncio
+from contextlib import suppress
 from decimal import Decimal
 
 import aiohttp
@@ -137,10 +138,8 @@ async def collect(redis: Redis, collections: list[dict]) -> int:
 async def get_all(redis: Redis) -> dict[str, float]:
     out = {}
     for k, v in (await redis.hgetall(KEY)).items():
-        try:
+        with suppress(ValueError):
             out[k] = float(v)
-        except ValueError:
-            pass
     return out
 
 
