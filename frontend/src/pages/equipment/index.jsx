@@ -149,7 +149,7 @@ export default function Equipment() {
                     color: isOn ? t.color : 'rgba(255,255,255,0.38)',
                   }}>{isOn ? 'SOON · WATCHES WHEN LIVE' : 'SOON · OFF'}</span>
                 </span>
-                <Eye on={isOn} color={t.color} onToggle={() => toggle(t.id)}
+                <Eye on={isOn} onToggle={() => toggle(t.id)}
                   label={`${isOn ? 'Turn off' : 'Turn on'} ${t.name}`} />
               </div>
             )
