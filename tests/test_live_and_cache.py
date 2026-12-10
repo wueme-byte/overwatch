@@ -255,3 +255,15 @@ def test_current_price_priority(make_listing):
     assert live._current_price(None, None, None) is None
     assert live._differs("7", "7.0") is False and live._differs("7", "8") is True
     assert live._differs(None, "8") is False and live._differs("7", "") is False
+
+
+def test_lot_index_built_once_per_listing_version(make_listing):
+    """perf-аудит 10.12: индекс адрес → лот строится один раз на версию выдачи."""
+    import live
+    lots = [make_listing(uid=f"g:{i}", nft_address=f"a{i}") for i in range(3)]
+    first = live.lot_index(lots)
+    assert live.lot_index(lots) is first and first["a1"] is lots[1]
+    assert live.lot_index(list(lots)) is not first          # новая версия данных — новый индекс
+    for i in range(live._INDEX_MAX + 3):                    # старые вытесняются, размер ограничен
+        live.lot_index([make_listing(uid=f"x:{i}", nft_address=f"x{i}")])
+    assert len(live._indexes) <= live._INDEX_MAX

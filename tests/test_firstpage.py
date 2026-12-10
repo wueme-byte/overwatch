@@ -171,3 +171,14 @@ def test_live_prices(monkeypatch, make_listing):
     # a5 — выдача свежее памяти, a6 — нет данных
     assert res == {"a1": "4.50", "a3": "7", "a5": "6"}
     assert r.kv["nft:reprice:a1"].startswith("4.50|")
+
+
+def test_dropped_same_answer_with_index(make_listing):
+    """perf-аудит 10.12: со словарём live.lot_index — тот же ответ, что и со списком."""
+    import live
+    lots = [make_listing(uid="m:a1", nft_address="a1", marketplace=Marketplace.MRKT),
+            make_listing(uid="g:a2", nft_address="a2"),
+            make_listing(uid="f:a3", nft_address="a3", marketplace=Marketplace.FRAGMENT)]
+    page = {"gone": ["a1", "a2", "a3", "a9"]}
+    screen = {"a1", "a2", "a3", "a9"}
+    assert dropped(page, live.lot_index(lots), screen) == dropped(page, lots, screen) == {"a1", "a2", "a9"}

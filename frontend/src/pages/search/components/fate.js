@@ -85,7 +85,8 @@ class Particles {
     for (let i = this.p.length - 1; i >= 0; i--) {
       const q = this.p[i]
       q.a += dt
-      if (q.a >= q.L) { this.p.splice(i, 1); continue }
+      // догорела — на её место последнюю (O(1) вместо splice со сдвигом массива; порядок не важен)
+      if (q.a >= q.L) { this.p[i] = this.p[this.p.length - 1]; this.p.pop(); continue }
       const k = q.a / q.L
       q.vy += (q.ay || 0) * dt
       if (q.wob) q.vx += Math.sin(now / 90 + q.ph) * q.wob * dt

@@ -69,10 +69,15 @@ export function snapshot(root) {
 const FLY_MS = 1000
 export function flip(root, before, { lifted = null, color = '#fff', quick = false } = {}) {
   if (!root || reduceMotion()) return
+  // сначала все замеры, потом все записи: раньше чтение позиции шло вперемешку с записью стилей
+  // (zIndex, слой тени), и каждое следующее чтение заставляло браузер пересчитать раскладку
+  // (O(N) пересчётов вместо одного; perf-аудит 10.12)
+  const moves = []
   root.querySelectorAll(MOVABLE).forEach(el => {
     const was = before.get(idOf(el))
-    if (was == null) return
-    const dy = was - el.getBoundingClientRect().top
+    if (was != null) moves.push([el, was - el.getBoundingClientRect().top])
+  })
+  moves.forEach(([el, dy]) => {
     if (lifted && idOf(el) === lifted) {
       el.style.zIndex = '5'
       el.style.willChange = 'transform'

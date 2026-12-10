@@ -93,6 +93,7 @@ export async function playPriceFx(host, dir) {
 
 export const priceColor = dir => (dir === 'down' ? GREEN : RED)
 
+
 // цифры бегут от старой цены к новой, как на табло (React потом пишет ту же новую цену)
 // копейки в цене: мельче и тише целой части (ListingCard рисует цену так же)
 export const DEC_STYLE = { fontSize: '.68em', opacity: 0.62, marginLeft: 1 }
@@ -145,8 +146,10 @@ export function rollDigits(el, from, to, dir) {
       : [{ transform: 'translateY(-1.2em)' }, { transform: 'translateY(0)' }]
     anims.push(strip.animate(frames, { duration: ROLL_MS, delay: k++ * ROLL_STEP, easing: 'cubic-bezier(.25,1.25,.45,1)', fill: 'both' }))
   }
-  // свечение (у Best Price) переносим на слой: у прозрачного текста оно осталось бы «призраком»
-  roll.style.textShadow = getComputedStyle(el).textShadow
+  // свечение (у Best Price) переносим на слой: у прозрачного текста оно осталось бы «призраком».
+  // Берём из inline-стиля цены (BEST_PRICE_FONT), а не getComputedStyle: тот заставлял браузер
+  // пересчитать стили посреди эффектов соседних карточек (perf-аудит 10.12)
+  roll.style.textShadow = el.parentElement?.style.textShadow || ''
   el.style.color = 'transparent'
   el.style.textShadow = 'none'
   el.appendChild(roll)

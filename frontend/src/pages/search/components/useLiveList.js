@@ -142,6 +142,14 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
   const handleFateDone = addr => {
     flipRef.current = { before: snapshot(scrollRef.current), opts: { quick: true } }
     setItems(list => list ? list.filter(x => x.nft_address !== addr) : list)
+    // карточки больше нет — и запись о ней не нужна: иначе fates рос бы весь просмотр страницы
+    // (каждый сгоревший/проданный лот навсегда; perf-аудит 10.12)
+    setFates(f => {
+      if (!(addr in f)) return f
+      const rest = { ...f }
+      delete rest[addr]
+      return rest
+    })
     clearTimeout(refillTimer.current)
     refillTimer.current = setTimeout(() => {
       const key = paramsRef.current

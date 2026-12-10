@@ -99,6 +99,27 @@ def is_hidden(listing, hidden: set[str]) -> bool:
             or _sold_member(listing.nft_address, price) in hidden)
 
 
+# Адрес → лот по выдаче коллекции. Раньше каждый опрос (раз в 6 с на пользователя) строил
+# этот словарь заново три раза и ещё раз проходил выдачу в firstpage.dropped: у Myth Masks
+# (~14 тыс. лотов) это ~17 мс CPU на проде, и всё это время сервер не отвечал никому
+# (perf-аудит live-режима, 10.12.2026). orchestrator отдаёт тот же объект списка, пока данные
+# те же, поэтому индекс строится один раз на версию; держим несколько последних коллекций.
+_INDEX_MAX = 8
+_indexes: dict[int, tuple[list, dict]] = {}
+
+
+def lot_index(listings) -> dict:
+    """{адрес: лот} для выдачи `listings`; O(1) при повторных опросах той же версии."""
+    hit = _indexes.get(id(listings))
+    if hit is not None and hit[0] is listings:
+        return hit[1]
+    idx = {lot.nft_address: lot for lot in listings}
+    _indexes[id(listings)] = (listings, idx)       # список держим — его id не займёт другой
+    while len(_indexes) > _INDEX_MAX:
+        _indexes.pop(next(iter(_indexes)))
+    return idx
+
+
 def _lot_info(listing) -> dict:
     """То, что живому опросу нужно знать о лоте, — из данных сервера."""
     return {"address": listing.nft_address, "name": listing.name,
@@ -127,7 +148,7 @@ async def trusted_items(redis, listings, addresses: list[str]) -> list[dict]:
     из запомненного при показе (remember_shown). Адрес, которого сервер не знает,
     пропускаем: про него ничего не проверяем и ничего не прячем.
     """
-    present = {lot.nft_address: lot for lot in listings}
+    present = lot_index(listings)
     unknown = [a for a in dict.fromkeys(addresses) if a not in present]
     shown: dict[str, dict] = {}
     if unknown:
@@ -330,14 +351,15 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     if not items:
         return {}
     col_addr = listings[0].collection_address if listings else ""
+    present = lot_index(listings)
     history = await _history(redis, col_addr) if col_addr else {}
     # пропали из первой страницы GetGems — уже не на продаже, хотя полная выдача ещё старая
     page = await first_page(redis, col_addr) if col_addr else None
     snap = _Snapshot(
-        present={lot.nft_address: lot for lot in listings},
+        present=present,
         history=history,
         hidden=await hidden_set(redis),
-        gone_now=dropped(page, listings, {it["address"] for it in items}),
+        gone_now=dropped(page, present, {it["address"] for it in items}),
         also_present=also_present or set(),
         crafted=crafted or set(),
         check_now=check_now or set(),
@@ -397,7 +419,7 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
     """
     if not items or not listings:
         return {}
-    present = {lot.nft_address: lot for lot in listings}
+    present = lot_index(listings)
     page = await first_page(redis, listings[0].collection_address)   # уже в кэше после live_status
     fresh = (page or {}).get("prices") or {}
     # цену, увиденную на первой странице, помним REPRICE_TTL: лот могут вытеснить со страницы

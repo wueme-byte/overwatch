@@ -207,15 +207,21 @@ async def first_page(redis, col_addr: str) -> dict | None:
     return page
 
 
-def dropped(page: dict | None, listings, screen: set[str]) -> set[str]:
+def dropped(page: dict | None, present, screen: set[str]) -> set[str]:
     """Адреса с экрана (`screen`), которые по первой странице уже пропали с продажи.
 
+    present — выдача коллекции: словарь {адрес: лот} (live.lot_index) или список лотов.
     Если тот же подарок выставлен ещё и на Fragment/в Telegram — не трогаем:
-    там он может быть жив.
+    там он может быть жив. Со словарём — O(|screen|), а не проход по всей выдаче.
     """
     if not page or not screen:
         return set()
     out = screen & set(page["gone"])
-    other_market = {lot.nft_address for lot in listings
+    if not out:
+        return out
+    if isinstance(present, dict):
+        # в выдаче одна карточка на подарок (orchestrator._one_card_per_gift) — адреса не повторяются
+        return {a for a in out if a not in present or present[a].marketplace in GG_MARKETS}
+    other_market = {lot.nft_address for lot in present
                     if lot.nft_address in out and lot.marketplace not in GG_MARKETS}
     return out - other_market
