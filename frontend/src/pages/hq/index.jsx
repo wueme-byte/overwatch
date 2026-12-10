@@ -115,6 +115,10 @@ export default function Hq() {
     setTimeout(leave, CLOSE_MS)
   }
 
+  // в Equipment и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу
+  const openEquipment = () => (location.state?.from === 'equipment'
+    ? navigate(-1) : navigate('/equipment', { state: { from: 'hq' } }))
+
   const priced = (data?.gifts || []).filter(g => g.floor_ton)
   const slices = collectionSlices(priced)
   // цвет коллекции — один на кольце и в списке
@@ -173,7 +177,10 @@ export default function Hq() {
           </div>
         )}
 
-        <div className="hq-sh"><Dec className="hq-lb" text="EQUIPMENT" delay={1500} /><Dec className="hq-lb" text="SOON" delay={1550} /></div>
+        <div className="hq-sh">
+          <Dec className="hq-lb" text="EQUIPMENT" delay={1500} />
+          <button className="hq-go" onClick={openEquipment}><Dec text="OPEN ›" delay={1550} /></button>
+        </div>
         <Weapon t={TOOLS[slot]} />
         <Slots selected={slot} onSelect={setSlot} />
       </div>

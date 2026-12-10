@@ -1,4 +1,4 @@
-/* Штаб (pages/hq). Зелёный HUD досье: #34e07a, янтарь Pro #ffb547.
+/* Штаб (pages/hq). Зелёный HUD досье: #34e07a, янтарь #ffb547.
    Движется только: волна входа и шкала кольца (transform), мигание огоньков (opacity). */
 .hq {
   position: fixed; inset: 0; z-index: 50; overflow: hidden; color: #e8efe9;
@@ -49,7 +49,10 @@
 @keyframes hqBlink { 50% { opacity: .3; } }
 
 .hq-sh { display: flex; justify-content: space-between; margin: 18px 0 8px; }
-.hq-sh .hq-lb:last-child { color: #34e07a; }
+.hq-go {
+  margin: -6px -8px; padding: 6px 8px; border: 0; background: none; cursor: pointer;
+  font: 700 11px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: #34e07a;
+}
 
 /* ── кольцо-прицел ── */
 .hqr { position: relative; flex: none; -webkit-user-select: none; user-select: none; }
@@ -237,9 +240,7 @@
 .hql-bars em { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; color: #e8efe9; text-align: right; }
 .hql-bar { height: 8px; background: rgba(255,255,255,.08); display: flex; }
 .hql-bar i { height: 100%; }
-.hql-bar u { height: 100%; flex: 1; background: repeating-linear-gradient(90deg, rgba(255,181,71,.35) 0 4px, transparent 4px 7px); }
 .hql-wn { font-size: 11px; font-weight: 500; color: #7c8593; margin-top: 10px; }
-.hql-wn b { color: #ffb547; }
 
 .hql-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .hql-slot {
@@ -249,7 +250,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 .hql-slot.on { background: rgba(52,224,122,.1); border: 1.5px solid #34e07a; box-shadow: inset 0 0 18px rgba(52,224,122,.25); }
-.hql-slot.lock { border: 1px dashed rgba(255,181,71,.55); }
 .hql-slot .k { position: absolute; left: 7px; top: 5px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
 .hql-slot .led { position: absolute; right: 8px; top: 8px; width: 7px; height: 7px; border-radius: 50%; opacity: .45; }
 .hql-slot svg { position: absolute; left: 50%; top: 20px; margin-left: -13px; }

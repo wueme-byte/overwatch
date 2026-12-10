@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
@@ -11,6 +11,14 @@ const MONO = "'JetBrains Mono', ui-monospace, monospace"
 export default function Equipment() {
   const navigate = useNavigate()
   const [exiting, setExiting] = useState(false)
+
+  const location = useLocation()
+
+  // в Portfolio и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу
+  function openPortfolio() {
+    if (location.state?.from === 'hq') return goBack()
+    navigate('/hq', { state: { from: 'equipment' } })
+  }
 
   function goBack() {
     setExiting(true)
@@ -81,6 +89,21 @@ export default function Equipment() {
             <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
           </span>
         </div>
+
+        <button onClick={openPortfolio} style={{
+          borderRadius: 16, border: '1px solid rgba(52,224,122,0.3)', background: 'rgba(52,224,122,0.06)',
+          padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textAlign: 'left',
+        }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34e07a" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><path d="M12 3v9l6.4 6.4" />
+          </svg>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <b style={{ fontSize: 14, color: '#fff' }}>Your Portfolio</b>
+            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Tools will watch the gifts you hold</span>
+          </span>
+          <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#34e07a' }}>OPEN ›</span>
+        </button>
 
         <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>ON THE WAY</span>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
