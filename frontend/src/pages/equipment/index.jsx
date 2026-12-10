@@ -85,11 +85,6 @@ export default function Equipment() {
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.55)' }}>
             Tools that watch every market around the clock and ping you in Telegram the moment there is a deal.
           </p>
-          <span style={{
-            alignSelf: 'flex-start', marginTop: 4, padding: '5px 10px', borderRadius: 999,
-            background: 'rgba(255,181,71,0.1)', border: '1px solid rgba(255,181,71,0.35)',
-            font: `700 10px ${MONO}`, letterSpacing: '0.1em', color: AMBER,
-          }}>COMING SOON · FREE FOR EVERYONE</span>
         </div>
 
         <div style={{
