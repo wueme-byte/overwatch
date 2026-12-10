@@ -53,7 +53,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
   // картинка на куске: чем меньше коллекций, тем крупнее (10.12) — у 1–2 коллекций кольцо
   // почти пустое; на узком куске всё равно не шире его самого (fit ниже)
   const n = slices.length
-  const A = n <= 2 ? 48 : n <= 4 ? 44 : n <= 8 ? 40 : 34
+  const A = n <= 2 ? 56 : n <= 4 ? 50 : n <= 8 ? 44 : 34
   const [stage, setStage] = useState(() => (reduced() ? 'done' : 'pre'))
 
   useEffect(() => {
@@ -82,7 +82,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
   // положение на кольце поворотом вокруг центра: при смене длин картинки едут по дуге
   // scale — в конце: картинка раскрывается на своём месте, а не вылетает из центра
   // dx — сдвиг внутрь, если подпись у края вылезает за экран (функции те же — переход плавный)
-  const around = (deg, r, sc = 1, dx = 0) => ({ transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(${-r}px) rotate(${-deg}deg) translateX(${dx}px) scale(${sc})` })
+  const around = (deg, r, sc = 1, dx = 0, dy = 0) => ({ transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(${-r}px) rotate(${-deg}deg) translate(${dx}px, ${dy}px) scale(${sc})` })
 
   const step = Math.min(110, BOOT_SEGS / Math.max(segs.length, 1))
   let at = 0, orbitRow = 0
@@ -132,8 +132,13 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
       const rc = R + W / 2 + Math.max(a, 14) / 2 + 14
       const x = c + rc * Math.sin(deg * Math.PI / 180), half = chipW(label) / 2
       const dx = Math.max(half + 2 - x, 0) - Math.max(x + half + 2 - S, 0)
+      // у края экрана подпись сдвинута внутрь и встала бы на свою картинку (10.12) —
+      // тогда она над картинкой или под ней; иначе остаётся на месте
+      const sin = Math.sin(deg * Math.PI / 180), cos = Math.cos(deg * Math.PI / 180)
+      const onImg = a && Math.abs(x + dx - (c + R * sin)) < half + a / 2 && Math.abs((rc - R) * cos) < 10 + a / 2
+      const dy = dx && onImg ? (cos > 0 ? -1 : 1) * (a / 2 + 12) : 0
       marks.push(<span key={'c' + key} className="hqr-ch"
-        style={{ ...around(deg, rc, 1, dx), opacity: len > 0 && !pre ? (selected && !sel ? 0.35 : 1) : 0,
+        style={{ ...around(deg, rc, 1, dx, dy), opacity: len > 0 && !pre ? (selected && !sel ? 0.35 : 1) : 0,
           ...(run && { transition: `opacity .3s ${BOOT_AT + BOOT_SEGS + 250 + i * 40}ms` }),
           color: s.s ? s.col : '#cbd5d0', borderColor: s.s ? s.col + '88' : '#cbd5d055' }}>{label}</span>)
       at += len
