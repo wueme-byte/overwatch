@@ -6,7 +6,8 @@ import ShimmerTitle from './components/ShimmerTitle'
 import HqEntry from './components/HqEntry'
 import Radar from './components/Radar'
 import { SearchVisual, ThemesVisual } from './components/CardVisuals'
-import { SearchIcon, ThemeIcon } from './components/HomeIcons'
+import EquipmentVisual from './components/EquipmentVisual'
+import { SearchIcon, TerminalIcon, ThemeIcon } from './components/HomeIcons'
 import { fetchHq } from '../../api/hq'
 
 /* ── data ───────────────────────────────────────────────── */
@@ -20,6 +21,17 @@ const cards = [
     border: 'rgba(139,92,246,0.25)',
     glow: 'rgba(109,40,217,0.35)',
     visual: <SearchVisual />,
+  },
+  {
+    // 10.12.2026: новая карточка посередине, между Search и Themes. Янтарная «консоль»
+    id: 'equipment', title: 'Equipment', path: '/equipment',
+    description: 'Your console that watches every market 24/7 and pings you in Telegram',
+    icon: <TerminalIcon />, tag: 'Sniper · Arbitrage · Alerts',
+    color2: '#ffb547',
+    bg: 'linear-gradient(145deg, #1a1004 0%, #120b03 60%, #0a0602 100%)',
+    border: 'rgba(255,181,71,0.25)',
+    glow: 'rgba(200,120,20,0.35)',
+    visual: <EquipmentVisual />,
   },
   {
     id: 'themes', title: 'Themes', path: '/themes',

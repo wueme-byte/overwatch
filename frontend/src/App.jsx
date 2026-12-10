@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import Home from './pages/home'
 import Search from './pages/search'
 import Themes from './pages/themes'
+import Equipment from './pages/equipment'
 import DesktopBlock from './pages/desktop'
 import ErrorBoundary from './components/ErrorBoundary'
 
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="hq" element={<Suspense fallback={null}><Hq /></Suspense>} />
           </Route>
           <Route path="/search" element={<Search />} />
+          <Route path="/equipment" element={<Equipment />} />
           <Route path="/themes" element={<Themes />} />
           <Route path="*" element={<ToHome />} />
         </Routes>

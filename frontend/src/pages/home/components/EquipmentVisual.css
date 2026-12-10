@@ -1,0 +1,39 @@
+/* Картинка карточки Equipment на главной (10.12.2026, макет «A + B», янтарь):
+   слева консоль — лог печатается и медленно ползёт вверх, справа стойка на 10 слотов —
+   у работающих инструментов цветная полоска и мигающий огонёк. Полоски стоят на месте.
+   Двигаются только opacity/transform (видеокарта; см. историю нагрева главной 07.12),
+   печать строк (clip-path) — один раз при появлении. У неактивной карточки всё на паузе. */
+.eqv { position: absolute; inset: 0; overflow: hidden; }
+.eqv-glow { position: absolute; inset: 0; background: radial-gradient(70% 60% at 30% 18%, rgba(255,181,71,.18), transparent 70%); }
+.eqv-lines { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
+.eqv-panes { position: absolute; left: 18px; right: 18px; top: 16px; height: 136px; display: flex; gap: 10px; }
+.eqv-pane { border-radius: 12px; border: 1px solid rgba(255,181,71,.2); background: rgba(0,0,0,.35); }
+.eqv-term { flex: 1; min-width: 0; padding: 8px 10px; overflow: hidden; }
+.eqv-rack { flex: 0 0 104px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.eqv-hd { font: 700 8px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: #ffb547; opacity: .85; display: flex; justify-content: space-between; }
+.eqv-term .eqv-hd { margin-bottom: 6px; }
+.eqv-win { height: 98px; overflow: hidden; }
+.eqv-log { font: 500 9px/16px 'JetBrains Mono', ui-monospace, monospace; animation: eqvRise 6s linear 3.4s infinite alternate; }
+.eqv-ln { white-space: nowrap; color: rgba(255,255,255,.78); animation: eqvType .45s steps(20) both; }
+.eqv-ln b { font-weight: 700; }
+.eqv-dim { color: rgba(255,255,255,.38); }
+.eqv-cur { display: inline-block; width: 6px; height: 11px; background: #ffb547; vertical-align: -2px; animation: eqvBlink 1s steps(1) infinite; }
+.eqv-slots { display: flex; flex-direction: column; gap: 2px; }
+.eqv-slot { height: 8px; display: flex; align-items: center; gap: 4px; }
+.eqv-led { width: 4px; height: 4px; border-radius: 2px; flex: none; background: rgba(255,255,255,.12); }
+.eqv-slot.on .eqv-led { background: var(--c); box-shadow: 0 0 6px var(--c); animation: eqvLed var(--t) ease-in-out infinite; }
+.eqv-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.05); }
+.eqv-slot.on .eqv-bar { background: linear-gradient(90deg, var(--c), transparent); opacity: .85; }
+.eqv-id { width: 16px; text-align: right; font: 700 6.5px 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.2); }
+.eqv-slot.on .eqv-id { color: var(--c); }
+
+.carousel-card:not(.active) .eqv * { animation-play-state: paused; }
+
+@keyframes eqvType { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes eqvRise { from { transform: translateY(0); } to { transform: translateY(-68px); } }
+@keyframes eqvBlink { 50% { opacity: 0; } }
+@keyframes eqvLed { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .eqv *, .eqv-log, .eqv-ln { animation: none !important; clip-path: none; }
+}

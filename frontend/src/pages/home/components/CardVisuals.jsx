@@ -1,6 +1,6 @@
 import { pepePaths, capPaths, bunnyPaths } from '../../../assets/giftPaths'
 
-// Картинки карточек главной (карусель Search / Themes). Вынесены из index.jsx, чтобы
+// Картинки карточек главной: Search и Themes (у Equipment — EquipmentVisual.jsx). Вынесены из index.jsx, чтобы
 // данные карточек читались отдельно от рисунков (аудит, шаг 14, 09.12.2026).
 
 export function SearchVisual() {
