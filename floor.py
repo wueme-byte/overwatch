@@ -53,8 +53,11 @@ def _market_of(sale: dict) -> str:
     return m.value if m else "other"  # незнакомый маркет: в общий флор идёт, в историю нет
 
 
-async def _floors_of(session: aiohttp.ClientSession, address: str) -> dict[str, Decimal]:
-    """Флор по маркетам: {"GetGems": 6.0, "MRKT": 6.26, "Portals": 6.31}. Нет лотов — {}."""
+async def _floors_of(session: aiohttp.ClientSession, address: str,
+                     skip: frozenset[str] = frozenset()) -> dict[str, Decimal]:
+    """Флор по маркетам: {"GetGems": 6.0, "MRKT": 6.26, "Portals": 6.31}. Нет лотов — {}.
+    skip — адреса лотов, скрытых навсегда (сгоревшие, live.py): их «призрачные» объявления
+    на маркетах флор не задают (10.12: сгоревший Myth Mask #52312 висел на Portals за 11.95)."""
     out: dict[str, Decimal] = {}
     cursor = None
     for page in range(MAX_PAGES):
@@ -63,7 +66,7 @@ async def _floors_of(session: aiohttp.ClientSession, address: str) -> dict[str, 
         resp = await _on_sale_page(session, address, cursor)
         if resp is None:
             break  # ошибка: что успели собрать — то и флор
-        _add_prices(out, resp.get("items") or [])
+        _add_prices(out, resp.get("items") or [], skip)
         cursor = resp.get("cursor")
         if not cursor or all(m in out for m in MAIN_MARKETS):
             break
@@ -87,9 +90,9 @@ async def _on_sale_page(session: aiohttp.ClientSession, address: str, cursor: st
     return None
 
 
-def _add_prices(out: dict[str, Decimal], items: list[dict]) -> None:
-    """Минимум фикс-цены в TON по каждому маркету (аукционы и USDT пропускаем)."""
-    for s in (i.get("sale") or {} for i in items):
+def _add_prices(out: dict[str, Decimal], items: list[dict], skip: frozenset[str] = frozenset()) -> None:
+    """Минимум фикс-цены в TON по каждому маркету (аукционы, USDT и скрытые навсегда пропускаем)."""
+    for s in ((i.get("sale") or {}) for i in items if i.get("address") not in skip):
         if s.get("type") not in ("FixPriceSale", "ExternalSale") or s.get("currency", "TON") != "TON":
             continue
         nano = int(s.get("fullPrice") or 0)
@@ -112,7 +115,7 @@ async def collect(redis: Redis, collections: list[dict]) -> int:
         if not name or not address:
             continue
         try:
-            floors = await _floors_of(session, address)
+            floors = await _floors_of(session, address, skip)
         except Exception as e:
             log.warning(f"{name}: {e!r}")
             floors = {}

@@ -72,3 +72,15 @@ def test_floors_stop_at_max_pages(monkeypatch):
     monkeypatch.setattr(floor, "PAGE_PAUSE", 0)
     assert asyncio.run(floor._floors_of(None, "EQ")) == {"GetGems": Decimal(7)}
     assert len(calls) == floor.MAX_PAGES
+
+
+def test_floor_skips_burned_ghost_lots():
+    """10.12: сгоревший Myth Mask #52312 ещё висел на Portals за 11.95 — флор его не берёт."""
+    ghost = {**_sale("ExternalSale", 11.95, "https://t.me/portals/x"), "address": "EQburned"}
+    real = {**_sale("ExternalSale", 11.99, "https://t.me/portals/y"), "address": "EQalive"}
+    out = {}
+    floor._add_prices(out, [ghost, real], frozenset({"EQburned"}))
+    assert out == {"Portals": Decimal("11.99")}
+    out = {}
+    floor._add_prices(out, [ghost, real])
+    assert out == {"Portals": Decimal("11.95")}
