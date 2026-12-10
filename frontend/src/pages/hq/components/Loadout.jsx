@@ -56,7 +56,8 @@ export function Slots({ selected, onSelect }) {
           <span className="k">{i + 1}</span>
           <i className="led" style={{ background: t.c, boxShadow: `0 0 8px ${t.c}` }} />
           <Icon k={t.lock ? 'l' : t.i} color={t.lock ? '#ffb547' : t.c} size={26} />
-          <b>{t.short || t.n}</b>
+          {/* надпись «расшифровывается» по очереди, после названия инструмента над ними (1600 мс) */}
+          <b><Dec text={t.short || t.n} delay={1700 + i * 90} /></b>
         </button>
       ))}
     </div>

@@ -84,10 +84,13 @@
 }
 .hqr-gv.sel { outline: 2px solid #fff; outline-offset: 3px; }
 .hqr-ctr { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; }
-.hqr-tv { font: 700 28px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -.5px; white-space: nowrap; }
+/* сумма в центре — главное число штаба (10.12, вариант C): крупно (размер — по длине, AssetRing),
+   белая с лёгким зелёным свечением */
+.hqr-tv { font: 700 var(--tv, 28px)/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -.5px; white-space: nowrap;
+  color: #fff; text-shadow: 0 0 18px rgba(52, 224, 122, .45); }
 /* логотип GRAM вместо подписи «TON», как на карточках в поиске */
 .hqr-tv { display: inline-flex; align-items: center; gap: 6px; }
-.hqr-tv img { width: 20px; height: 20px; display: block; flex: none; }
+.hqr-tv img { width: calc(var(--tv, 28px) * .7); height: calc(var(--tv, 28px) * .7); display: block; flex: none; }
 .hqr-usd { margin-top: 3px; font: 700 13px 'JetBrains Mono', ui-monospace, monospace; color: #a3acb8; }
 .hqr-chip {
   display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px;

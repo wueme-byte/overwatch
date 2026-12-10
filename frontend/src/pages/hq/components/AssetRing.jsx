@@ -40,6 +40,7 @@ import { ringSegments, REGULAR } from '../ringLayout'
 const OUTSIDE_MAX = 12   // коллекций: больше — подписи только внутри
 const ORBIT_BIG = 28   // px: самая крупная картинка на орбите
 const ON_RING = 22   // px: картинка такого размера помещается на сам кусок, меньше — на орбиту
+const TOTAL_MAX = 40  // px: самый крупный размер суммы в центре
 const BOOT_AT = 450   // мс от появления кольца: штаб в это время ещё раскрывается кругом
 const BOOT_SEGS = 750 // за сколько мс защёлкиваются все куски
 const BOOT_END = 2200 // после этого — обычный режим
@@ -48,7 +49,11 @@ const POP = 'cubic-bezier(.3,1.7,.5,1)'
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function AssetRing({ size, slices, colors, mode, tonUsd, regular, total, change, count, series, selected, onSelect }) {
-  const S = size, c = S / 2, W = 16, A = 34
+  const S = size, c = S / 2, W = 16
+  // картинка на куске: чем меньше коллекций, тем крупнее (10.12) — у 1–2 коллекций кольцо
+  // почти пустое; на узком куске всё равно не шире его самого (fit ниже)
+  const n = slices.length
+  const A = n <= 2 ? 48 : n <= 4 ? 44 : n <= 8 ? 40 : 34
   const [stage, setStage] = useState(() => (reduced() ? 'done' : 'pre'))
 
   useEffect(() => {
@@ -69,7 +74,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
   // хоть одной картинке тесно на куске — все картинки на орбиту
   const allOrbit = segs.some(s => s.s && Math.min(A, s.len - GAP - 2) < ON_RING)
   // снаружи — только если в обоих режимах каждая подпись помещается над своим куском
-  const RC = R + W / 2 + 31                            // радиус подписи снаружи (за картинкой 34px)
+  const RC = R + W / 2 + A / 2 + 14                    // радиус подписи снаружи (за картинкой)
   const chipW = t => t.length * 6.6 + 16               // ширина «пилюли» с текстом
   const outside = slices.length <= OUTSIDE_MAX && ['value', 'count'].every(m =>
     layout(m).sg.every(s => s.len === 0 || s.len * RC / R >= chipW(s.label) + 4))
@@ -191,6 +196,12 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
     return () => el.removeEventListener('touchmove', block)
   }, [])
 
+  // общая сумма в центре — крупно (10.12), но всегда внутри круга: размер шрифта по длине
+  // числа (моноширинный: знак ≈ 0.6 размера) вместе со значком GRAM (0.7 размера) и зазором
+  const totalText = fmtTon(total)
+  const ctrW = (R - W / 2 - 44) * 2
+  const totalSize = Math.min(TOTAL_MAX, Math.floor((ctrW - 6) / (totalText.length * 0.6 + 0.7)))
+
   const sel = slices.find(s => s.key === selected)
   const nAll = slices.reduce((a, s) => a + s.count, 0) + (regular || 0)   // все подарки на кольце COUNT
   const up = change && change.pct >= 0
@@ -215,8 +226,8 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
         <div className="hqr-spin"><svg viewBox={`0 0 ${S} ${S}`}>{ticks}</svg></div>
       </div>
       {marks}
-      <div className="hqr-ctr" style={{ width: (R - W / 2 - 44) * 2 }}>
-        <div className="hqr-tv"><Dec text={fmtTon(total)} delay={BOOT_AT + 100} /><img className="hqr-b-in" src={gramLogo} alt="GRAM" title="GRAM" /></div>
+      <div className="hqr-ctr" style={{ width: ctrW }}>
+        <div className="hqr-tv" style={{ '--tv': `${totalSize}px` }}><Dec text={totalText} delay={BOOT_AT + 100} /><img className="hqr-b-in" src={gramLogo} alt="GRAM" title="GRAM" /></div>
         {/* та же сумма в долларах — чтобы её было с чем сравнить подписи $ на кольце */}
         {tonUsd > 0 && <div className="hqr-usd"><Dec text={`≈ $${Math.round(total * tonUsd).toLocaleString('en-US')}`} delay={BOOT_AT + 180} /></div>}
         {/* пока выбрана коллекция, строку убираем — центр компактнее и не наезжает на подписи */}
