@@ -37,7 +37,7 @@
 .hq-back.app { background: rgba(139,92,246,.12); border-color: rgba(139,92,246,.25); color: #a78bfa; }
 .hq-top b { font-size: 16px; }
 .hq-un {
-  margin-left: auto; font: 700 13px 'JetBrains Mono', ui-monospace, monospace; color: #a1a1aa;
+  margin-left: auto; font: 700 13px 'JetBrains Mono', ui-monospace, monospace; color: #e8efe9;   /* как PORTFOLIO (10.12) */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -168,7 +168,7 @@
 .hqs-top { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--tg-top) + 14px) 20px 6px; }
 .hqs-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
 
-/* ── переключатель кольца VALUE / COUNT ── */
+/* ── переключатель кольца VALUE / COUNT — фиолетовый, как кнопки приложения (10.12) ── */
 .hq-mode-wrap { display: flex; justify-content: center; margin-top: 10px; }
 .hq-mode {
   position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 156px; padding: 3px;
@@ -176,7 +176,7 @@
 }
 .hq-mode-thumb {
   position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px;
-  background: rgba(52,224,122,.1); box-shadow: inset 0 0 0 1px rgba(52,224,122,.35), 0 0 14px rgba(52,224,122,.12);
+  background: rgba(139,92,246,.14); box-shadow: inset 0 0 0 1px rgba(139,92,246,.45), 0 0 14px rgba(139,92,246,.18);
   transition: transform .3s cubic-bezier(.4,0,.2,1);
 }
 .hq-mode[data-mode=count] .hq-mode-thumb { transform: translateX(100%); }
@@ -185,7 +185,7 @@
   font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; color: #5b6472;
   transition: color .3s; -webkit-tap-highlight-color: transparent;
 }
-.hq-mode button[aria-pressed=true] { color: #34e07a; }
+.hq-mode button[aria-pressed=true] { color: #a78bfa; }
 
 /* ── две плашки под кольцом ── */
 .hq-plates { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin-top: 12px; }
