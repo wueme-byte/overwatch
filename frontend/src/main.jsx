@@ -11,6 +11,12 @@ if (window.Telegram?.WebApp) {
   window.Telegram.WebApp.ready()
   window.Telegram.WebApp.expand()
   try { window.Telegram.WebApp.requestFullscreen() } catch { /* старый Telegram без fullscreen */ }
+  // Свайп вниз по странице не сворачивает приложение (10.12: задержал палец, повёл вниз —
+  // мини-апп уезжал, оставалась плашка Overwatch). Прокрутка страниц работает как обычно;
+  // закрыть — кнопкой Telegram. Bot API 7.7+, в старом Telegram просто не вызываем.
+  try {
+    if (window.Telegram.WebApp.isVersionAtLeast?.('7.7')) window.Telegram.WebApp.disableVerticalSwipes()
+  } catch { /* старый Telegram */ }
 }
 
 trackVisit('open')

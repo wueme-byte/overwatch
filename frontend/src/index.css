@@ -19,6 +19,22 @@ body {
   color: #ffffff;
 }
 
+/* Приложение, а не страница с текстом (10.12): долгое нажатие на iPhone не выделяет текст
+   и картинки, не показывает меню «Скопировать/Сохранить», а ведение пальцем не утаскивает
+   выделенное (в Portfolio всё «ехало» за пальцем). Поля ввода (поиск) — как обычно. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+img, svg {
+  -webkit-user-drag: none;
+}
+
 @keyframes glowPulse {
   0%, 100% { opacity: 0.45; transform: scale(1.15); }
   50%       { opacity: 0.7;  transform: scale(1.2);  }
