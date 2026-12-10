@@ -127,3 +127,28 @@ def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
     kept_with = asyncio.run(live.live_status(R(), [], [item], also_present={"tg:MythMask-3"}))
     assert sold_without == {"tg:MythMask-3": "sold"}
     assert kept_with == {}
+
+
+def test_floor_skips_permanently_hidden_lot(monkeypatch):
+    """10.12: «некупимый» Myth Mask #2825 скрыт навсегда — флор Telegram берёт следующий лот."""
+    import asyncio
+    from types import SimpleNamespace
+    from fetchers.telegram import telegram_market
+
+    class StarsTonAmount:
+        def __init__(self, ton):
+            self.amount = int(ton * 10**9)
+
+    gifts = [SimpleNamespace(slug="MythMask-2825", resell_amount=[StarsTonAmount(10)]),
+             SimpleNamespace(slug="MythMask-77", resell_amount=[StarsTonAmount(12.5)])]
+
+    async def gift_id(name):
+        return 1
+
+    async def invoke(q):
+        return SimpleNamespace(gifts=gifts)
+    monkeypatch.setattr(telegram_market, "enabled", True)
+    monkeypatch.setattr(telegram_market, "_gift_id", gift_id)
+    monkeypatch.setattr(telegram_market, "_invoke", invoke)
+    assert asyncio.run(telegram_market.floor_ton("Myth Masks")) == Decimal("10")
+    assert asyncio.run(telegram_market.floor_ton("Myth Masks", frozenset({"tg:MythMask-2825"}))) == Decimal("12.5")

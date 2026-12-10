@@ -28,6 +28,7 @@ import net
 from net import GETGEMS_API
 from fetchers.getgems import _external_marketplace
 from fetchers.telegram import telegram_market
+from live import hidden_set
 import logging
 log = logging.getLogger("Floor")
 
@@ -104,6 +105,8 @@ async def collect(redis: Redis, collections: list[dict]) -> int:
     done = 0
     snapshots: dict[str, dict[str, Decimal]] = {}
     session = net.session()
+    # лоты, скрытые навсегда (live.py: «b:<адрес>»), флор не задают — их нет и в выдаче
+    skip = frozenset(m[2:] for m in await hidden_set(redis) if m.startswith("b:"))
     for col in collections:
         name, address = col.get("name", ""), col.get("address", "")
         if not name or not address:
@@ -115,7 +118,7 @@ async def collect(redis: Redis, collections: list[dict]) -> int:
             floors = {}
         # маркет Telegram — отдельным запросом
         try:
-            tg = await telegram_market.floor_ton(name)
+            tg = await telegram_market.floor_ton(name, skip)
             if tg is not None:
                 floors["Telegram"] = tg
         except Exception as e:
