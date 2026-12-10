@@ -1,16 +1,34 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
+import Eye from './Eye'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
+// Плашки — как в макете «5 · Список»; переключатель — глаз (Eye). Какие глаза открыты, пока
+// помним только в браузере (ow:eq:on): когда инструменты заработают, их можно взять как выбор человека.
 // Дальше здесь: «+» → выбор инструмента → его настройки → плашка в списке (макет «Equipment»).
 const AMBER = '#ffb547'
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
+const STORE = 'ow:eq:on'
+
+function loadOn() {
+  try { return new Set(JSON.parse(localStorage.getItem(STORE)) || []) } catch { return new Set() }
+}
 
 export default function Equipment() {
   const navigate = useNavigate()
   const [exiting, setExiting] = useState(false)
+  const [on, setOn] = useState(loadOn)
+
+  function toggle(id) {
+    setOn(prev => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      try { localStorage.setItem(STORE, JSON.stringify([...next])) } catch { /* приватный режим */ }
+      return next
+    })
+  }
 
   const location = useLocation()
 
@@ -105,24 +123,37 @@ export default function Equipment() {
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#34e07a' }}>OPEN ›</span>
         </button>
 
-        <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>ON THE WAY</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-          {TOOLS.map(t => (
-            <div key={t.id} style={{
-              position: 'relative', borderRadius: 16, padding: 12, minHeight: 112,
-              border: `1px solid ${t.color}44`, background: `${t.color}0f`,
-              display: 'flex', flexDirection: 'column', gap: 6,
-            }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="1.9"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
-              <b style={{ fontSize: 14, color: '#fff' }}>{t.name}</b>
-              <span style={{ fontSize: 12, lineHeight: 1.35, color: 'rgba(255,255,255,0.55)' }}>{t.what}</span>
-              <span style={{
-                position: 'absolute', top: 10, right: 10, font: `700 8.5px ${MONO}`, letterSpacing: '0.08em',
-                color: 'rgba(255,255,255,0.45)',
-              }}>SOON</span>
-            </div>
-          ))}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>YOUR TOOLS</span>
+          <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{on.size} / {TOOLS.length}</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {TOOLS.map(t => {
+            const isOn = on.has(t.id)
+            return (
+              <div key={t.id} style={{
+                borderRadius: 16, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12,
+                border: `1px solid ${t.color}${isOn ? '66' : '33'}`, background: `${t.color}${isOn ? '12' : '08'}`,
+                transition: 'background .25s, border-color .25s',
+              }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="1.9"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={t.icon} /></svg>
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <b style={{ fontSize: 14, color: '#fff' }}>{t.name}</b>
+                  <span style={{
+                    fontSize: 12, color: 'rgba(255,255,255,0.6)',
+                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                  }}>{t.what}</span>
+                  <span style={{
+                    font: `700 10px ${MONO}`, letterSpacing: '0.06em',
+                    color: isOn ? t.color : 'rgba(255,255,255,0.38)',
+                  }}>{isOn ? 'SOON · WATCHES WHEN LIVE' : 'SOON · OFF'}</span>
+                </span>
+                <Eye on={isOn} color={t.color} onToggle={() => toggle(t.id)}
+                  label={`${isOn ? 'Turn off' : 'Turn on'} ${t.name}`} />
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>

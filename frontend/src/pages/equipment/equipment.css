@@ -1,0 +1,24 @@
+/* Equipment: глаз-переключатель (Eye.jsx) */
+.eq-eye {
+  flex: none; width: 56px; height: 34px; border-radius: 17px; padding: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,.35); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12);
+  transition: background .25s, border-color .25s, box-shadow .25s;
+}
+.eq-eye.on {
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.eq-eye svg { overflow: visible; }
+.eq-eye .open { transform-origin: 22px 13px; transform: scaleY(.06); opacity: 0; transition: transform .28s ease, opacity .2s; }
+.eq-eye.on .open { transform: scaleY(1); opacity: 1; }
+.eq-eye .shut { opacity: 1; transition: opacity .2s .08s; }
+.eq-eye.on .shut { opacity: 0; transition-delay: 0s; }
+/* открытый глаз «осматривается»: зрачок медленно ходит влево-вправо */
+.eq-eye.on .pupil { animation: eqLook 4.5s ease-in-out infinite; }
+@keyframes eqLook { 0%, 100% { transform: translateX(0) } 30% { transform: translateX(-2.2px) } 65% { transform: translateX(2.2px) } }
+@media (prefers-reduced-motion: reduce) {
+  .eq-eye .open, .eq-eye .shut { transition: none; }
+  .eq-eye.on .pupil { animation: none; }
+}
