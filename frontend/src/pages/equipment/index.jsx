@@ -127,27 +127,23 @@ export default function Equipment() {
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>YOUR TOOLS</span>
           <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{on.size} / {TOOLS.length}</span>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {TOOLS.map(t => {
             const isOn = on.has(t.id)
             return (
               <div key={t.id} style={{
-                borderRadius: 16, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12,
-                border: `1px solid ${t.color}${isOn ? '66' : '33'}`, background: `${t.color}${isOn ? '12' : '08'}`,
+                borderRadius: 12, padding: '7px 8px 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
+                border: `1px solid ${t.color}${isOn ? '66' : '2e'}`, background: `${t.color}${isOn ? '12' : '08'}`,
                 transition: 'background .25s, border-color .25s',
               }}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="1.9"
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="2"
                   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={t.icon} /></svg>
-                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <b style={{ fontSize: 14, color: '#fff' }}>{t.name}</b>
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <b style={{ fontSize: 13, lineHeight: 1.3, color: isOn ? '#fff' : 'rgba(255,255,255,0.8)' }}>{t.name}</b>
                   <span style={{
-                    fontSize: 12, color: 'rgba(255,255,255,0.6)',
+                    fontSize: 11.5, lineHeight: 1.3, color: 'rgba(255,255,255,0.5)',
                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                   }}>{t.what}</span>
-                  <span style={{
-                    font: `700 10px ${MONO}`, letterSpacing: '0.06em',
-                    color: isOn ? t.color : 'rgba(255,255,255,0.38)',
-                  }}>{isOn ? 'SOON · WATCHES WHEN LIVE' : 'SOON · OFF'}</span>
                 </span>
                 <Eye on={isOn} onToggle={() => toggle(t.id)}
                   label={`${isOn ? 'Turn off' : 'Turn on'} ${t.name}`} />

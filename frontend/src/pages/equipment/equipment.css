@@ -1,6 +1,6 @@
 /* Equipment: глаз-переключатель (Eye.jsx). Фирменный фиолетовый Overwatch, одинаковый везде. */
 .eq-eye {
-  flex: none; width: 44px; height: 36px; margin: -4px -6px -4px 0; padding: 0; border: 0; background: none;
+  flex: none; width: 44px; height: 36px; margin: -6px 0; padding: 0; border: 0; background: none;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
   color: rgba(255,255,255,.3); -webkit-tap-highlight-color: transparent;
 }
