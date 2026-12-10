@@ -1,7 +1,7 @@
 """Ежедневная сводка посетителей — только владельцу (ADMIN_CHAT_ID).
 
 Каждый день в REPORT_HOUR по Киеву бот присылает итог вчерашнего дня из счётчика
-stats.py: кто из Telegram заходил, что смотрел, сколько новых, сколько было заходов
+stats.py (data/stats.db): кто из Telegram заходил, что смотрел, сколько новых, сколько было заходов
 из браузера (почти всегда боты). Самого владельца в сводке не считаем.
 Та же сводка по команде /stats — отвечает только владельцу, остальным молчит.
 
@@ -59,10 +59,10 @@ def format_summary(day: str, summary: dict, week: int) -> str:
     return "\n".join(lines)
 
 
-async def build(redis, day: str, admin_id: int) -> str:
+async def build(day: str, admin_id: int) -> str:
     exclude = {f"tg:{admin_id}"}
-    summary = await stats.day_summary(redis, day, exclude)
-    week = await stats.unique_tg_visitors(redis, day, 7, exclude)
+    summary = await stats.day_summary(day, exclude)
+    week = await stats.unique_tg_visitors(day, 7, exclude)
     return format_summary(day, summary, week)
 
 
@@ -79,24 +79,24 @@ def seconds_until(hour: int, now: datetime | None = None) -> float:
     return (run - now).total_seconds()
 
 
-async def daily_loop(bot, redis, admin_id: int, hour: int):
+async def daily_loop(bot, admin_id: int, hour: int):
     """Фоновая задача бота: раз в сутки шлёт сводку. Ошибка одного дня не останавливает цикл."""
     while True:
         await asyncio.sleep(seconds_until(hour))
         try:
-            text = await build(redis, _yesterday(), admin_id)
+            text = await build(_yesterday(), admin_id)
             await bot.send_message(admin_id, text, parse_mode=ParseMode.HTML)
             log.info("Daily report sent")
         except Exception as e:
             log.error(f"Daily report failed: {type(e).__name__}: {e!r}")
 
 
-def make_stats_command(redis, admin_id: int):
+def make_stats_command(admin_id: int):
     """/stats [сегодня] — сводка за вчера (или за сегодня до текущего момента). Только владельцу."""
     async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if update.effective_user is None or update.effective_user.id != admin_id:
             return
         today = context.args and context.args[0].lower() in ("today", "сегодня")
         day = datetime.now(stats.KYIV).strftime("%Y-%m-%d") if today else _yesterday()
-        await update.message.reply_text(await build(redis, day, admin_id), parse_mode=ParseMode.HTML)
+        await update.message.reply_text(await build(day, admin_id), parse_mode=ParseMode.HTML)
     return cmd_stats

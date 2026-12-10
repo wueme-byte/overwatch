@@ -42,6 +42,9 @@ services:
   bot:
     build: .
     command: python -m bot.main
+    # статистика посетителей (stats.py) — data/stats.db: API пишет, бот читает для сводки
+    volumes:
+      - ${DATA_DIR:-./data}:/data
     env_file: .env
     environment:
       - HTTPS_PROXY=

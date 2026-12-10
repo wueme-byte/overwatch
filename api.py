@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import catalog
 import net
 import sprites
+import stats
 from common import orchestrator, redis
 from fetchers.telegram import telegram_market
 from floor import floor_loop
@@ -30,6 +31,16 @@ from warm import warm_loop
 
 setup_logging()
 log = logging.getLogger("api")
+
+
+async def _stats_cleanup_loop():
+    """Раз в сутки — убрать статистику старше stats.KEEP_DAYS."""
+    while True:
+        try:
+            await asyncio.to_thread(stats.cleanup)
+        except Exception as e:
+            log.warning(f"stats cleanup: {type(e).__name__}: {e!r}")
+        await asyncio.sleep(86400)
 
 
 @asynccontextmanager
@@ -44,6 +55,14 @@ async def lifespan(app: FastAPI):
         await load_supply_seed(redis)
     except Exception as e:
         log.warning(f"seed not loaded: {e}")
+    # статистика посетителей: из Redis в data/stats.db — один раз (stats.py)
+    try:
+        moved = await stats.migrate_from_redis(redis)
+        if moved:
+            log.info(f"stats: перенесено из Redis {moved}")
+    except Exception as e:
+        log.error(f"stats: перенос из Redis не удался: {type(e).__name__}: {e!r}")
+    stats_task = asyncio.create_task(_stats_cleanup_loop())
     # маркет внутри Telegram — до флора, чтобы первый же подсчёт его учёл.
     # Нет сессии — просто выключен (fetchers/telegram.py)
     await telegram_market.start()
@@ -60,6 +79,7 @@ async def lifespan(app: FastAPI):
     floor_task.cancel()
     warm_task.cancel()
     sprites_task.cancel()
+    stats_task.cancel()
     await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()
 

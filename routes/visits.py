@@ -5,7 +5,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import catalog
-from common import redis
 from config.settings import settings
 from stats import record as record_visit, verify_init_data
 
@@ -32,7 +31,7 @@ async def visit(body: Visit, request: Request):
         except HTTPException:
             return {"ok": True}  # незнакомую коллекцию в статистику не пишем
     try:
-        await record_visit(redis, body.event, collection, user, ip, request.headers.get("user-agent"))
+        await record_visit(body.event, collection, user, ip, request.headers.get("user-agent"))
     except Exception as e:
         log.warning(f"visit: {type(e).__name__}: {e!r}")
     return {"ok": True}
