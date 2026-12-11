@@ -1,4 +1,4 @@
-"""Наблюдатель слежек (watches.py): раз в TICK секунд проверяет коллекции, за которыми
+"""Наблюдатель слежек (watches.py): раз в SLOW_EVERY секунд (быстрые — FAST_EVERY) проверяет коллекции, за которыми
 кто-то следит, и бот пишет в чат о подходящих лотах (11.12.2026, переработан 12.12).
 
 Устройство — одна проверка на коллекцию для всех, кто за ней следит:
@@ -22,6 +22,13 @@
 шаги 1–6 — пункты 3–5 и первая сводка; шаги 7–10 — пункты 1, 2, 6, 7.
 Отдельный процесс для наблюдателя отложен до сервера на 2 ГБ: второй процесс съел бы
 ~200 МБ и делил бы лимит GetGems с API (счётчик net.gg_slot живёт в памяти процесса).
+
+Шаг 12 — быстрые инструменты: у каждой коллекции свой интервал (`intervals`). Коллекции,
+за которыми следят инструменты из FAST_TOOLS, проверяются раз в FAST_EVERY секунд, остальные —
+раз в SLOW_EVERY; всё вместе укладывается в FP_PER_5MIN запросов первой страницы за 5 минут
+(лимит GetGems общий): кому не хватило — реже, первыми ускоряются коллекции, за которыми
+быстрыми инструментами следит больше людей. Проверки лотов перед отправкой — не больше
+VERIFY_PER_MIN в минуту на всех.
 """
 import asyncio
 import html
@@ -46,7 +53,10 @@ from watch_match import LotIndex, context, fits, matching
 
 log = logging.getLogger("Watch")
 
-TICK = 30                    # с — как часто проходим по коллекциям
+TICK = 5                     # с — как часто смотрим, каким коллекциям пора на проверку
+SLOW_EVERY = 30              # с — обычная коллекция
+FAST_EVERY = 10              # с — коллекция, за которой следит быстрый инструмент (шаг 12)
+FAST_TOOLS = {"sniper", "model", "black"}   # где решают секунды; список меняется здесь
 FP_PER_5MIN = 120            # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
 MAX_SINGLE = 3               # больше подходящих за раз — одно сообщение-сводка
 MIN_DROP_PCT = Decimal("0.02")    # повтор по лоту — если подешевел хотя бы на 2 %…
@@ -54,7 +64,7 @@ MIN_DROP_TON = Decimal("0.1")     # …и хотя бы на 0.1 TON
 LOT_COOLDOWN = 600                # …и прошло 10 минут с прошлого сообщения о нём
 MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну слежку
 MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
-VERIFY_PER_PASS = 20              # проверок лотов (/nft) за один проход — бережём лимит GetGems
+VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
 VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
 PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
@@ -66,6 +76,8 @@ TG_API = "https://api.telegram.org/bot{token}/{method}"
 
 _fp_last: dict[str, float] = {}      # коллекция → когда брали её первую страницу
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
+_checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли
+_verified_at: list[float] = []       # когда делали проверки лотов (последняя минута)
 
 
 # ── о чём писать ─────────────────────────────────────────────────────────
@@ -105,15 +117,35 @@ def candidates(w: dict, found: list[NFTListing], memory: dict[str, dict], first:
 
 # ── откуда лоты ──────────────────────────────────────────────────────────
 
-def _fp_every(n_collections: int) -> float:
-    """Как часто брать первую страницу одной коллекции: TICK, а при многих — реже,
-    чтобы все вместе укладывались в FP_PER_5MIN запросов за 5 минут."""
-    return max(TICK, 300 * n_collections / FP_PER_5MIN)
+def intervals(groups: dict[str, list[dict]]) -> dict[str, float]:
+    """Как часто проверять каждую коллекцию (с). Все вместе — не больше FP_PER_5MIN запросов
+    первой страницы за 5 минут. Сначала всем SLOW_EVERY; что осталось от бюджета — быстрым
+    коллекциям, по убыванию числа быстрых слежек, до FAST_EVERY. Не хватает даже на
+    SLOW_EVERY — все поровну реже."""
+    if not groups:
+        return {}
+    slow_cost = 300 / SLOW_EVERY
+    if len(groups) * slow_cost > FP_PER_5MIN:
+        every = 300 * len(groups) / FP_PER_5MIN
+        return {name: every for name in groups}
+    out = {name: float(SLOW_EVERY) for name in groups}
+    room = FP_PER_5MIN - len(groups) * slow_cost
+    fast = sorted(((sum(w.get("tool", "sniper") in FAST_TOOLS for w in g), name) for name, g in groups.items()),
+                  reverse=True)
+    for count, name in fast:
+        if not count or room <= 0:
+            break
+        extra = min(room, 300 / FAST_EVERY - slow_cost)
+        out[name] = 300 / (slow_cost + extra)
+        room -= extra
+    return out
 
 
-async def _first_page(name: str, col_addr: str, n_collections: int) -> list[NFTListing]:
+async def _first_page(name: str, col_addr: str) -> list[NFTListing]:
+    """Первая страница GetGems. Расписание задаёт check_once (`intervals`); здесь — только
+    защита от двойного запроса подряд (например, слежку создали во время проверки)."""
     now = time.monotonic()
-    if now - _fp_last.get(name, 0) < _fp_every(n_collections) - 1:
+    if now - _fp_last.get(name, 0) < FAST_EVERY - 1:
         return _fp_lots.get(name, [])
     _fp_last[name] = now
     gg = GetGemsClient(net.session(), settings.GETGEMS_API_KEY)
@@ -128,7 +160,7 @@ async def _first_page(name: str, col_addr: str, n_collections: int) -> list[NFTL
     return lots
 
 
-async def _lots(name: str, n_collections: int) -> list[NFTListing]:
+async def _lots(name: str) -> list[NFTListing]:
     """Все известные лоты коллекции: полная выдача + свежая первая страница поверх."""
     token = net.gg_background.set(True)      # обновление полной выдачи — фон, уступает людям
     try:
@@ -138,7 +170,7 @@ async def _lots(name: str, n_collections: int) -> list[NFTListing]:
     col_addr = full[0].collection_address if full else ""
     by_addr = {lot.nft_address: lot for lot in full}
     if col_addr:
-        for lot in await _first_page(name, col_addr, n_collections):
+        for lot in await _first_page(name, col_addr):
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in by_addr.values() if not (hidden and is_hidden(lot, hidden))]
@@ -159,7 +191,7 @@ async def cheapest_now(name: str, models: list[str], backdrops: list[str], marke
     """Самый дешёвый подходящий лот прямо сейчас — порог режима «дешевле, чем сейчас»."""
     w = {"collection": name, "models": models, "backdrops": backdrops, "markets": markets,
          "mode": "any", "price": None, "tool": "sniper"}
-    lots = await _lots(name, 1)
+    lots = await _lots(name)
     col_addr = lots[0].collection_address if lots else ""
     idx = await asyncio.to_thread(LotIndex, lots)
     _, cheapest = matching(w, idx, await _telegram(w, col_addr))
@@ -273,7 +305,17 @@ async def _send(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIn
 
 # ── проход ───────────────────────────────────────────────────────────────
 
-async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict, budget: list[int]):
+def _verify_slot(now: float) -> bool:
+    """Можно ли сделать ещё одну проверку лота: не больше VERIFY_PER_MIN за последнюю минуту."""
+    while _verified_at and now - _verified_at[0] > 60:
+        _verified_at.pop(0)
+    if len(_verified_at) >= VERIFY_PER_MIN:
+        return False
+    _verified_at.append(now)
+    return True
+
+
+async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
     """Лоты GetGems/MRKT/Portals перед отправкой проверяем по /nft/<адрес>.
     → (можно писать, не прошли — продан/подорожал, не успели — лимит проверок за проход).
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
@@ -285,10 +327,9 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict, b
             continue
         addr = lot.nft_address
         if addr not in cache:
-            if budget[0] <= 0:
+            if not _verify_slot(time.monotonic()):
                 later.append(lot)
                 continue
-            budget[0] -= 1
             try:
                 cache[addr] = await _sale_price(net.session(), addr)
             except Exception as e:
@@ -323,7 +364,7 @@ class Plan:
     room: int = 0                     # сколько сообщений ещё можно этой слежке в этот час
 
 
-async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, budget: list[int], now: float) -> Plan:
+async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) -> Plan:
     first = w.get("checked_at") is None
     extra = await _telegram(w, col_addr)
     found, cheapest = await asyncio.to_thread(matching, w, idx, extra)
@@ -331,21 +372,21 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, budget: list
     cands = candidates(w, found, memory, first, now)
     plan = Plan(w=w, idx=idx, first=first, found=found, cheapest=cheapest)
     if cands:
-        plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache, budget)
+        plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache)
     if plan.ok:
         per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
         plan.room = MAX_PER_WATCH_HOUR - per_watch
     return plan
 
 
-async def _collection(name: str, group: list[dict], n_cols: int, cache: dict, budget: list[int], now: float) -> list[Plan]:
-    lots = await _lots(name, n_cols)
+async def _collection(name: str, group: list[dict], cache: dict, now: float) -> list[Plan]:
+    lots = await _lots(name)
     col_addr = lots[0].collection_address if lots else ""
     idx = await asyncio.to_thread(LotIndex, lots)
     plans = []
     for w in group:
         try:
-            plans.append(await _plan(w, idx, col_addr, cache, budget, now))
+            plans.append(await _plan(w, idx, col_addr, cache, now))
         except Exception as e:
             log.warning(f"слежка {w['id']}: {type(e).__name__}: {e!r}")
     return plans
@@ -379,18 +420,23 @@ async def check_once() -> int:
     for w in running:
         by_col[w["collection"]].append(w)
     cache: dict = {}
-    budget = [VERIFY_PER_PASS]
     sem = asyncio.Semaphore(PARALLEL)
+    # каким коллекциям пора: у каждой свой интервал (шаг 12 — быстрые инструменты)
+    every = intervals(by_col)
+    mono = time.monotonic()
+    due = {n: g for n, g in by_col.items() if mono - _checked.get(n, 0) >= every[n] - 0.5}
+    for n in due:
+        _checked[n] = mono
 
     async def one(name: str, group: list[dict]) -> list[Plan]:
         async with sem:
             try:
-                return await asyncio.wait_for(_collection(name, group, len(by_col), cache, budget, now), COLLECTION_TIMEOUT)
+                return await asyncio.wait_for(_collection(name, group, cache, now), COLLECTION_TIMEOUT)
             except Exception as e:
                 log.warning(f"{name}: {type(e).__name__}: {e!r}")
                 return []
 
-    plans = [p for ps in await asyncio.gather(*(one(n, g) for n, g in by_col.items())) for p in ps]
+    plans = [p for ps in await asyncio.gather(*(one(n, g) for n, g in due.items())) for p in ps]
 
     # очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки
     plans.sort(key=lambda p: (len(p.ok) > MAX_SINGLE, len(p.ok)))

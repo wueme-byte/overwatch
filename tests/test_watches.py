@@ -168,7 +168,7 @@ def test_lot_memory_and_message_log(db):
 def fake_watch_env(db, make_listing, monkeypatch):
     state = {"lots": [], "sent": [], "ok": True, "prices": {}}
 
-    async def fake_lots(name, n):
+    async def fake_lots(name):
         return state["lots"]
 
     async def fake_tg(w, col):
@@ -185,6 +185,8 @@ def fake_watch_env(db, make_listing, monkeypatch):
     monkeypatch.setattr(watcher, "_lots", fake_lots)
     monkeypatch.setattr(watcher, "_telegram", fake_tg)
     monkeypatch.setattr(watcher, "_send", fake_send)
+    monkeypatch.setattr(watcher, "intervals", lambda groups: {n: 0 for n in groups})   # каждый вызов — проверка
+    monkeypatch.setattr(watcher, "_verified_at", [])
     monkeypatch.setattr(firstpage, "_sale_price", fake_price)
     return state
 
@@ -327,3 +329,19 @@ def test_api_tool_watch(api, monkeypatch):
     asyncio.run(route.tool_state(route.ToolState(tool="model", active=False)))
     states = {x["tool"]: x["active"] for x in asyncio.run(route.list_watches(route.Auth()))["items"]}
     assert states == {"model": False, "black": True}
+
+
+def test_fast_tool_intervals():
+    def g(*tools):
+        return [{"tool": t} for t in tools]
+    # 2 коллекции с быстрыми инструментами — обе раз в 10 с (бюджет 120 / 5 мин)
+    assert watcher.intervals({"A": g("sniper"), "B": g("model")}) == {"A": 10, "B": 10}
+    # 5 быстрых: трём хватает на 10 с, четвёртой — 15 с, пятой — обычные 30 с; первыми — где больше слежек
+    five = {"A": g("sniper"), "B": g("sniper", "sniper"), "C": g("black"), "D": g("model"), "E": g("sniper")}
+    iv = watcher.intervals(five)
+    assert iv["B"] == 10 and sorted(iv.values()) == [10, 10, 10, 15, 30]
+    # медленный инструмент — обычные 30 с
+    assert watcher.intervals({"A": g("dip")}) == {"A": 30}
+    # коллекций больше, чем бюджет даже на 30 с — все поровну реже
+    many = {str(i): g("sniper") for i in range(13)}
+    assert set(watcher.intervals(many).values()) == {32.5}
