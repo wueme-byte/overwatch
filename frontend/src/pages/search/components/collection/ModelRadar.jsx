@@ -380,25 +380,36 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
           Clear
         </button>
       </div>
-      {showBlack && blacks.map(name => {
-        const on = blackPick.has(name)
-        return (
-          <button key={name} onClick={() => toggleBlack(name)} aria-pressed={on} aria-label={`${name} backdrop`} style={{
-            flex: 'none', width: 62, minHeight: short ? 36 : 46, borderRadius: 14, cursor: 'pointer', padding: '4px 2px',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-            background: on ? 'rgba(139,92,246,0.22)' : 'rgba(23,18,42,0.9)',
-            border: `1px solid ${on ? PURPLE : 'rgba(139,92,246,0.25)'}`, color: '#fff', fontFamily: 'inherit',
-          }}>
-            <i aria-hidden="true" style={{
-              width: 16, height: 16, borderRadius: 5, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              border: `1.5px solid ${on ? PURPLE : 'rgba(255,255,255,0.35)'}`, background: on ? PURPLE : 'transparent',
-            }}>
-              {on && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
-            </i>
-            <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{name}</span>
-          </button>
-        )
-      })}
+      {/* галочки чёрных фонов: одна узкая плашка в стиле соседней, в ней строчка на фон */}
+      {showBlack && (
+        <div style={{
+          flex: 'none', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '3px 4px',
+          minHeight: short ? 36 : 46, boxSizing: 'border-box', borderRadius: 16,
+          background: 'rgba(23,18,42,0.9)', border: '1px solid rgba(139,92,246,0.25)',
+        }}>
+          {blacks.map(name => {
+            const on = blackPick.has(name)
+            return (
+              <button key={name} onClick={() => toggleBlack(name)} aria-pressed={on} aria-label={`${name} backdrop`} style={{
+                flex: 1, display: 'flex', alignItems: 'center', gap: 7, padding: '0 8px', border: 0, background: 'none',
+                cursor: 'pointer', fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent',
+              }}>
+                <i aria-hidden="true" style={{
+                  width: 14, height: 14, flex: 'none', borderRadius: '50%', boxSizing: 'border-box',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background .15s, border-color .15s',
+                  border: `1.25px solid ${on ? PURPLE : 'rgba(255,255,255,0.32)'}`, background: on ? PURPLE : 'transparent',
+                }}>
+                  {on && <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                </i>
+                <span style={{
+                  fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', transition: 'color .15s',
+                  color: on ? '#fff' : 'rgba(255,255,255,0.55)',
+                }}>{name}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       </div>}
       <button onClick={() => onApply(pickedList, showBlack && blackChanged ? blacks.filter(b => blackPick.has(b)) : undefined)} style={{
         flexShrink: 0, marginTop: short ? 6 : 10, width: '100%', padding: short ? 11 : 15, borderRadius: 16, border: 'none', cursor: 'pointer',
