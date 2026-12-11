@@ -11,10 +11,15 @@ LotIndex — лоты одной коллекции, разложенные од
   black  — Black hunter: лот на выбранном чёрном фоне (backdrops) не дороже флора коллекции
            на params.over %. Флор коллекции — третий по цене лот (один подставной или
            сгоревший «призрак» его не сбивает, см. разбор уведомлений).
+  rares  — Rares: модель редкостью ≤ params.rarity_max % (или крафтовая, params.crafted)
+           не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
+  numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
+  dip    — Floor break: не про лоты, а про флор коллекции — считает watcher (_dip).
 
 context() — «почему пришло» для сообщения (шаг 7): на сколько дешевле флора модели или
 коллекции и сколько таких в продаже.
 """
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -27,7 +32,8 @@ TOP_N = 300           # у слежки смотрим столько самых
 class LotIndex:
     """Лоты коллекции в TON, по цене; плюс по модели и по фону."""
 
-    def __init__(self, lots: list[NFTListing]):
+    def __init__(self, lots: list[NFTListing], rarity: dict[str, str] | None = None):
+        self.rarity = rarity or {}       # модель → «3%» или «Rare» (крафтовая); для Rares
         self.lots = sorted((lot for lot in lots if lot.currency == "TON"), key=lambda lot: lot.price_ton)
         self.by_model: dict[str, list[NFTListing]] = defaultdict(list)
         self.by_backdrop: dict[str, list[NFTListing]] = defaultdict(list)
@@ -60,6 +66,36 @@ def _pct(v: str | int | float | None, default: str) -> Decimal:
         return Decimal(default.rstrip("%")) / 100
 
 
+_NUM = re.compile(r"#(\d+)")
+
+
+def number_of(lot: NFTListing) -> int | None:
+    m = _NUM.search(lot.name or "")
+    return int(m.group(1)) if m else None
+
+
+def special_number(n: int, patterns: list[str]) -> bool:
+    """Особый номер: #1–#100, повторы (777, 1111), круглые тысячи (1000, 5000), зеркальные (1221, 12321)."""
+    s = str(n)
+    return (("#1–#100" in patterns and n <= 100)
+            or ("777-style" in patterns and len(s) >= 3 and len(set(s)) == 1)
+            or ("Round 1000s" in patterns and n >= 1000 and n % 1000 == 0)
+            or ("Mirror 1221" in patterns and len(s) >= 4 and s == s[::-1] and len(set(s)) > 1))
+
+
+def rarity_pct(idx: LotIndex, model: str | None) -> tuple[float | None, bool]:
+    """(редкость модели в %, крафтовая ли)."""
+    r = idx.rarity.get(model or "")
+    if not r:
+        return None, False
+    if not r.rstrip().endswith("%"):
+        return None, True                    # «Rare» и т. п. — крафтовая
+    try:
+        return float(r.rstrip("%").replace(",", ".")), False
+    except ValueError:
+        return None, False
+
+
 def _base(w: dict, idx: LotIndex) -> list[NFTListing]:
     """Кандидаты по фильтрам слежки, без условия цены (дешёвые первыми)."""
     tool = w.get("tool", "sniper")
@@ -88,6 +124,16 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
         return floor is not None and lot.price_ton <= floor * (1 - _pct(p.get("under"), "8%"))
     if tool == "black":
         return idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "20%"))
+    if tool == "rares":
+        pct, crafted = rarity_pct(idx, lot.model)
+        rare = crafted if p.get("crafted") else (pct is not None and pct <= float(p.get("rarity_max") or 1))
+        return rare and idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "30%"))
+    if tool == "numbers":
+        n = number_of(lot)
+        return (n is not None and special_number(n, p.get("patterns") or [])
+                and lot.price_ton <= Decimal(str(p.get("max_price") or 0)))
+    if tool == "dip":
+        return False
     if w["price"] is None or w["mode"] == "any":
         return True
     limit = Decimal(str(w["price"]))
@@ -112,9 +158,11 @@ def matching(w: dict, idx: LotIndex, extra: list[NFTListing] | None = None) -> t
 def context(w: dict, lot: NFTListing, idx: LotIndex) -> dict:
     """Цифры для строки «почему пришло»: флор модели или коллекции и сколько в продаже."""
     out: dict = {}
-    if w.get("tool") == "black":
+    if w.get("tool") in ("black", "rares"):
         if idx.floor:
             out["vs_floor"] = ((lot.price_ton - idx.floor) / idx.floor * 100, idx.floor)
+        if w.get("tool") == "rares":
+            out["rarity"] = idx.rarity.get(lot.model or "")
         return out
     floor = idx.model_floor(lot)
     if floor:

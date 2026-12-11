@@ -22,6 +22,14 @@ function line(w) {
     return `any model · ${w.params?.under ?? 8}% under its model floor${w.params?.min_lots ? ' · 3+ on sale' : ''}`
   }
   if (w.tool === 'black') return `${w.backdrops.join(', ')} · ≤ floor +${w.params?.over ?? 20}%`
+  if (w.tool === 'rares') {
+    return `${w.params?.crafted ? 'crafted models' : `rarity ≤ ${w.params?.rarity_max ?? 1}%`} · ≤ floor +${w.params?.over ?? 30}%`
+  }
+  if (w.tool === 'numbers') return `${(w.params?.patterns || []).join(', ')} · ≤ ${fmt(w.params?.max_price ?? 0)} TON`
+  if (w.tool === 'dip') {
+    const win = { 900: '15 min', 3600: '1 hour', 86400: '24 hours' }[w.params?.window] || '1 hour'
+    return `floor drops ${w.params?.drop ?? 10}% within ${win}`
+  }
   const cond = w.mode === 'price' ? `≤ ${fmt(w.price)} TON`
     : w.mode === 'cheaper' && w.price ? `under ${fmt(w.price)} TON` : 'any new lot'
   return `${listText(w.models, 'any model')} · ${listText(w.backdrops, 'any backdrop')} · ${cond}`

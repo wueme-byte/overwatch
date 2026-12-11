@@ -1,6 +1,6 @@
 /* Оружейная: четыре инструмента — четыре слота 1–4, над ними характеристики выбранного.
-   ПОКА ЗАГЛУШКА: инструментов в приложении ещё нет, поэтому статус у всех «SOON»,
-   а цифры на полосках — как задумано, не работающие настройки. Всё бесплатно. */
+   11.12: все четыре инструмента работают (Sniper, Rares, Model floor, Numbers — наблюдатель на
+   сервере), статус «LIVE»; настраиваются в Equipment. Цифры на полосках — как работают. Всё бесплатно. */
 
 import { TOOLS } from './tools'
 import Dec from './Dec'
@@ -26,7 +26,7 @@ export function Weapon({ t }) {
       <div className="hql-wh">
         <Icon k={t.i} color={t.c} size={26} />
         <div className="t"><b><Dec text={t.n} delay={1600} /></b><small>{t.d}</small></div>
-        <span className="mk" style={{ color: t.c }}>SOON</span>
+        <span className="mk" style={{ color: t.c }}>LIVE</span>
       </div>
       <div className="hql-bars">
         {t.bars.map(b => [
@@ -35,7 +35,7 @@ export function Weapon({ t }) {
           <em key={b[0] + 'v'}>{b[2]}</em>,
         ])}
       </div>
-      <div className="hql-wn">In development · free for everyone.</div>
+      <div className="hql-wn">Live · free · set it up in Equipment.</div>
     </div>
   )
 }

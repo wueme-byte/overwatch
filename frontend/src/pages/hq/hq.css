@@ -261,3 +261,30 @@
 @media (prefers-reduced-motion: reduce) {
   .hq-wave, .hqr-spin, .hq-load .hq-lb { animation: none; }
 }
+
+/* Оверватчи в Portfolio (components/Overwatches.jsx, 11.12): строки со срезанными углами,
+   цвет — инструмента (--c), глаз справа — пауза / включить */
+.hqo-list { display: flex; flex-direction: column; gap: 7px; }
+.hqo {
+  display: flex; align-items: center; gap: 6px; padding-right: 4px;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent); background: rgba(255,255,255,.02);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: background .25s, border-color .25s;
+}
+.hqo.on { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 7%, transparent); }
+.hqo-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 10px 0 10px 12px;
+  background: none; border: 0; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.hqo-main svg { flex: none; }
+.hqo-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hqo-t b { font: 700 12.5px 'Chakra Petch', sans-serif; letter-spacing: .08em; color: #e8efe9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hqo:not(.on) .hqo-t b { color: #94a3a0; }
+.hqo-t small { font: 500 10.5px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hqo-eye { flex: none; width: 44px; height: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hqo-empty {
+  width: 100%; padding: 12px; cursor: pointer; text-align: left; color: #94a3a0;
+  font: 500 11px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .02em;
+  background: none; border: 1px dashed rgba(52,224,122,.35);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}

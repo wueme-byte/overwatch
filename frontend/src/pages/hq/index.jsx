@@ -10,6 +10,7 @@ import { TOOLS } from './components/tools'
 import Dec from './components/Dec'
 import GiftList from './components/GiftList'
 import Intel from './components/Intel'
+import Overwatches from './components/Overwatches'
 import { collectionSlices, giftColor } from './fmt'
 import './hq.css'
 
@@ -176,6 +177,9 @@ export default function Hq() {
             <span className="hq-lb">{failed ? 'CONNECTION LOST · TRY AGAIN LATER' : 'DECRYPTING…'}</span>
           </div>
         )}
+
+        {/* твои оверватчи — над оружейной (11.12) */}
+        <Overwatches onOpenEquipment={openEquipment} onOpenSearch={() => navigate('/search')} />
 
         <div className="hq-sh">
           <Dec className="hq-lb" text="EQUIPMENT" delay={1500} />

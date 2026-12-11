@@ -32,6 +32,7 @@ VERIFY_PER_MIN в минуту на всех.
 """
 import asyncio
 import html
+import json
 import logging
 import time
 from collections import defaultdict
@@ -49,14 +50,14 @@ from config.settings import settings
 from fetchers.getgems import GetGemsClient
 from live import hidden_set, is_hidden
 from models import NFTListing
-from watch_match import LotIndex, context, fits, matching
+from watch_match import LotIndex, context, fits, matching, number_of
 
 log = logging.getLogger("Watch")
 
 TICK = 5                     # с — как часто смотрим, каким коллекциям пора на проверку
 SLOW_EVERY = 30              # с — обычная коллекция
 FAST_EVERY = 10              # с — коллекция, за которой следит быстрый инструмент (шаг 12)
-FAST_TOOLS = {"sniper", "model", "black"}   # где решают секунды; список меняется здесь
+FAST_TOOLS = {"sniper", "model", "black", "rares", "numbers"}   # где решают секунды; список меняется здесь
 FP_PER_5MIN = 120            # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
 MAX_SINGLE = 3               # больше подходящих за раз — одно сообщение-сводка
 MIN_DROP_PCT = Decimal("0.02")    # повтор по лоту — если подешевел хотя бы на 2 %…
@@ -70,7 +71,8 @@ PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
 KYIV = ZoneInfo("Europe/Kyiv")
 WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
-TOOL_NAMES = {"model": "Model floor", "black": "Black hunter"}
+TOOL_NAMES = {"model": "Model floor", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor break"}
+DIP_REPEAT = 6 * 3600        # Floor break: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
 APP_LINK = "https://t.me/Overwatch_Gifts_bot?startapp={param}&mode=fullscreen"
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 
@@ -78,6 +80,7 @@ _fp_last: dict[str, float] = {}      # коллекция → когда бра�
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 _checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли
 _verified_at: list[float] = []       # когда делали проверки лотов (последняя минута)
+_floors: dict[str, list[tuple[float, Decimal]]] = {}   # коллекция → [(время, флор)] за сутки (Floor break)
 
 
 # ── о чём писать ─────────────────────────────────────────────────────────
@@ -219,6 +222,12 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
         pct, floor = ctx["vs_floor"]
         bg = lot.attributes.get("Backdrop") or ""
         return f"{html.escape(bg)} · " + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor))
+    if w.get("tool") == "rares" and "vs_floor" in ctx:
+        pct, floor = ctx["vs_floor"]
+        return (t(lang, "rare", rarity=html.escape(ctx.get("rarity") or "?")) + " · "
+                + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor)))
+    if w.get("tool") == "numbers":
+        return t(lang, "special", n=number_of(lot), p=_num(Decimal(str((w.get("params") or {}).get("max_price") or 0))))
     if w["mode"] == "cheaper" and w["price"] is not None:
         was = Decimal(str(w["price"]))
         return t(lang, "cheaper", was=_num(was), pct=f"{(lot.price_ton - was) / was * 100:.1f}")
@@ -234,7 +243,7 @@ def _why(w: dict, ctx: dict) -> str:
     if w.get("tool", "sniper") == "sniper" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
-    if w.get("tool") != "black" and ctx.get("on_sale"):
+    if w.get("tool") not in ("black", "rares") and ctx.get("on_sale"):
         parts.append(t(lang, "on_sale", n=ctx["on_sale"]))
     return " · ".join(parts)
 
@@ -382,14 +391,84 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
 async def _collection(name: str, group: list[dict], cache: dict, now: float) -> list[Plan]:
     lots = await _lots(name)
     col_addr = lots[0].collection_address if lots else ""
-    idx = await asyncio.to_thread(LotIndex, lots)
+    rarity = {}
+    if any(w.get("tool") == "rares" for w in group):
+        try:
+            rarity = await redis.hgetall(f"nft:rarity:{name}")     # модель → «3%» / «Rare» (rarity.py)
+        except Exception as e:
+            log.warning(f"редкость {name}: {type(e).__name__}")
+    idx = await asyncio.to_thread(LotIndex, lots, rarity)
+    _note_floor(name, idx.floor, now)
     plans = []
     for w in group:
         try:
+            if w.get("tool") == "dip":
+                await _dip(w, name, idx, now)          # Floor break — не про лоты, про флор
+                continue
             plans.append(await _plan(w, idx, col_addr, cache, now))
         except Exception as e:
             log.warning(f"слежка {w['id']}: {type(e).__name__}: {e!r}")
     return plans
+
+
+# ── Floor break: флор коллекции резко упал ──────────────────────────────
+
+def _note_floor(name: str, floor: Decimal | None, now: float) -> None:
+    """Запомнить флор коллекции (не чаще раза в минуту, за последние сутки)."""
+    if floor is None:
+        return
+    pts = _floors.setdefault(name, [])
+    if not pts or now - pts[-1][0] >= 60:
+        pts.append((now, floor))
+    while pts and now - pts[0][0] > 86400:
+        pts.pop(0)
+
+
+def dip_event(points: list[tuple[float, Decimal]], window: int, drop: int, now: float) -> tuple[Decimal, Decimal] | None:
+    """(пик за окно, флор сейчас), если флор упал от пика на drop % и больше; иначе None.
+    Истории должно быть хотя бы на половину окна (после перезапуска сервера — подождём)."""
+    inside = [(ts, f) for ts, f in points if now - ts <= window]
+    if len(inside) < 2 or now - inside[0][0] < min(window, 3600) / 2:
+        return None
+    peak, cur = max(f for _, f in inside), inside[-1][1]
+    if peak > 0 and (peak - cur) / peak * 100 >= drop:
+        return peak, cur
+    return None
+
+
+async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
+    p = w.get("params") or {}
+    window, drop = int(p.get("window") or 3600), int(p.get("drop") or 10)
+    ev = dip_event(_floors.get(name, []), window, drop, now)
+    if not ev:
+        return
+    peak, cur = ev
+    key = f"dip:{w['id']}"
+    last = json.loads(await asyncio.to_thread(watches.meta_get, key) or "null")
+    # тот же провал второй раз не шлём: только через DIP_REPEAT или если флор ушёл ещё на drop % ниже
+    if last and now - last["t"] < DIP_REPEAT and cur > Decimal(str(last["floor"])) * (1 - Decimal(drop) / 100):
+        return
+    per_watch, per_user = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
+    if per_watch >= MAX_PER_WATCH_HOUR or per_user >= MAX_PER_USER_HOUR:
+        return
+    lang = w.get("lang")
+    pct = (peak - cur) / peak * 100
+    text = (f"👁 <b>{html.escape(name)}</b> · {TOOL_NAMES['dip']}\n"
+            f"<b>{t(lang, 'dip_title', pct=f'{pct:.1f}', window=t(lang, f'w{window}'))}</b>\n"
+            + t(lang, "dip_line", was=_num(peak), now=_num(cur)))
+    r = await _bot("sendMessage", {"chat_id": w["user_id"], "text": text, "parse_mode": "HTML",
+                                   "reply_markup": _buttons(w, None)})
+    if r.get("error_code") == 403:
+        await asyncio.to_thread(watches.block_user, w["user_id"])
+        return
+    if not r.get("ok"):
+        log.warning(f"Floor break {w['id']}: {r.get('error_code')} {r.get('description')}")
+        return
+    await asyncio.to_thread(watches.meta_set, key, json.dumps({"t": now, "floor": float(cur)}))
+    await asyncio.to_thread(watches.log_message, w["user_id"], w["id"], now)
+    await asyncio.to_thread(watches.hit, w["id"], 1)
+    await asyncio.to_thread(watches.log_hits, w["id"], w["user_id"],
+                            [(f"{name} floor −{pct:.1f}%", float(cur), "", "")], now)
 
 
 async def _finish(plan: Plan, batches: list[list[NFTListing]], now: float) -> None:

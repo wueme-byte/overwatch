@@ -36,8 +36,8 @@ class NewWatch(Auth):
     markets: list[str] = Field(default_factory=lambda: list(watches.MARKETS), max_length=5)
     mode: str = Field("tool", pattern="^(cheaper|price|any|tool)$")
     price: float | None = Field(None, gt=0, lt=1_000_000)   # только для mode=price
-    tool: str = Field("sniper", pattern="^(sniper|model|black)$")
-    params: dict = Field(default_factory=dict)              # model: under, min_lots · black: over
+    tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip)$")
+    params: dict = Field(default_factory=dict)              # настройки инструмента, см. _tool_params
 
 
 class WatchState(Auth):
@@ -45,7 +45,7 @@ class WatchState(Auth):
 
 
 class ToolState(Auth):
-    tool: str = Field(..., pattern="^(sniper|model|black)$")
+    tool: str = Field(..., pattern="^(sniper|model|black|rares|numbers|dip)$")
     active: bool
 
 
@@ -80,6 +80,29 @@ def _tool_params(tool: str, params: dict) -> dict:
                 "min_lots": 0 if str(min_lots).lower().startswith("any") else 3}
     if tool == "black":
         return {"over": _percent(params.get("over"), (10, 20, 30), 20)}
+    if tool == "rares":
+        r = str(params.get("rarity", "≤ 1%"))
+        crafted = r.lower().startswith("craft")
+        try:
+            rmax = float(r.replace("≤", "").replace("%", "").replace(",", ".").strip())
+        except ValueError:
+            rmax = 1.0
+        return {"rarity_max": None if crafted else min(max(rmax, 0.1), 5.0), "crafted": crafted,
+                "over": _percent(params.get("over"), (10, 30, 50), 30)}
+    if tool == "numbers":
+        allowed = ("#1–#100", "777-style", "Round 1000s", "Mirror 1221")
+        patterns = [p for p in (params.get("patterns") or []) if p in allowed] or ["#1–#100", "777-style"]
+        try:
+            max_price = float(str(params.get("maxPrice", params.get("max_price", ""))).replace(",", "."))
+        except ValueError:
+            max_price = 0
+        if not 0 < max_price < 1_000_000:
+            raise HTTPException(status_code=422, detail="Set your max price")
+        return {"patterns": patterns, "max_price": round(max_price, 4)}
+    if tool == "dip":
+        windows = {"15 min": 900, "1 hour": 3600, "24 hours": 86400}
+        return {"drop": _percent(params.get("drop"), (5, 10, 20), 10),
+                "window": windows.get(str(params.get("window")), 3600)}
     return {}
 
 

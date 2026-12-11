@@ -345,3 +345,45 @@ def test_fast_tool_intervals():
     # коллекций больше, чем бюджет даже на 30 с — все поровну реже
     many = {str(i): g("sniper") for i in range(13)}
     assert set(watcher.intervals(many).values()) == {32.5}
+
+
+def test_rares_and_numbers_tools(make_listing):
+    from watch_match import special_number
+    lots = [lot(make_listing, "a", "10"), lot(make_listing, "b", "10.2"), lot(make_listing, "c", "10.5"),
+            lot(make_listing, "r1", "12", model="Dark Knight"), lot(make_listing, "r2", "20", model="Dark Knight"),
+            lot(make_listing, "cr", "13", model="Glitch")]
+    idx = LotIndex(lots, {"Pink Crush": "3%", "Dark Knight": "0.1%", "Glitch": "Rare"})
+    rw = W(tool="rares", mode="tool", params={"rarity_max": 1.0, "crafted": False, "over": 30})
+    assert [x.nft_address for x in matching(rw, idx)[0]] == ["r1"]          # 12 ≤ 10.5×1.3; 20 — дорого
+    cw = {**rw, "params": {"crafted": True, "over": 30}}
+    assert [x.nft_address for x in matching(cw, idx)[0]] == ["cr"]
+    assert special_number(7, ["#1–#100"]) and special_number(777, ["777-style"]) and special_number(5000, ["Round 1000s"])
+    assert special_number(1221, ["Mirror 1221"]) and not special_number(1111, ["Mirror 1221"])
+    assert not special_number(1234, ["#1–#100", "777-style", "Round 1000s", "Mirror 1221"])
+    nums = [make_listing(uid=f"x:{n}", nft_address=str(n), name=f"Bonded Ring #{n}", price_ton=Decimal(p))
+            for n, p in ((777, "20"), (778, "5"), (42, "30"), (3000, "9"))]
+    nw = W(tool="numbers", mode="tool", params={"patterns": ["777-style", "#1–#100", "Round 1000s"], "max_price": 25})
+    assert [x.nft_address for x in matching(nw, LotIndex(nums))[0]] == ["3000", "777"]
+
+
+def test_floor_break_event():
+    pts = [(0, Decimal("10")), (1200, Decimal("10.2")), (2400, Decimal("9.6")), (3500, Decimal("9.0"))]
+    peak, cur = watcher.dip_event(pts, 3600, 10, 3500)
+    assert (peak, cur) == (Decimal("10.2"), Decimal("9.0"))                 # −11.8 %
+    assert watcher.dip_event(pts, 3600, 20, 3500) is None
+    assert watcher.dip_event(pts[-2:], 3600, 10, 3500) is None              # истории меньше половины окна
+
+
+def test_api_new_tools(api, monkeypatch):
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    n = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="numbers",
+                                                      params={"patterns": ["777-style", "bogus"], "maxPrice": "25,5"})))
+    assert n["params"] == {"patterns": ["777-style"], "max_price": 25.5}
+    with pytest.raises(HTTPException):
+        asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="numbers", params={})))
+    d = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="dip",
+                                                      params={"drop": "20%", "window": "15 min"})))
+    assert d["params"] == {"drop": 20, "window": 900}
+    r = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares",
+                                                      params={"rarity": "≤ 0.5%", "over": "50%"})))
+    assert r["params"] == {"rarity_max": 0.5, "crafted": False, "over": 50}

@@ -30,7 +30,7 @@ import time
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 10
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
-TOOLS = ("sniper", "model", "black")
+TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip")
 MARKETS = ("GetGems", "MRKT", "Portals", "Fragment", "Telegram")
 
 SCHEMA = """

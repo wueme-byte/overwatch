@@ -6,7 +6,8 @@
 //   config  — поля настройки: collection (выбор коллекции, all — можно «все»),
 //             chips (одно из), multi (несколько из), price (своя цена в TON)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
-//   server  — у инструмента есть наблюдатель на сервере (12.12: Model floor, Black hunter):
+//   server  — у инструмента есть наблюдатель на сервере (12.12: Model floor, Black hunter,
+//             Rares, Numbers, Floor break; Arbitrage — когда будут комиссии маркетов):
 //             Deploy создаёт настоящую слежку; у остальных настройки пока только в телефоне
 // Серверной части пока нет ни у кого, кроме Sniper (это и есть «Overwatch this search»):
 // остальные сохраняют настройки и включаются, когда для них появится наблюдатель.
@@ -48,6 +49,7 @@ export const TOOL_INFO = {
     about: 'Pings you when a rare model shows up close to the collection floor.',
     steps: ['We know how rare every model is', 'A rare model is listed near the floor', 'The bot pings with its rarity and price'],
     example: ['Myth Mask #9001 · Dark Knight 0.1%', '13.10 TON · floor 11.99 (+9%)'],
+    server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'rarity', label: 'Rarity', type: 'chips', options: ['≤ 0.5%', '≤ 1%', '≤ 2%', 'Crafted'], value: '≤ 1%' },
@@ -71,8 +73,9 @@ export const TOOL_INFO = {
     about: 'Pings you when a collection floor drops fast — someone is dumping, buy the dip.',
     steps: ['We watch every collection floor', 'It drops by your % within your window', 'The bot pings with the new floor'],
     example: ['Vice Creams floor 7.90 → 6.95', '−12% in the last hour'],
+    server: true,
     config: [
-      { key: 'collection', label: 'Collections', type: 'collection', all: true },
+      { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'drop', label: 'Floor drops by', type: 'chips', options: ['5%', '10%', '20%'], value: '10%' },
       { key: 'window', label: 'Within', type: 'chips', options: ['15 min', '1 hour', '24 hours'], value: '1 hour' },
     ],
@@ -81,8 +84,9 @@ export const TOOL_INFO = {
     about: 'Pings you when a gift with a special number is listed — #1, #777, #1000 and the like.',
     steps: ['You pick the number patterns', 'A lot with that number shows up', 'The bot pings with its number and price'],
     example: ['Bonded Ring #777', '24.0 TON · floor 21.5'],
+    server: true,
     config: [
-      { key: 'collection', label: 'Collections', type: 'collection', all: true },
+      { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'patterns', label: 'Numbers', type: 'multi', options: ['#1–#100', '777-style', 'Round 1000s', 'Mirror 1221'], value: ['#1–#100', '777-style'] },
       { key: 'maxPrice', label: 'At most', type: 'price' },
     ],
