@@ -172,12 +172,15 @@ async def trusted_items(redis, listings, addresses: list[str]) -> list[dict]:
 
 async def _fetch_history(col_addr: str) -> dict[str, str]:
     """Последнее событие по каждому подарку из ~100 свежих событий коллекции."""
+    await net.gg_slot()
     async with net.session().get(
         f"{GETGEMS_API}/collection/history/{col_addr}",
         params={"limit": 100}, headers=net.gg_headers(),
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
         if not resp.ok:
+            if resp.status == 429:
+                net.gg_429()
             log.warning(f"история {col_addr[:10]}...: HTTP {resp.status}")
             return {}
         data = await resp.json()

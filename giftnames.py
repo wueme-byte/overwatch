@@ -39,6 +39,7 @@ async def fetch_gift_names(session: aiohttp.ClientSession) -> dict[str, str]:
 async def gift_from_getgems(session: aiohttp.ClientSession, address: str) -> str | None:
     """Запасной путь: имя подарка из имени любого лота коллекции."""
     try:
+        await net.gg_slot()
         async with session.get(f"{GETGEMS_API}/nfts/on-sale/{address}", params={"limit": 1},
                                headers=net.gg_headers(), timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status != 200:

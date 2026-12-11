@@ -78,9 +78,11 @@ async def _on_sale_page(session: aiohttp.ClientSession, address: str, cursor: st
     if cursor:
         params["after"] = cursor
     for attempt in range(3):
+        await net.gg_slot()
         async with session.get(f"{GETGEMS_API}/nfts/on-sale/{address}", params=params,
                                headers=net.gg_headers(), timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status == 429:
+                net.gg_429()
                 await asyncio.sleep(5 * (attempt + 1))
                 continue
             if resp.status != 200:
@@ -150,6 +152,7 @@ async def get_all(redis: Redis) -> dict[str, float]:
 
 
 async def floor_loop(redis: Redis, get_collections) -> None:
+    net.gg_background.set(True)   # фон: уступает лимит GetGems людям (net.gg_slot)
     while True:
         try:
             cols = await get_collections()

@@ -84,11 +84,14 @@ def _ton_price(item: dict) -> str | None:
 async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list[str], float | None, dict]:
     """(адреса NFT на первой странице, граница — ключ из курсора (None — страница последняя),
     цены в TON {адрес: '7.65'})."""
+    await net.gg_slot()
     async with session.get(
         f"{GETGEMS_API}/nfts/on-sale/{col_addr}",
         params={"limit": 100}, headers=net.gg_headers(),
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
+        if resp.status == 429:
+            net.gg_429()
         resp.raise_for_status()
         data = await resp.json()
     response = data.get("response") or {}
@@ -106,10 +109,13 @@ async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list
 
 async def _sale_price(session: aiohttp.ClientSession, addr: str) -> str | None:
     """Текущая цена лота по /nft/<адрес>; None — уже не продаётся (или не в TON)."""
+    await net.gg_slot()
     async with session.get(
         f"{GETGEMS_API}/nft/{addr}", headers=net.gg_headers(),
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
+        if resp.status == 429:
+            net.gg_429()
         resp.raise_for_status()
         data = await resp.json()
     return _ton_price(data.get("response") or {})

@@ -118,6 +118,7 @@ class GetGemsClient:
             if cursor:
                 params["after"] = cursor
 
+            await net.gg_slot()
             async with self.session.get(
                 f"{GETGEMS_API}/gifts/collections",
                 params=params,
@@ -200,6 +201,7 @@ class GetGemsClient:
             if cursor:
                 params["after"] = cursor
             async with self._sem():
+                await net.gg_slot()
                 async with self.session.get(
                     f"{GETGEMS_API}/nfts/on-sale/{collection_address}",
                     params=params,
@@ -207,6 +209,7 @@ class GetGemsClient:
                     timeout=aiohttp.ClientTimeout(total=15),
                 ) as resp:
                     if resp.status == 429:
+                        net.gg_429()
                         wait = 5 * (2 ** retry_count)
                         log.warning(f"429 rate limit, waiting {wait}s (attempt {retry_count + 1})")
                         retry_count += 1

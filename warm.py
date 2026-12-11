@@ -13,6 +13,8 @@ MAX_HQ): при каждой загрузке считается флор по �
 """
 import asyncio
 import logging
+
+import net
 log = logging.getLogger("Warm")
 
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
@@ -33,6 +35,7 @@ async def _hq_collections(redis) -> list[str]:
 
 
 async def warm_loop(orchestrator):
+    net.gg_background.set(True)   # фон: уступает лимит GetGems людям (net.gg_slot)
     await asyncio.sleep(15)  # дать API подняться
     while True:
         for name in WARM_COLLECTIONS + await _hq_collections(orchestrator.redis):
