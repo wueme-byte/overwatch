@@ -114,7 +114,6 @@ export default function Equipment() {
           </svg>
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <b style={{ fontSize: 14, color: '#fff' }}>Your Portfolio</b>
-            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Tools will watch the gifts you hold</span>
           </span>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#34e07a' }}>OPEN ›</span>
         </button>
