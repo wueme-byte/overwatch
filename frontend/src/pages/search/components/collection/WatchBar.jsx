@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   MARKETS, askWriteAccess, canWatch, createWatch, deleteWatch, listWatches, sameSearch, setWatchActive,
 } from '../../../../api/watches'
 import { EyeGlyph } from '../../../equipment/Eye'
+import useSheetDrag from '../../../../hooks/useSheetDrag'
 
 // «Следить» (11.12.2026, макет «Следить: как это работает»): кнопка внизу экрана коллекции
 // сохраняет ровно этот поиск (коллекция + модели + фоны) как слежку; сервер проверяет её
@@ -115,6 +116,9 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [muted, setMuted] = useState(false)           // человек не разрешил боту писать
+  const sheetRef = useRef(null)
+  const backdropRef = useRef(null)
+  useSheetDrag(sheetRef, onClose, backdropRef)        // смахнуть вниз — закрыть (за любое место)
 
   const priceNum = Number(String(price).replace(',', '.'))
   const ready = mode && markets.length && (mode !== 'price' || priceNum > 0) && !busy
@@ -146,8 +150,11 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 40 }}>
-      <button aria-label="Close" onClick={onClose} style={{ position: 'absolute', inset: 0, border: 0, background: 'rgba(0,0,0,.6)' }} />
-      <div className="page-enter" style={{
+      <button ref={backdropRef} aria-label="Close" onClick={onClose} style={{ position: 'absolute', inset: 0, border: 0, background: 'rgba(0,0,0,.6)' }} />
+      {/* выезд снизу без fill-mode: иначе анимация держала бы transform, и шторку нельзя было бы тянуть */}
+      <style>{'@keyframes ow-watch-up { from { transform: translateY(100%) } to { transform: translateY(0) } }'}</style>
+      <div ref={sheetRef} style={{
+        animation: 'ow-watch-up .28s cubic-bezier(.2,.8,.2,1)', overscrollBehavior: 'contain',
         position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88svh', overflowY: 'auto',
         borderRadius: '24px 24px 0 0', background: '#13121b', borderTop: '1px solid rgba(167,139,250,.3)',
         padding: '12px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 14,
