@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { getFilters, saveFilters, setLast } from '../../../api/savedSearch'
 import { fetchListings } from '../../../api/listings'
 import { trackVisit } from '../../../api/visit'
 import { useRarity } from '../../../hooks/useRarity'
@@ -44,8 +45,9 @@ export default function CollectionListings({ col, onBack }) {
   const [models, setModels]                 = useState([])
   const [backdrops, setBackdrops]           = useState([])
   // мультивыбор: массивы выбранных моделей/цветов; пустой массив = «все»
-  const [modelFilter, setModelFilter]       = useState([])
-  const [backdropFilter, setBackdropFilter] = useState([])
+  // выбор помнится между запусками (api/savedSearch.js)
+  const [modelFilter, setModelFilter]       = useState(() => getFilters(col.name).models)
+  const [backdropFilter, setBackdropFilter] = useState(() => getFilters(col.name).backdrops)
   const [radarOpen, setRadarOpen]           = useState(false)   // радар моделей (кнопка Model)
   const [backdropOpen, setBackdropOpen]     = useState(false)
   // текст в строке поиска внутри списков; стирается при закрытии списка
@@ -70,6 +72,8 @@ export default function CollectionListings({ col, onBack }) {
 
   // счётчик: кто какую коллекцию открыл
   useEffect(() => { trackVisit('collection', col.name) }, [col.name])
+  useEffect(() => { setLast(col.name) }, [col.name])
+  useEffect(() => { saveFilters(col.name, modelFilter, backdropFilter) }, [col.name, modelFilter, backdropFilter])
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
 

@@ -6,6 +6,7 @@ import '@fontsource-variable/manrope'
 import './index.css'
 import App from './App.jsx'
 import { trackVisit } from './api/visit'
+import { syncFromCloud } from './api/savedSearch'
 
 if (window.Telegram?.WebApp) {
   window.Telegram.WebApp.ready()
@@ -20,6 +21,7 @@ if (window.Telegram?.WebApp) {
 }
 
 trackVisit('open')
+syncFromCloud()   // сохранённый поиск с другого устройства (api/savedSearch.js)
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

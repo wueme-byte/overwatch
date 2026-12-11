@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchCollections, fetchTrends } from '../../api/collections'
+import { getLast, setLast } from '../../api/savedSearch'
 import AnimatedSearch from './components/AnimatedSearch'
 import CollectionCard from './components/CollectionCard'
 import CollectionListings from './components/CollectionListings'
@@ -63,6 +64,9 @@ export default function Search() {
   const [colsError, setColsError]     = useState(false)
   const [filter, setFilter]           = useState('')
   const [selected, setSelected]       = useState(null)
+  // закрыли Overwatch внутри коллекции — при следующем заходе она открывается сама,
+  // с теми же моделями и фонами (api/savedSearch.js)
+  const [lastName, setLastName]       = useState(getLast)
 
   useEffect(() => { loadCollections(setCollections, setColsError, setLoadingCols) }, [])
 
@@ -82,9 +86,12 @@ export default function Search() {
     .filter(c => c.name.toLowerCase().includes(filter.toLowerCase().trim()))
     .sort((a, b) => collectionRank(a) - collectionRank(b))
 
-  if (selected) {
-    // key: другая коллекция — новый экран с чистым состоянием (редкость, фильтры, страница)
-    return <CollectionListings key={selected.name} col={selected} onBack={() => { setSelected(null); setFilter('') }} />
+  const open = selected || (lastName && collections.find(c => c.name === lastName))
+  if (open) {
+    // key: другая коллекция — новый экран (фильтры — сохранённые для неё, страница — первая)
+    return <CollectionListings key={open.name} col={open} onBack={() => {
+      setLast(null); setLastName(null); setSelected(null); setFilter('')
+    }} />
   }
 
   return (
