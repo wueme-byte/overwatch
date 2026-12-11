@@ -1,35 +1,54 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { askWriteAccess, canWatch, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
+import { askWriteAccess, canWatch, listHits, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
 import Eye from './Eye'
+import { TOOLS } from './tools'
 
-// Слежки «Следить» в Equipment (11.12.2026): плашка = сохранённый поиск. Глаз — включить /
-// пауза; тап по плашке — открыть этот поиск в Search с его моделями и фонами.
-// Ставятся кнопкой «Overwatch this search» на экране коллекции (search/.../WatchBar.jsx).
+// Слежки в Equipment (11.12.2026): плашка = слежка. Глаз — включить / пауза.
+//   sniper — сохранённый поиск («Overwatch this search» на экране коллекции); тап — открыть его в Search;
+//   model / black — Model floor и Black hunter (12.12), ставятся через «+» → Configure.
+// Список приходит от Equipment (index.jsx): по нему же горят квадраты инструментов.
+// Ниже — «Recent hits»: последние срабатывания (шаг 10 чек-листа уведомлений).
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
-const SNIPER = '#34e07a'
-const SNIPER_ICON = 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 2v4M12 18v4M2 12h4M18 12h4'
+const toolOf = w => TOOLS.find(t => t.id === (w.tool || 'sniper')) || TOOLS[0]
 
 const fmt = n => String(Math.round(n * 100) / 100)
 const listText = (arr, any) => !arr.length ? any
   : arr.length <= 2 ? arr.join(', ') : `${arr.length} ${any.split(' ')[1]}s`
 
 function line(w) {
+  if (w.tool === 'model') {
+    return `any model · ${w.params?.under ?? 8}% under its model floor${w.params?.min_lots ? ' · 3+ on sale' : ''}`
+  }
+  if (w.tool === 'black') return `${w.backdrops.join(', ')} · ≤ floor +${w.params?.over ?? 20}%`
   const cond = w.mode === 'price' ? `≤ ${fmt(w.price)} TON`
     : w.mode === 'cheaper' && w.price ? `under ${fmt(w.price)} TON` : 'any new lot'
   return `${listText(w.models, 'any model')} · ${listText(w.backdrops, 'any backdrop')} · ${cond}`
 }
 
-export default function Watches() {
+function ago(t) {
+  const s = Math.max(0, Date.now() / 1000 - t)
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  return `${Math.round(s / 86400)} d ago`
+}
+
+function openLink(url) {
+  const tg = window.Telegram?.WebApp
+  if (tg?.openLink) tg.openLink(url)
+  else window.open(url, '_blank', 'noopener')
+}
+
+export default function Watches({ items, setItems }) {
   const navigate = useNavigate()
-  const [items, setItems] = useState(null)
+  const [hits, setHits] = useState(null)
   const allowed = canWatch()
 
   useEffect(() => {
     if (!allowed) return
     let alive = true
-    listWatches().then(r => alive && setItems(r.items)).catch(() => alive && setItems([]))
+    listHits().then(r => alive && setHits(r.items)).catch(() => alive && setHits([]))
     return () => { alive = false }
   }, [allowed])
 
@@ -54,7 +73,7 @@ export default function Watches() {
   }
 
   function open(w) {
-    prepareWatchSearch(w)
+    prepareWatchSearch(w.tool === 'sniper' || !w.tool ? w : { ...w, models: [], backdrops: w.tool === 'black' ? w.backdrops : [] })
     navigate('/search')
   }
 
@@ -88,30 +107,59 @@ export default function Watches() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {items.map(w => (
-            <div key={w.id} style={{
-              borderRadius: 12, padding: '0 8px 0 0', display: 'flex', alignItems: 'center',
-              border: `1px solid ${SNIPER}${w.active ? '66' : '2e'}`, background: `${SNIPER}${w.active ? '12' : '08'}`,
-              transition: 'background .25s, border-color .25s',
-            }}>
-              <button onClick={() => open(w)} style={{
-                flex: 1, minWidth: 0, padding: '7px 0 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
-                background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+          {items.map(w => {
+            const tool = toolOf(w)
+            const c = tool.color
+            return (
+              <div key={w.id} style={{
+                borderRadius: 12, padding: '0 8px 0 0', display: 'flex', alignItems: 'center',
+                border: `1px solid ${c}${w.active ? '66' : '2e'}`, background: `${c}${w.active ? '12' : '08'}`,
+                transition: 'background .25s, border-color .25s',
               }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={SNIPER} strokeWidth="2"
-                  strokeLinecap="round" aria-hidden="true" style={{ flex: 'none' }}><path d={SNIPER_ICON} /></svg>
-                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <b style={{ fontSize: 13, lineHeight: 1.3, color: w.active ? '#fff' : 'rgba(255,255,255,0.8)' }}>{w.collection}</b>
-                  <span style={{
-                    fontSize: 11.5, lineHeight: 1.3, color: 'rgba(255,255,255,0.5)',
-                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                  }}>{line(w)}</span>
-                </span>
-              </button>
-              <Eye on={w.active} onToggle={() => toggle(w)} label={`${w.active ? 'Pause' : 'Resume'} ${w.collection} watch`} />
-            </div>
-          ))}
+                <button onClick={() => open(w)} style={{
+                  flex: 1, minWidth: 0, padding: '7px 0 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
+                  background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2"
+                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={tool.icon} /></svg>
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <b style={{ fontSize: 13, lineHeight: 1.3, color: w.active ? '#fff' : 'rgba(255,255,255,0.8)' }}>
+                      {w.collection}{w.tool && w.tool !== 'sniper' ? ` · ${tool.name}` : ''}
+                    </b>
+                    <span style={{
+                      fontSize: 11.5, lineHeight: 1.3, color: 'rgba(255,255,255,0.5)',
+                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                    }}>{line(w)}</span>
+                  </span>
+                </button>
+                <Eye on={w.active} onToggle={() => toggle(w)} label={`${w.active ? 'Pause' : 'Resume'} ${w.collection} watch`} />
+              </div>
+            )
+          })}
         </div>
+      )}
+
+      {hits?.length > 0 && (
+        <>
+          <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>RECENT HITS</span>
+          <div style={{ flexShrink: 0, borderRadius: 12, border: '1px solid rgba(255,255,255,.08)', overflow: 'hidden' }}>
+            {hits.slice(0, 8).map((h, i) => {
+              const c = toolOf(h).color
+              return (
+                <button key={`${h.t}-${i}`} onClick={() => h.url && openLink(h.url)} style={{
+                  width: '100%', padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
+                  background: 'none', border: 0, borderTop: i ? '1px solid rgba(255,255,255,.06)' : 0,
+                  textAlign: 'left', fontFamily: 'inherit', color: '#fff',
+                }}>
+                  <i aria-hidden="true" style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: c }} />
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.name}</span>
+                  <b style={{ font: `700 12px ${MONO}` }}>{fmt(h.price)}</b>
+                  <span style={{ width: 62, textAlign: 'right', fontSize: 11, color: 'rgba(255,255,255,.45)' }}>{ago(h.t)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
       )}
     </>
   )

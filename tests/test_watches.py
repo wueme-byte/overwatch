@@ -8,6 +8,8 @@ from fastapi import HTTPException
 import catalog
 import watcher
 import watches
+from alerts_text import lang_of, t
+from watch_match import LotIndex, context, matching
 from models import Marketplace
 from routes import watches as route
 
@@ -73,9 +75,48 @@ def test_matching_filters_and_price(make_listing):
             lot(make_listing, "c", "10", model="Night Owl"), lot(make_listing, "d", "9", bg="Onyx"),
             lot(make_listing, "e", "9.5", market=Marketplace.MRKT), lot(make_listing, "f", "5", cur="USDT")]
     w = W(models=["Pink Crush"], backdrops=["Black"], markets=["Portals"])
-    assert [x.nft_address for x in watcher.matching(w, lots)] == ["a", "b"]
-    assert [x.nft_address for x in watcher.matching({**w, "mode": "cheaper", "price": 11.8}, lots)] == ["a"]
-    assert [x.nft_address for x in watcher.matching({**w, "mode": "price", "price": 11.8}, lots)] == ["a", "b"]
+    idx = LotIndex(lots)
+
+    def ids(w):
+        return [x.nft_address for x in matching(w, idx)[0]]
+
+    assert ids(w) == ["a", "b"]
+    assert ids({**w, "mode": "cheaper", "price": 11.8}) == ["a"]
+    assert ids({**w, "mode": "price", "price": 11.8}) == ["a", "b"]
+    assert matching({**w, "mode": "price", "price": 5.0}, idx)[1] == Decimal("11.6")   # самое дешёвое без условия
+
+
+def test_model_floor_tool(make_listing):
+    lots = [lot(make_listing, "a", "9.0"), lot(make_listing, "b", "10.0"), lot(make_listing, "c", "10.5"),
+            lot(make_listing, "d", "20", model="Night Owl"), lot(make_listing, "e", "30", model="Night Owl")]
+    idx = LotIndex(lots)
+    w = W(tool="model", mode="tool", params={"under": 8, "min_lots": 3})
+    assert [x.nft_address for x in matching(w, idx)[0]] == ["a"]        # 9.0 ≤ 10.0 × 0.92; у Night Owl лотов < 3
+    ctx = context(w, lots[0], idx)
+    assert ctx["on_sale"] == 3 and ctx["vs_model"][1] == Decimal("10.0")
+    assert matching({**w, "params": {"under": 12, "min_lots": 3}}, idx)[0] == []   # 9.0 > 10 × 0.88 = 8.8
+
+
+def test_black_hunter_tool(make_listing):
+    lots = [lot(make_listing, "a", "10", bg="Amber"), lot(make_listing, "b", "10.2", bg="Amber"),
+            lot(make_listing, "c", "10.5", bg="Amber"), lot(make_listing, "x", "12", bg="Onyx Black"),
+            lot(make_listing, "y", "13", bg="Black"), lot(make_listing, "z", "40", bg="Black")]
+    idx = LotIndex(lots)
+    assert idx.floor == Decimal("10.5")                                   # третий по цене — устойчивый флор
+    w = W(tool="black", mode="tool", backdrops=["Black", "Onyx Black"], params={"over": 20})
+    assert [x.nft_address for x in matching(w, idx)[0]] == ["x"]           # 12 ≤ 12.6; 13 > 12.6
+    assert [x.nft_address for x in matching({**w, "params": {"over": 30}}, idx)[0]] == ["x", "y"]
+
+
+def test_alert_text_languages(make_listing):
+    assert lang_of("ru") == "ru" and lang_of("pt-br") == "en" and lang_of(None) == "en"
+    assert t("ru", "first_many", n=3) == "Уже сейчас в продаже: 3"
+    assert t("xx", "new_many", n=2) == "2 new lots"
+    a = lot(make_listing, "a", "9.0")
+    idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
+    cap = watcher._caption({**W(mode="price", price=12.0), "lang": "ru"}, [a], idx=idx, checked=True)
+    assert "Ваша цена 12" in cap and "к флору модели 10" in cap and "таких в продаже: 3" in cap
+    assert "цена проверена только что" in cap
 
 
 def test_candidates_rules(make_listing):
@@ -133,7 +174,7 @@ def fake_watch_env(db, make_listing, monkeypatch):
     async def fake_tg(w, col):
         return []
 
-    async def fake_send(w, batch, first=False):
+    async def fake_send(w, batch, first=False, idx=None, checked=False):
         state["sent"].append(([x.nft_address for x in batch], first))
         return state["ok"]
 
@@ -241,3 +282,48 @@ def test_api_create_modes(api, monkeypatch):
     assert not asyncio.run(route.list_watches(route.Auth()))["items"][0]["active"]
     asyncio.run(route.delete_watch(items[0]["id"], route.Auth()))
     assert len(asyncio.run(route.list_watches(route.Auth()))["items"]) == 1
+
+
+def test_hits_and_week_report(db):
+    w = watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", 12.0, lang="ru")
+    q = watches.add(7, "Plush Pepes", [], ["Black"], ["GetGems"], "tool", None, tool="black", params={"over": 20})
+    watches.log_hits(w["id"], 7, [("Myth Mask #1", 11.0, "Portals", "https://x")], now=1000)
+    h = watches.hits_of(7)
+    assert h[0]["name"] == "Myth Mask #1" and h[0]["collection"] == "Myth Masks" and h[0]["tool"] == "sniper"
+    watches.note_cheapest(q["id"], 41.0, now=1000)
+    watches.note_cheapest(q["id"], 45.0, now=1100)          # дороже — не перезаписывает
+    rep = {r["collection"]: r for r in watches.week_report(now=2000)[7]}
+    assert rep["Myth Masks"]["hits"] == 1 and rep["Plush Pepes"]["week_min"] == 41.0
+    assert watches.set_tool_active(7, "black", False) == 1 and len(watches.running()) == 1
+
+
+def test_weekly_report_once_on_sunday(db, monkeypatch):
+    watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", 12.0)
+    sent = []
+
+    async def fake_bot(method, payload):
+        sent.append(payload["text"])
+        return {"ok": True}
+    monkeypatch.setattr(watcher, "_bot", fake_bot)
+    from datetime import datetime
+    sunday_noon = datetime(2026, 12, 13, 13, 0, tzinfo=watcher.KYIV).timestamp()   # воскресенье, 13:00
+    monday = sunday_noon + 86400
+    assert asyncio.run(watcher.weekly_report(monday)) == 0
+    assert asyncio.run(watcher.weekly_report(sunday_noon)) == 1
+    assert asyncio.run(watcher.weekly_report(sunday_noon + 600)) == 0       # раз в неделю
+    assert "Myth Masks" in sent[0]
+
+
+def test_api_tool_watch(api, monkeypatch):
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model",
+                                                      params={"under": "12%", "minLots": "Any"})))
+    assert (w["tool"], w["mode"], w["params"]) == ("model", "tool", {"under": 12, "min_lots": 0})
+    b = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="black",
+                                                      backdrops=["Onyx Black", "Amber"], params={"over": 99})))
+    assert b["backdrops"] == ["Onyx Black"] and b["params"] == {"over": 20}
+    with pytest.raises(HTTPException):
+        asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks")))     # поиск без режима
+    asyncio.run(route.tool_state(route.ToolState(tool="model", active=False)))
+    states = {x["tool"]: x["active"] for x in asyncio.run(route.list_watches(route.Auth()))["items"]}
+    assert states == {"model": False, "black": True}

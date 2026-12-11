@@ -16,6 +16,11 @@
 12.12 (чек-лист уведомлений, шаги 2–5): здесь же память слежки — какие лоты она видела и о
 каких писала (watch_lots; раньше в Redis, откуда её могло вытеснить → залп старых лотов),
 и журнал отправленных сообщений (watch_msgs) для потолка сообщений в час.
+
+Шаги 7–10: слежка — это любой серверный инструмент (tool): sniper — сохранённый поиск,
+model — Model floor, black — Black hunter; его настройки — params (JSON). lang — язык
+сообщений. week_min — самое дешёвое подходящее за неделю (для недельного отчёта),
+watch_hits — история срабатываний (Equipment → «Recent hits»).
 """
 import json
 import os
@@ -24,7 +29,8 @@ import time
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 10
-MODES = ("cheaper", "price", "any")
+MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
+TOOLS = ("sniper", "model", "black")
 MARKETS = ("GetGems", "MRKT", "Portals", "Fragment", "Telegram")
 
 SCHEMA = """
@@ -55,6 +61,13 @@ CREATE TABLE IF NOT EXISTS watch_lots (
     sent_at    REAL,
     PRIMARY KEY (watch_id, addr)
 );
+-- срабатывания — история в Equipment и недельный отчёт
+CREATE TABLE IF NOT EXISTS watch_hits (
+    watch_id INTEGER NOT NULL, user_id INTEGER NOT NULL, t REAL NOT NULL,
+    name TEXT, price REAL, market TEXT, url TEXT
+);
+CREATE INDEX IF NOT EXISTS watch_hits_user ON watch_hits(user_id, t);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 -- отправленные сообщения — для потолка в час
 CREATE TABLE IF NOT EXISTS watch_msgs (user_id INTEGER NOT NULL, watch_id INTEGER NOT NULL, t REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS watch_msgs_user ON watch_msgs(user_id, t);
@@ -74,33 +87,43 @@ def _connect(path: str | None = None) -> sqlite3.Connection:
     con.execute("PRAGMA journal_mode=WAL")   # API и бот пишут из разных процессов
     con.executescript(SCHEMA)
     cols = {r[1] for r in con.execute("PRAGMA table_info(watches)")}
-    if "checked_at" not in cols:       # когда слежку проверили впервые (NULL — ещё ни разу)
-        con.execute("ALTER TABLE watches ADD COLUMN checked_at REAL")
+    for col, ddl in (("checked_at", "REAL"),            # когда проверили впервые (NULL — ещё ни разу)
+                     ("tool", "TEXT NOT NULL DEFAULT 'sniper'"),
+                     ("params", "TEXT NOT NULL DEFAULT '{}'"),
+                     ("lang", "TEXT NOT NULL DEFAULT 'en'"),
+                     ("week_min", "REAL"), ("week_min_at", "REAL")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE watches ADD COLUMN {col} {ddl}")
     return con
 
 
 def _row(r: sqlite3.Row) -> dict:
     d = dict(r)
-    for k in ("models", "backdrops", "markets"):
-        d[k] = json.loads(d[k])
+    for k in ("models", "backdrops", "markets", "params"):
+        if k in d:
+            d[k] = json.loads(d[k])
     d["active"] = bool(d["active"])
     d["blocked"] = bool(d["blocked"])
     return d
 
 
 def add(user_id: int, collection: str, models: list[str], backdrops: list[str],
-        markets: list[str], mode: str, price: float | None, path: str | None = None) -> dict:
+        markets: list[str], mode: str, price: float | None, path: str | None = None,
+        tool: str = "sniper", params: dict | None = None, lang: str = "en") -> dict:
     if mode not in MODES:
         raise ValueError(f"mode {mode!r}")
+    if tool not in TOOLS:
+        raise ValueError(f"tool {tool!r}")
     with _connect(path) as con:
         n = con.execute("SELECT COUNT(*) FROM watches WHERE user_id = ?", (user_id,)).fetchone()[0]
         if n >= MAX_PER_USER:
             raise LimitReached
         cur = con.execute(
-            "INSERT INTO watches (user_id, collection, models, backdrops, markets, mode, price, created)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO watches (user_id, collection, models, backdrops, markets, mode, price, created,"
+            " tool, params, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user_id, collection, json.dumps(models, ensure_ascii=False),
-             json.dumps(backdrops, ensure_ascii=False), json.dumps(markets), mode, price, time.time()))
+             json.dumps(backdrops, ensure_ascii=False), json.dumps(markets), mode, price, time.time(),
+             tool, json.dumps(params or {}, ensure_ascii=False), lang))
         # новое разрешение на сообщения могло появиться — пробуем писать снова
         con.execute("UPDATE watches SET blocked = 0 WHERE user_id = ?", (user_id,))
         return _row(con.execute("SELECT * FROM watches WHERE id = ?", (cur.lastrowid,)).fetchone())
@@ -124,6 +147,14 @@ def set_active(watch_id: int, user_id: int, active: bool, path: str | None = Non
         cur = con.execute("UPDATE watches SET active = ?, paused_until = 0 WHERE id = ? AND user_id = ?",
                           (int(active), watch_id, user_id))
         return cur.rowcount > 0
+
+
+def set_tool_active(user_id: int, tool: str, active: bool, path: str | None = None) -> int:
+    """Все слежки человека с этим инструментом — включить / выключить. → сколько изменено."""
+    with _connect(path) as con:
+        cur = con.execute("UPDATE watches SET active = ?, paused_until = 0 WHERE user_id = ? AND tool = ?",
+                          (int(active), user_id, tool))
+        return cur.rowcount
 
 
 def pause(watch_id: int, user_id: int, until: float, path: str | None = None) -> bool:
@@ -213,8 +244,68 @@ def messages_last_hour(user_id: int, watch_id: int, now: float | None = None, pa
 
 
 def prune(now: float | None = None, path: str | None = None) -> None:
-    """Забыть лоты, которых не видно 7 дней, и журнал сообщений старше суток."""
+    """Забыть лоты, которых не видно 7 дней, журнал сообщений старше суток, историю старше 30 дней."""
     now = now or time.time()
     with _connect(path) as con:
         con.execute("DELETE FROM watch_lots WHERE seen_at < ?", (now - KEEP_LOTS,))
         con.execute("DELETE FROM watch_msgs WHERE t < ?", (now - 86400,))
+        con.execute("DELETE FROM watch_hits WHERE t < ?", (now - 30 * 86400,))
+
+
+# ── история срабатываний и недельный отчёт (шаг 10) ──────────────────────
+
+def log_hits(watch_id: int, user_id: int, hits: list[tuple], now: float | None = None, path: str | None = None) -> None:
+    """hits — [(имя, цена, маркет, ссылка)] отправленных лотов."""
+    now = now or time.time()
+    with _connect(path) as con:
+        con.executemany("INSERT INTO watch_hits (watch_id, user_id, t, name, price, market, url) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        [(watch_id, user_id, now, *h) for h in hits])
+
+
+def hits_of(user_id: int, limit: int = 30, path: str | None = None) -> list[dict]:
+    """Последние срабатывания человека, новые первыми, с коллекцией и инструментом слежки."""
+    with _connect(path) as con:
+        rows = con.execute(
+            "SELECT h.watch_id, h.t, h.name, h.price, h.market, h.url, w.collection, w.tool FROM watch_hits h "
+            "LEFT JOIN watches w ON w.id = h.watch_id WHERE h.user_id = ? ORDER BY h.t DESC LIMIT ?",
+            (user_id, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def note_cheapest(watch_id: int, price: float, now: float | None = None, path: str | None = None) -> None:
+    """Самое дешёвое подходящее (без условия цены) за неделю — для «ничего не подошло, самое дешёвое было…»."""
+    now = now or time.time()
+    with _connect(path) as con:
+        con.execute(
+            "UPDATE watches SET week_min = ?, week_min_at = ? WHERE id = ? AND "
+            "(week_min IS NULL OR ? < week_min OR week_min_at < ?)",
+            (price, now, watch_id, price, now - 7 * 86400))
+
+
+def week_report(now: float | None = None, path: str | None = None) -> dict[int, list[dict]]:
+    """{человек: [{collection, tool, lang, hits, week_min}]} — по всем включённым слежкам за 7 дней."""
+    now = now or time.time()
+    since = now - 7 * 86400
+    out: dict[int, list[dict]] = {}
+    with _connect(path) as con:
+        rows = con.execute(
+            "SELECT w.id, w.user_id, w.collection, w.tool, w.lang, w.week_min, w.week_min_at, "
+            "(SELECT COUNT(*) FROM watch_hits h WHERE h.watch_id = w.id AND h.t > ?) AS hits "
+            "FROM watches w WHERE w.active = 1 AND w.blocked = 0", (since,)).fetchall()
+    for r in rows:
+        fresh_min = r["week_min"] if (r["week_min_at"] or 0) > since else None
+        out.setdefault(r["user_id"], []).append(
+            {"collection": r["collection"], "tool": r["tool"], "lang": r["lang"], "hits": r["hits"], "week_min": fresh_min})
+    return out
+
+
+def meta_get(key: str, path: str | None = None) -> str | None:
+    with _connect(path) as con:
+        r = con.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return r[0] if r else None
+
+
+def meta_set(key: str, value: str, path: str | None = None) -> None:
+    with _connect(path) as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (key, value))

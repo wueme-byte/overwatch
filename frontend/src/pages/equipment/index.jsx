@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import '@fontsource/chakra-petch/latin-700.css'
 import ToolPicker, { ToolTile } from './ToolPicker'
 import ToolConfig from './ToolConfig'
+import { TOOL_INFO } from './toolInfo'
+import { MARKETS, canWatch, createWatch, listWatches, setToolActive } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
 import Watches from './Watches'
 
@@ -37,6 +39,12 @@ export default function Equipment() {
   const [selected, setSelected] = useState(null)
   const [configuring, setConfiguring] = useState(null)
   const [toast, setToast] = useState('')
+  // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
+  // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
+  const [watchItems, setWatchItems] = useState(null)
+  const reloadWatches = () => listWatches().then(r => setWatchItems(r.items)).catch(() => setWatchItems(w => w || []))
+  useEffect(() => { if (canWatch()) reloadWatches() }, [])
+  const onAll = new Set([...on, ...(watchItems || []).filter(w => w.active).map(w => w.tool || 'sniper')])
 
   function setTool(id, value) {
     setOn(prev => {
@@ -53,11 +61,20 @@ export default function Equipment() {
     setPicking(true)
   }
 
-  function deploy(id, values) {
+  async function deploy(id, values) {
     const next = { ...cfg, [id]: values }
     setCfg(next)
     save(CFG, next)
-    setTool(id, true)
+    if (TOOL_INFO[id].server) {
+      // настоящая слежка на сервере; ошибку покажет шторка (ToolConfig)
+      await createWatch({
+        tool: id, collection: values.collection, markets: values.markets || MARKETS,
+        backdrops: values.backdrops || [], params: values,
+      })
+      await reloadWatches()
+    } else {
+      setTool(id, true)
+    }
     setConfiguring(null)
     setPicking(false)
     const t = TOOLS.find(x => x.id === id)
@@ -151,25 +168,29 @@ export default function Equipment() {
         </button>
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
-        <Watches />
+        <Watches items={watchItems} setItems={setWatchItems} />
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>TOOLS</span>
-          <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{on.size} / {TOOLS.length}</span>
+          <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{TOOLS.filter(t => onAll.has(t.id)).length} / {TOOLS.length}</span>
         </div>
         {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — его карточка
             (ToolPicker), глаз в углу показывает, включён ли; у каждого свой цвет (tools.js) */}
         {/* пока открыт выбор, эти квадраты прячем: светятся их копии поверх затемнения */}
         <div className="eq-tiles" style={{ visibility: picking ? 'hidden' : 'visible' }}>
           {TOOLS.map((t, i) => (
-            <ToolTile key={t.id} t={t} i={i} isOn={on.has(t.id)} onClick={() => openPicker(t.id)} />
+            <ToolTile key={t.id} t={t} i={i} isOn={onAll.has(t.id)} onClick={() => openPicker(t.id)} />
           ))}
         </div>
       </div>
       {picking && (
-        <ToolPicker tools={TOOLS} on={on} selected={selected} onSelect={setSelected}
+        <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected}
           onClose={() => setPicking(false)} onConfigure={setConfiguring}
-          onTurnOff={id => { setTool(id, false); setPicking(false) }} />
+          onTurnOff={async id => {
+            if (TOOL_INFO[id].server) { await setToolActive(id, false).catch(() => {}); await reloadWatches() }
+            setTool(id, false)
+            setPicking(false)
+          }} />
       )}
       {configuring && (
         <ToolConfig t={TOOLS.find(x => x.id === configuring)} saved={cfg[configuring]}

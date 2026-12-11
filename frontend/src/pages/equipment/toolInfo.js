@@ -6,6 +6,8 @@
 //   config  — поля настройки: collection (выбор коллекции, all — можно «все»),
 //             chips (одно из), multi (несколько из), price (своя цена в TON)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
+//   server  — у инструмента есть наблюдатель на сервере (12.12: Model floor, Black hunter):
+//             Deploy создаёт настоящую слежку; у остальных настройки пока только в телефоне
 // Серверной части пока нет ни у кого, кроме Sniper (это и есть «Overwatch this search»):
 // остальные сохраняют настройки и включаются, когда для них появится наблюдатель.
 
@@ -23,6 +25,7 @@ export const TOOL_INFO = {
     about: 'Pings you when a gift is listed cheaper than the floor of its own model — usually a seller’s mistake or a rush sale.',
     steps: ['We keep the floor of every model, every 15 min', 'A lot is listed under its model floor by your %', 'The bot pings you with Open lot · Pause · Stop'],
     example: ['Myth Mask #52871 · Pink Crush', '11.40 TON · model floor 12.40 (−8%)'],
+    server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'under', label: 'Cheaper than model floor by', type: 'chips', options: ['5%', '8%', '12%'], value: '8%' },
@@ -56,8 +59,9 @@ export const TOOL_INFO = {
     about: 'Pings you when a gift on a Black or Onyx Black backdrop is sold at a regular price.',
     steps: ['We track the floor of every backdrop', 'A black-backdrop lot is close to the regular floor', 'The bot pings before anyone notices'],
     example: ['Plush Pepe #1204 · Onyx Black', '41.0 TON · floor 38.5 (+6%)'],
+    server: true,
     config: [
-      { key: 'collection', label: 'Collections', type: 'collection', all: true },
+      { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'backdrops', label: 'Backdrops', type: 'multi', options: ['Black', 'Onyx Black'], value: ['Black', 'Onyx Black'] },
       { key: 'over', label: 'Not pricier than floor by', type: 'chips', options: ['10%', '20%', '30%'], value: '20%' },
       markets,

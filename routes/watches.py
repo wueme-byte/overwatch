@@ -2,6 +2,11 @@
 
 Кто ты — только по initData с верной подписью Telegram (как /hq). Без неё — 401.
 Все запросы — POST: initData передаётся в теле, а не в адресе (адреса пишутся в логи nginx).
+
+12.12: кроме сохранённого поиска (tool=sniper) — Model floor (model) и Black hunter (black)
+со своими настройками в params; язык сообщений — из Telegram (language_code);
+/watches/hits — последние срабатывания для Equipment; /watches/tool — включить/выключить
+все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
 import asyncio
 from decimal import Decimal
@@ -13,6 +18,7 @@ import catalog
 import watcher
 import watches
 from config.settings import settings
+from alerts_text import lang_of
 from stats import verify_init_data
 
 router = APIRouter()
@@ -28,23 +34,53 @@ class NewWatch(Auth):
     models: list[str] = Field(default_factory=list, max_length=50)
     backdrops: list[str] = Field(default_factory=list, max_length=50)
     markets: list[str] = Field(default_factory=lambda: list(watches.MARKETS), max_length=5)
-    mode: str = Field(..., pattern="^(cheaper|price|any)$")
+    mode: str = Field("tool", pattern="^(cheaper|price|any|tool)$")
     price: float | None = Field(None, gt=0, lt=1_000_000)   # только для mode=price
+    tool: str = Field("sniper", pattern="^(sniper|model|black)$")
+    params: dict = Field(default_factory=dict)              # model: under, min_lots · black: over
 
 
 class WatchState(Auth):
     active: bool
 
 
-def _user_id(body: Auth) -> int:
+class ToolState(Auth):
+    tool: str = Field(..., pattern="^(sniper|model|black)$")
+    active: bool
+
+
+def _user(body: Auth) -> dict:
     if body.init_data:
         user = verify_init_data(body.init_data, settings.BOT_TOKEN)
         if not user:
             raise HTTPException(status_code=401, detail="Open from Telegram")
-        return user["id"]
+        return user
     if settings.HQ_DEV_USER:          # локальная разработка без Telegram (на сервере не задан)
-        return settings.HQ_DEV_USER
+        return {"id": settings.HQ_DEV_USER}
     raise HTTPException(status_code=401, detail="Open from Telegram")
+
+
+def _user_id(body: Auth) -> int:
+    return _user(body)["id"]
+
+
+def _percent(v, options: tuple[int, ...], default: int) -> int:
+    """'8%' / 8 → 8, только из разрешённых значений (их предлагает шторка настроек)."""
+    try:
+        n = int(str(v).strip().rstrip("%"))
+    except (TypeError, ValueError):
+        return default
+    return n if n in options else default
+
+
+def _tool_params(tool: str, params: dict) -> dict:
+    if tool == "model":
+        min_lots = params.get("min_lots", params.get("minLots", 3))
+        return {"under": _percent(params.get("under"), (5, 8, 12), 8),
+                "min_lots": 0 if str(min_lots).lower().startswith("any") else 3}
+    if tool == "black":
+        return {"over": _percent(params.get("over"), (10, 20, 30), 20)}
+    return {}
 
 
 def _clean(values: list[str]) -> list[str]:
@@ -64,9 +100,25 @@ async def list_watches(body: Auth):
 
 @router.post("/watches")
 async def create_watch(body: NewWatch):
-    user_id = _user_id(body)
+    user = _user(body)
+    user_id, lang = user["id"], lang_of(user.get("language_code"))
     name = await catalog.canon_collection(body.collection)
     models, backdrops = _clean(body.models), _clean(body.backdrops)
+    if body.tool != "sniper":
+        # Model floor / Black hunter: своё условие в params, фильтры — только свои
+        if body.tool == "black":
+            backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
+            models = []
+        else:
+            models, backdrops = [], []
+        markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)
+        try:
+            return await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
+                                           None, body.tool, _tool_params(body.tool, body.params), lang)
+        except watches.LimitReached:
+            raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
+    if body.mode == "tool":
+        raise HTTPException(status_code=422, detail="Pick what to ping you about")
     markets = [m for m in watches.MARKETS if m in body.markets]
     if not markets:
         raise HTTPException(status_code=422, detail="Pick at least one market")
@@ -80,10 +132,24 @@ async def create_watch(body: NewWatch):
         cheapest = await watcher.cheapest_now(name, models, backdrops, markets)
         price = float(cheapest) if isinstance(cheapest, Decimal) else None
     try:
-        w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, body.mode, price)
+        w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, body.mode, price,
+                                    None, "sniper", {}, lang)
     except watches.LimitReached:
         raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
     return w
+
+
+@router.post("/watches/hits")
+async def hits(body: Auth):
+    """Последние срабатывания человека — список «Recent hits» в Equipment (шаг 10)."""
+    return {"items": await asyncio.to_thread(watches.hits_of, _user_id(body))}
+
+
+@router.post("/watches/tool")
+async def tool_state(body: ToolState):
+    """Включить / выключить все слежки одного инструмента (Turn off в карточке инструмента)."""
+    n = await asyncio.to_thread(watches.set_tool_active, _user_id(body), body.tool, body.active)
+    return {"ok": True, "changed": n}
 
 
 @router.post("/watches/unblock")

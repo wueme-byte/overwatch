@@ -1,56 +1,53 @@
 """Наблюдатель слежек (watches.py): раз в TICK секунд проверяет коллекции, за которыми
-кто-то следит, и бот пишет в чат о подходящих лотах (11.12.2026).
+кто-то следит, и бот пишет в чат о подходящих лотах (11.12.2026, переработан 12.12).
 
 Устройство — одна проверка на коллекцию для всех, кто за ней следит:
-  1. Лоты коллекции (`_lots`):
-     * первая страница GetGems — 100 самых дешёвых лотов GetGems, MRKT и Portals,
-       свежие (раз в TICK; при многих коллекциях — реже, см. _fp_every);
-     * полная выдача всех 5 маркетов из кэша (orchestrator; сама обновляется раз в
-       несколько минут) — для Fragment, Telegram и лотов дальше первой сотни;
-     * сгоревшие и только что проданные убираются (live.hidden_set), как в /listings.
-  2. Для каждой слежки: модели, фон, маркет, цена (`matching`), плюс маркет Telegram
-     по её моделям и фону (routes.listings.telegram_filtered, кэш 2 мин).
+  1. Лоты коллекции (`_lots`): полная выдача всех 5 маркетов из кэша + свежая первая
+     страница GetGems (100 самых дешёвых GetGems/MRKT/Portals) поверх; сгоревшие и только
+     что проданные убираются (live.hidden_set), как в /listings. Раскладываются один раз
+     по цене, модели и фону (watch_match.LotIndex) — в потоке, сайт не ждёт.
+  2. Для каждой слежки — её инструмент (watch_match.matching): sniper (сохранённый поиск),
+     model (Model floor), black (Black hunter); плюс маркет Telegram по её фильтру.
   3. О чём писать (`candidates`): новый лот — да; о котором уже писали — только если
-     заметно подешевел (шаг 2 ниже). Память «видели / писали» — в SQLite (watches.py).
-     У режима any первая проверка только запоминает то, что уже есть (иначе в первую же
-     минуту пришли бы все выставленные лоты).
-  4. Сообщение — Bot API (sendPhoto, без картинки — sendMessage) с кнопками. Больше
-     MAX_SINGLE лотов сразу — одно сообщение-сводка. Бот не может написать
-     (человек не разрешил / заблокировал бота) — слежки человека замирают (watches.block_user).
+     заметно подешевел. Память «видели / писали» — в SQLite (watches.py).
+  4. Перед отправкой лоты GetGems/MRKT/Portals проверяются по /nft/<адрес> (`_verify`).
+  5. Потолок: MAX_PER_WATCH_HOUR сообщений в час на слежку, MAX_PER_USER_HOUR на человека;
+     больше лотов, чем можно сообщений, — одна сводка. Очередь: сначала одиночные лоты,
+     потом сводки (`check_once`).
+  6. Сообщение — на языке человека (alerts_text.py), с «почему пришло»: на сколько дешевле
+     флора модели или коллекции и сколько таких в продаже (watch_match.context).
+  7. Каждое срабатывание — в историю (watches.log_hits), раз в неделю — отчёт (`weekly_report`).
 
-12.12 — чек-лист уведомлений (Claude Doc «Уведомления Overwatch», вкладка «Чек-лист»):
-  * шаг 1: перед отправкой лот GetGems/MRKT/Portals проверяется (/nft/<адрес>): ещё в продаже
-    и по какой цене. Продан или подорожал выше условия — молчим (`_verify`);
-  * шаг 2: повтор по тому же лоту — только если подешевел заметно (на MIN_DROP_PCT и
-    MIN_DROP_TON) и прошло LOT_COOLDOWN с прошлого сообщения (`candidates`);
-  * шаг 3: не больше MAX_PER_WATCH_HOUR сообщений в час на слежку и MAX_PER_USER_HOUR на
-    человека; больше лотов, чем можно сообщений, — одна сводка;
-  * шаг 4: память «что видели / о чём писали» — в SQLite (watches.py), не в Redis;
-  * шаг 6: первая проверка в режиме цены пишет «уже сейчас в продаже N», а не «new lots».
+Чек-лист уведомлений (Claude Doc «Уведомления Overwatch», вкладка «Чек-лист»):
+шаги 1–6 — пункты 3–5 и первая сводка; шаги 7–10 — пункты 1, 2, 6, 7.
+Отдельный процесс для наблюдателя отложен до сервера на 2 ГБ: второй процесс съел бы
+~200 МБ и делил бы лимит GetGems с API (счётчик net.gg_slot живёт в памяти процесса).
 """
 import asyncio
 import html
 import logging
 import time
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import catalog
 import net
 import watches
+from alerts_text import t
 from common import redis
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
-from filters import apply_filters
 from live import hidden_set, is_hidden
 from models import NFTListing
+from watch_match import LotIndex, context, fits, matching
 
 log = logging.getLogger("Watch")
 
 TICK = 30                    # с — как часто проходим по коллекциям
 FP_PER_5MIN = 120            # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
-TOP_N = 300                  # у слежки смотрим столько самых дешёвых подходящих лотов
 MAX_SINGLE = 3               # больше подходящих за раз — одно сообщение-сводка
 MIN_DROP_PCT = Decimal("0.02")    # повтор по лоту — если подешевел хотя бы на 2 %…
 MIN_DROP_TON = Decimal("0.1")     # …и хотя бы на 0.1 TON
@@ -59,6 +56,11 @@ MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну �
 MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
 VERIFY_PER_PASS = 20              # проверок лотов (/nft) за один проход — бережём лимит GetGems
 VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
+PARALLEL = 3                      # коллекций одновременно
+COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
+KYIV = ZoneInfo("Europe/Kyiv")
+WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
+TOOL_NAMES = {"model": "Model floor", "black": "Black hunter"}
 APP_LINK = "https://t.me/Overwatch_Gifts_bot?startapp={param}&mode=fullscreen"
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 
@@ -66,29 +68,17 @@ _fp_last: dict[str, float] = {}      # коллекция → когда бра�
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 
 
-# ── какие лоты подходят ─────────────────────────────────────────────────
-
-def matching(w: dict, lots: list[NFTListing]) -> list[NFTListing]:
-    """Лоты, подходящие под слежку: модели, фон, маркет, цена в TON. Дешёвые первыми."""
-    out = apply_filters(lots, w["models"] or None, backdrop=w["backdrops"] or None, exact_model=True)
-    markets = set(w["markets"])
-    out = [lot for lot in out if lot.marketplace.value in markets and lot.currency == "TON"]
-    if w["price"] is not None and w["mode"] != "any":
-        limit = Decimal(str(w["price"]))
-        # cheaper — строго дешевле того, что было; price — «не дороже моей цены»
-        out = [lot for lot in out if (lot.price_ton < limit if w["mode"] == "cheaper" else lot.price_ton <= limit)]
-    out.sort(key=lambda lot: lot.price_ton)
-    return out[:TOP_N]
-
+# ── о чём писать ─────────────────────────────────────────────────────────
 
 def is_any(w: dict) -> bool:
-    """«Любой новый лот»: и сам режим any, и «дешевле, чем сейчас», когда тогда ничего не продавалось."""
-    return w["mode"] == "any" or w["price"] is None
+    """«Любой новый лот»: сам режим any и «дешевле, чем сейчас», когда тогда ничего не продавалось.
+    У Model floor / Black hunter условие своё (mode = tool) — это не any."""
+    return w["mode"] == "any" or (w["mode"] in ("cheaper", "price") and w["price"] is None)
 
 
 def candidates(w: dict, found: list[NFTListing], memory: dict[str, dict], first: bool, now: float) -> list[NFTListing]:
     """О каких из подошедших лотов стоит написать.
-    first — слежку проверяем впервые: any — только запоминаем, цена — всё, что уже ниже порога.
+    first — слежку проверяем впервые: any — только запоминаем, остальные — всё, что уже подходит.
     Потом: новый лот — да; уже писали — только если подешевел заметно и прошла пауза;
     видели, но не писали (проверка не прошла) — если цена с тех пор поменялась."""
     if first:          # не повторяем то, что уже отправили в прошлый «первый» проход
@@ -168,11 +158,12 @@ async def _telegram(w: dict, col_addr: str) -> list[NFTListing]:
 async def cheapest_now(name: str, models: list[str], backdrops: list[str], markets: list[str]) -> Decimal | None:
     """Самый дешёвый подходящий лот прямо сейчас — порог режима «дешевле, чем сейчас»."""
     w = {"collection": name, "models": models, "backdrops": backdrops, "markets": markets,
-         "mode": "any", "price": None}
+         "mode": "any", "price": None, "tool": "sniper"}
     lots = await _lots(name, 1)
     col_addr = lots[0].collection_address if lots else ""
-    found = matching(w, lots + await _telegram(w, col_addr))
-    return found[0].price_ton if found else None
+    idx = await asyncio.to_thread(LotIndex, lots)
+    _, cheapest = matching(w, idx, await _telegram(w, col_addr))
+    return cheapest
 
 
 # ── сообщения ───────────────────────────────────────────────────────────
@@ -183,48 +174,84 @@ async def _bot(method: str, payload: dict) -> dict:
         return await resp.json(content_type=None)
 
 
-def _condition(w: dict, lot: NFTListing) -> str:
+def _num(d: Decimal) -> str:
+    return f"{d.quantize(Decimal('0.01')).normalize():f}"
+
+
+def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
+    lang = w.get("lang")
+    if w.get("tool") == "model" and "vs_model" in ctx:
+        pct, floor = ctx["vs_model"]
+        return t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor))
+    if w.get("tool") == "black" and "vs_floor" in ctx:
+        pct, floor = ctx["vs_floor"]
+        bg = lot.attributes.get("Backdrop") or ""
+        return f"{html.escape(bg)} · " + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor))
     if w["mode"] == "cheaper" and w["price"] is not None:
         was = Decimal(str(w["price"]))
-        pct = (lot.price_ton - was) / was * 100
-        return f"Cheaper than {was.normalize()} ({pct:.1f}%)"
+        return t(lang, "cheaper", was=_num(was), pct=f"{(lot.price_ton - was) / was * 100:.1f}")
     if w["mode"] == "price" and w["price"] is not None:
-        return f"Your price {Decimal(str(w['price'])).normalize()}"
-    return "New listing"
+        return t(lang, "your_price", p=_num(Decimal(str(w["price"]))))
+    return t(lang, "new_listing")
+
+
+def _why(w: dict, ctx: dict) -> str:
+    """Строка «почему это интересно» (шаг 7): у поиска — флор модели и сколько таких в продаже,
+    у Model floor — сколько таких в продаже (флор уже в условии)."""
+    lang, parts = w.get("lang"), []
+    if w.get("tool", "sniper") == "sniper" and "vs_model" in ctx:
+        pct, floor = ctx["vs_model"]
+        parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
+    if w.get("tool") != "black" and ctx.get("on_sale"):
+        parts.append(t(lang, "on_sale", n=ctx["on_sale"]))
+    return " · ".join(parts)
 
 
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
-    rows = []
-    open_app = {"text": "Open in Overwatch", "url": APP_LINK.format(param=f"w{w['id']}")}
-    rows.append([{"text": "Open lot ↗", "url": lot.listing_url}, open_app] if lot else [open_app])
-    rows.append([{"text": "Pause 1 h", "callback_data": f"w:p:{w['id']}"},
-                 {"text": "Stop watching", "callback_data": f"w:s:{w['id']}"}])
+    lang = w.get("lang")
+    open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=f"w{w['id']}")}
+    rows = [[{"text": t(lang, "btn_open"), "url": lot.listing_url}, open_app] if lot else [open_app]]
+    rows.append([{"text": t(lang, "btn_pause"), "callback_data": f"w:p:{w['id']}"},
+                 {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}"}])
     return {"inline_keyboard": rows}
 
 
-def _caption(w: dict, lots: list[NFTListing], first: bool = False) -> str:
-    head = f"👁 <b>{html.escape(w['collection'])}</b> · watch"
+def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
+             checked: bool = False) -> str:
+    lang = w.get("lang")
+    label = TOOL_NAMES.get(w.get("tool", "sniper"), t(lang, "watch"))
+    head = f"👁 <b>{html.escape(w['collection'])}</b> · {label}"
     if len(lots) == 1:
         lot = lots[0]
+        ctx = context(w, lot, idx) if idx else {}
         bg = lot.attributes.get("Backdrop")
         what = " · ".join(html.escape(x) for x in (lot.model, bg) if x)
-        return (f"{head}\n<b>{html.escape(lot.name)}</b>{' · ' + what if what else ''}\n"
-                f"<b>{lot.price_ton.normalize()} TON</b> on {lot.marketplace.value}\n{_condition(w, lot)}"
-                + ("\nAlready for sale when you started watching" if first else ""))
-    title = f"Already for sale now: {len(lots)} lots" if first else f"{len(lots)} new lots"
+        lines = [head, f"<b>{html.escape(lot.name)}</b>{' · ' + what if what else ''}",
+                 f"<b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}",
+                 _condition(w, lot, ctx)]
+        why = _why(w, ctx)
+        if why:
+            lines.append(why)
+        if checked:
+            lines.append(f"<i>{t(lang, 'checked')}</i>")
+        if first:
+            lines.append(t(lang, "first_one"))
+        return "\n".join(lines)
+    title = t(lang, "first_many", n=len(lots)) if first else t(lang, "new_many", n=len(lots))
     lines = [f"{head}\n<b>{title}</b>"]
     for lot in lots[:5]:
-        lines.append(f"• {html.escape(lot.name)} — <b>{lot.price_ton.normalize()} TON</b> on {lot.marketplace.value}")
+        lines.append(f"• {html.escape(lot.name)} — <b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}")
     if len(lots) > 5:
-        lines.append(f"…and {len(lots) - 5} more")
+        lines.append(t(lang, "more", n=len(lots) - 5))
     return "\n".join(lines)
 
 
-async def _send(w: dict, lots: list[NFTListing], first: bool = False) -> bool:
-    """Одно сообщение о лотах слежки. False — писать некуда (человек заблокирован ботом)."""
+async def _send(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
+                checked: bool = False) -> bool:
+    """Одно сообщение о лотах слежки. False — писать некуда (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
-    caption = _caption(w, lots, first)
+    caption = _caption(w, lots, first, idx, checked)
     for attempt in range(2):
         if single and single.image_url:
             r = await _bot("sendPhoto", {**payload, "photo": single.image_url, "caption": caption})
@@ -246,9 +273,9 @@ async def _send(w: dict, lots: list[NFTListing], first: bool = False) -> bool:
 
 # ── проход ───────────────────────────────────────────────────────────────
 
-async def _verify(w: dict, lots: list[NFTListing], cache: dict, budget: list[int]) -> tuple[list, list, list]:
-    """Шаг 1: лоты GetGems/MRKT/Portals перед отправкой проверяем по /nft/<адрес>.
-    → (можно писать, не прошли проверку — продан/подорожал, не успели — лимит проверок за проход).
+async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict, budget: list[int]):
+    """Лоты GetGems/MRKT/Portals перед отправкой проверяем по /nft/<адрес>.
+    → (можно писать, не прошли — продан/подорожал, не успели — лимит проверок за проход).
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
     from firstpage import _sale_price
     ok, failed, later = [], [], []
@@ -275,88 +302,181 @@ async def _verify(w: dict, lots: list[NFTListing], cache: dict, budget: list[int
         now_price = Decimal(price)
         if now_price != lot.price_ton:
             lot = replace(lot, price_ton=now_price, price_nano=int(now_price * 10**9))
-            if not matching(w, [lot]):
+            if not fits(w, lot, idx):
                 failed.append(lot)            # подорожал и больше не подходит
                 continue
         ok.append(lot)
     return ok, failed, later
 
 
-async def _check_watch(w: dict, lots: list[NFTListing], col_addr: str, cache: dict, budget: list[int]) -> int | None:
-    """Одна слежка за проход. → сколько сообщений отправлено; None — бот не может написать."""
-    now = time.time()
+@dataclass
+class Plan:
+    """Что сделать по одной слежке за проход (отправка — потом, общей очередью)."""
+    w: dict
+    idx: LotIndex
+    first: bool
+    found: list
+    ok: list = field(default_factory=list)
+    failed: list = field(default_factory=list)
+    later: list = field(default_factory=list)
+    cheapest: Decimal | None = None
+    room: int = 0                     # сколько сообщений ещё можно этой слежке в этот час
+
+
+async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, budget: list[int], now: float) -> Plan:
     first = w.get("checked_at") is None
-    found = matching(w, lots + await _telegram(w, col_addr))
+    extra = await _telegram(w, col_addr)
+    found, cheapest = await asyncio.to_thread(matching, w, idx, extra)
     memory = await asyncio.to_thread(watches.lots_of, w["id"])
     cands = candidates(w, found, memory, first, now)
-    ok, failed, later = await _verify(w, cands, cache, budget) if cands else ([], [], [])
+    plan = Plan(w=w, idx=idx, first=first, found=found, cheapest=cheapest)
+    if cands:
+        plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache, budget)
+    if plan.ok:
+        per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
+        plan.room = MAX_PER_WATCH_HOUR - per_watch
+    return plan
 
-    # шаг 3: потолок сообщений; не влезает — ждёт следующего прохода (не запоминаем)
-    if ok:
-        per_watch, per_user = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
-        room = min(MAX_PER_WATCH_HOUR - per_watch, MAX_PER_USER_HOUR - per_user)
-        if room <= 0:
-            later += ok
-            ok = []
-    batches = [] if not ok else ([[lot] for lot in ok] if len(ok) <= min(MAX_SINGLE, room) else [ok])
 
-    sent = 0
-    for batch in batches:
-        if not await _send(w, batch, first):
-            return None
-        sent += 1
-        await asyncio.to_thread(watches.log_message, w["user_id"], w["id"])
-        await asyncio.sleep(0.05)       # Telegram: не чаще ~20 сообщений в секунду
+async def _collection(name: str, group: list[dict], n_cols: int, cache: dict, budget: list[int], now: float) -> list[Plan]:
+    lots = await _lots(name, n_cols)
+    col_addr = lots[0].collection_address if lots else ""
+    idx = await asyncio.to_thread(LotIndex, lots)
+    plans = []
+    for w in group:
+        try:
+            plans.append(await _plan(w, idx, col_addr, cache, budget, now))
+        except Exception as e:
+            log.warning(f"слежка {w['id']}: {type(e).__name__}: {e!r}")
+    return plans
 
-    hold = {lot.nft_address for lot in later}
-    seen = {lot.nft_address: float(lot.price_ton) for lot in found if lot.nft_address not in hold}
-    seen.update({lot.nft_address: float(lot.price_ton) for lot in failed})
-    sent_map = {lot.nft_address: float(lot.price_ton) for batch in batches for lot in batch}
-    for a in sent_map:
+
+async def _finish(plan: Plan, batches: list[list[NFTListing]], now: float) -> None:
+    """Запомнить, что видели и о чём написали; история и самое дешёвое за неделю."""
+    w = plan.w
+    hold = {lot.nft_address for lot in plan.later}
+    seen = {lot.nft_address: float(lot.price_ton) for lot in plan.found if lot.nft_address not in hold}
+    seen.update({lot.nft_address: float(lot.price_ton) for lot in plan.failed})
+    sent = {lot.nft_address: lot for batch in batches for lot in batch}
+    for a in sent:
         seen.pop(a, None)
-    # первая проверка закончена, только когда не осталось отложенных лотов
-    await asyncio.to_thread(watches.remember, w["id"], seen, sent_map, now, first and not later)
-    if sent_map:
-        await asyncio.to_thread(watches.hit, w["id"], len(sent_map))
-    return sent
+    await asyncio.to_thread(watches.remember, w["id"], seen, {a: float(lot.price_ton) for a, lot in sent.items()},
+                            now, plan.first and not plan.later)
+    if sent:
+        await asyncio.to_thread(watches.hit, w["id"], len(sent))
+        await asyncio.to_thread(watches.log_hits, w["id"], w["user_id"],
+                                [(lot.name, float(lot.price_ton), lot.marketplace.value, lot.listing_url)
+                                 for lot in sent.values()], now)
+    if plan.cheapest is not None:
+        await asyncio.to_thread(watches.note_cheapest, w["id"], float(plan.cheapest), now)
 
 
 async def check_once() -> int:
     """Один проход по всем слежкам. Возвращает, сколько сообщений отправлено."""
-    running = await asyncio.to_thread(watches.running)
+    now = time.time()
+    running = await asyncio.to_thread(watches.running, now)
     by_col: dict[str, list[dict]] = defaultdict(list)
     for w in running:
         by_col[w["collection"]].append(w)
-    sent = 0
-    blocked: set[int] = set()
     cache: dict = {}
     budget = [VERIFY_PER_PASS]
-    for name, group in by_col.items():
-        try:
-            lots = await _lots(name, len(by_col))
-        except Exception as e:
-            log.warning(f"{name}: {type(e).__name__}: {e!r}")
-            continue
-        col_addr = lots[0].collection_address if lots else ""
-        for w in group:
-            if w["user_id"] in blocked:
-                continue
+    sem = asyncio.Semaphore(PARALLEL)
+
+    async def one(name: str, group: list[dict]) -> list[Plan]:
+        async with sem:
             try:
-                n = await _check_watch(w, lots, col_addr, cache, budget)
+                return await asyncio.wait_for(_collection(name, group, len(by_col), cache, budget, now), COLLECTION_TIMEOUT)
             except Exception as e:
-                log.warning(f"слежка {w['id']}: {type(e).__name__}: {e!r}")
-                continue
-            if n is None:
+                log.warning(f"{name}: {type(e).__name__}: {e!r}")
+                return []
+
+    plans = [p for ps in await asyncio.gather(*(one(n, g) for n, g in by_col.items())) for p in ps]
+
+    # очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки
+    plans.sort(key=lambda p: (len(p.ok) > MAX_SINGLE, len(p.ok)))
+    user_room: dict[int, int] = {}
+    blocked: set[int] = set()
+    sent_total = 0
+    for plan in plans:
+        w = plan.w
+        if w["user_id"] in blocked:
+            continue
+        batches: list[list[NFTListing]] = []
+        if plan.ok:
+            uid = w["user_id"]
+            if uid not in user_room:
+                user_room[uid] = MAX_PER_USER_HOUR - (await asyncio.to_thread(watches.messages_last_hour, uid, w["id"], now))[1]
+            room = min(plan.room, user_room[uid])
+            if room <= 0:
+                plan.later += plan.ok          # потолок — подождут следующего часа
+            elif len(plan.ok) <= min(MAX_SINGLE, room):
+                batches = [[lot] for lot in plan.ok]
+            else:
+                batches = [plan.ok]            # не влезает поштучно — одна сводка
+        done: list[list[NFTListing]] = []
+        for batch in batches:
+            checked = all(lot.marketplace.value in VERIFIED for lot in batch)
+            if not await _send(w, batch, plan.first, plan.idx, checked):
                 blocked.add(w["user_id"])
                 await asyncio.to_thread(watches.block_user, w["user_id"])
                 log.info(f"слежки человека {w['user_id']}: бот не может написать — на паузе")
-            else:
-                sent += n
+                break
+            done.append(batch)
+            user_room[w["user_id"]] -= 1
+            sent_total += 1
+            await asyncio.to_thread(watches.log_message, w["user_id"], w["id"], now)
+            await asyncio.sleep(0.05)          # Telegram: не чаще ~20 сообщений в секунду
+        if w["user_id"] in blocked:
+            continue
+        try:
+            await _finish(plan, done, now)
+        except Exception as e:
+            log.warning(f"слежка {w['id']}: память: {type(e).__name__}: {e!r}")
+    return sent_total
+
+
+# ── недельный отчёт (шаг 10) ─────────────────────────────────────────────
+
+def _week_lines(items: list[dict]) -> tuple[str, list[str]]:
+    lang = items[0]["lang"]
+    lines = []
+    for it in items:
+        name = html.escape(it["collection"]) + (f" · {TOOL_NAMES[it['tool']]}" if it["tool"] in TOOL_NAMES else "")
+        if it["hits"]:
+            lines.append(t(lang, "week_hits", name=name, n=it["hits"]))
+        elif it["week_min"] is not None:
+            lines.append(t(lang, "week_quiet", name=name, p=_num(Decimal(str(it["week_min"])))))
+        else:
+            lines.append(t(lang, "week_empty", name=name))
+    return lang, lines
+
+
+async def weekly_report(now: float | None = None) -> int:
+    """Раз в неделю (воскресенье, с 12:00 по Киеву) — каждому: сколько сработала каждая слежка,
+    а у тихих — самое дешёвое подходящее за неделю. Тихая слежка не выглядит сломанной."""
+    now = now or time.time()
+    local = datetime.fromtimestamp(now, KYIV)
+    if local.weekday() != WEEKLY_AT[0] or local.hour < WEEKLY_AT[1]:
+        return 0
+    stamp = local.strftime("%G-W%V")
+    if await asyncio.to_thread(watches.meta_get, "weekly_last") == stamp:
+        return 0
+    await asyncio.to_thread(watches.meta_set, "weekly_last", stamp)
+    sent = 0
+    for uid, items in (await asyncio.to_thread(watches.week_report, now)).items():
+        lang, lines = _week_lines(items)
+        text = f"👁 <b>{t(lang, 'week_title')}</b>\n" + "\n".join(f"• {line}" for line in lines)
+        r = await _bot("sendMessage", {"chat_id": uid, "text": text, "parse_mode": "HTML"})
+        if r.get("ok"):
+            sent += 1
+        elif r.get("error_code") == 403:
+            await asyncio.to_thread(watches.block_user, uid)
+        await asyncio.sleep(0.05)
     return sent
 
 
 async def migrate_from_redis() -> int:
-    """Шаг 4, один раз: память слежек из Redis (watch:known:<id>, «адрес|цена») — в SQLite.
+    """Один раз: память слежек из Redis (watch:known:<id>, «адрес|цена») — в SQLite.
     Без этого первая же проверка после выкладки сочла бы слежки новыми и прислала
     всё подходящее заново. Возвращает, сколько слежек перенесено."""
     moved = 0
@@ -390,17 +510,19 @@ async def watch_loop() -> None:
         log.warning(f"перенос памяти слежек: {type(e).__name__}: {e!r}")
     last_prune = 0.0
     while True:
-        if time.monotonic() - last_prune > 3600:      # раз в час — забыть давно пропавшие лоты
-            last_prune = time.monotonic()
-            await asyncio.to_thread(watches.prune)
         t0 = time.monotonic()
         try:
+            if t0 - last_prune > 3600:      # раз в час — забыть давно пропавшие лоты
+                last_prune = t0
+                await asyncio.to_thread(watches.prune)
             n = await check_once()
             if n:
                 log.info(f"отправлено {n} сообщений, проход {time.monotonic() - t0:.1f} с")
+            r = await weekly_report()
+            if r:
+                log.info(f"недельный отчёт: {r} человек")
         except asyncio.CancelledError:
             raise
         except Exception as e:
             log.warning(f"проход: {type(e).__name__}: {e!r}")
         await asyncio.sleep(max(1.0, TICK - (time.monotonic() - t0)))
-

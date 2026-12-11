@@ -31,8 +31,15 @@ async function post(path, body = {}) {
 /** { items: [слежки], max: 10 } */
 export const listWatches = () => post('/watches/list')
 
-/** mode: 'cheaper' | 'price' | 'any'; price — только для 'price' */
+/** Сохранённый поиск: mode 'cheaper' | 'price' | 'any' (price — только для 'price').
+ *  Инструмент (12.12): { tool: 'model' | 'black', collection, markets, backdrops?, params }. */
 export const createWatch = w => post('/watches', w)
+
+/** Включить / выключить все слежки одного инструмента (Turn off в карточке). */
+export const setToolActive = (tool, active) => post('/watches/tool', { tool, active })
+
+/** Последние срабатывания — список «Recent hits» в Equipment. */
+export const listHits = () => post('/watches/hits')
 
 export const setWatchActive = (id, active) => post(`/watches/${id}/state`, { active })
 

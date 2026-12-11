@@ -24,6 +24,9 @@ function initial(fields, saved) {
 
 export default function ToolConfig({ t, saved, onClose, onDeploy }) {
   const fields = TOOL_INFO[t.id].config
+  const live = !!TOOL_INFO[t.id].server
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [v, setV] = useState(() => initial(fields, saved))
   const [cols, setCols] = useState(colsCache || [])
   const sheetRef = useRef(null)
@@ -36,6 +39,18 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
     fetchCollections().then(list => { colsCache = list; if (alive) setCols(list) }).catch(() => {})
     return () => { alive = false }
   }, [])
+
+  // Deploy: у инструментов с сервером — создаём слежку (ошибку показываем здесь же)
+  async function deploy() {
+    setBusy(true)
+    setError('')
+    try {
+      await onDeploy(v)
+    } catch (e) {
+      setError(e.status === 409 ? 'You already have 10 overwatches — remove one first' : (e.message || 'Something went wrong'))
+      setBusy(false)
+    }
+  }
 
   const c = t.color
   const set = (k, val) => setV(prev => ({ ...prev, [k]: val }))
@@ -86,11 +101,13 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
           </div>
         ))}
 
-        <button disabled={!ready} onClick={() => onDeploy(v)} className="eq-deploy"
-          style={ready ? { background: c } : undefined}>Deploy {t.name}</button>
+        <button disabled={!ready || busy} onClick={deploy} className="eq-deploy"
+          style={ready ? { background: c } : undefined}>{busy ? 'Deploying…' : `Deploy ${t.name}`}</button>
         <span style={{ textAlign: 'center', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.45)' }}>
-          Your setup is saved — {t.name} starts pinging you as soon as it goes live
+          {live ? 'Checked every 30 s · the bot pings you in Telegram'
+            : `Your setup is saved — ${t.name} starts pinging you as soon as it goes live`}
         </span>
+        {error && <span role="alert" style={{ textAlign: 'center', fontSize: 13, color: '#fca5a5' }}>{error}</span>}
       </div>
     </div>
   )
