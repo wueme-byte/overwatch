@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import '@fontsource/chakra-petch/latin-700.css'
 import { EyeGlyph } from './Eye'
-import HqEntry from '../home/components/HqEntry'
+import { Fingerprint } from '../home/components/HqEntry'
 import Watches from './Watches'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
@@ -36,10 +36,12 @@ export default function Equipment() {
   const location = useLocation()
 
   // в Portfolio и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу.
-  // 11.12: вход — та же плашка с отпечатком, что на главной (HqEntry, отпечаток слева):
-  // Portfolio раскрывается кругом из точки отпечатка
-  function openPortfolio(origin) {
+  // 11.12: на плашке — отпечаток с главной (поменьше и тоньше), Portfolio раскрывается кругом из него
+  const fpRef = useRef(null)
+  function openPortfolio() {
     if (location.state?.from === 'hq') return goBack()
+    const r = fpRef.current?.getBoundingClientRect()
+    const origin = r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : undefined
     navigate('/hq', { state: { origin, from: 'equipment' } })
   }
 
@@ -108,7 +110,12 @@ export default function Equipment() {
           </span>
         </div>
 
-        <HqEntry left onOpen={openPortfolio} />
+        {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
+        <button onClick={openPortfolio} className="eq-pf">
+          <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
+          <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Your Portfolio</b>
+          <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
+        </button>
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         <Watches />
