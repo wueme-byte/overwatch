@@ -92,7 +92,7 @@ function hoverHint(selected, available) {
   return available ? 'TAP TO ADD' : ''
 }
 
-export default function ModelRadar({ title, models, rarity, selected, icons, colorActive, blacks = [], blackOn: blackStart = false, onApply, onClose }) {
+export default function ModelRadar({ title, models, rarity, selected, icons, colorActive, blacks = [], blackSelected = [], onApply, onClose }) {
   const info = useMemo(() => Object.fromEntries(models.map(m => [m.name, m])), [models])
   const allNames = useMemo(() => [...new Set([...Object.keys(rarity), ...models.map(m => m.name)])]
     .filter(n => n && !n.startsWith('__')), [rarity, models])
@@ -103,8 +103,15 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const [mode, setMode] = useState(() =>
     craftNames.length && (!regNames.length || (selected.length && selected.every(n => isCrafted(rarity[n])))) ? 'craft' : 'reg')
   const [picked, setPicked] = useState(() => new Set(selected))
-  // галочка «чёрные фоны» справа от выбранных (11.12): Black и Onyx Black разом
-  const [blackOn, setBlackOn] = useState(blackStart)
+  // галочки чёрных фонов справа от выбранных (11.12): Black и Onyx Black — каждая сама по себе.
+  // Ни одна не отмечена — фон не фильтруется (все цвета)
+  const [blackPick, setBlackPick] = useState(() => new Set(blackSelected))
+  const toggleBlack = name => setBlackPick(prev => {
+    const next = new Set(prev)
+    if (!next.delete(name)) next.add(name)
+    return next
+  })
+  const blackChanged = blackPick.size !== blackSelected.length || blackSelected.some(b => !blackPick.has(b))
   const [focus, setFocus] = useState(null)       // сектор, подсвеченный подписью снизу
   const [hover, setHover] = useState(null)       // модель под пальцем
   const [pressed, setPressed] = useState(null)   // маска под нажатым пальцем — она увеличена
@@ -188,7 +195,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const pickedList = [...picked]
   const lots = pickedList.reduce((a, n) => a + (info[n]?.count || 0), 0)
   const showBlack = pickedList.length > 0 && blacks.length > 0
-  const cta = ctaText(pickedList.length, lots, colorActive || (showBlack && blackOn))
+  const cta = ctaText(pickedList.length, lots, colorActive || (showBlack && blackPick.size > 0))
 
   const hv = hoverPoint ? hoverPoint.name : null
   const hvInfo = hv ? info[hv] : null
@@ -373,26 +380,27 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
           Clear
         </button>
       </div>
-      {showBlack && (
-        <button onClick={() => setBlackOn(v => !v)} aria-pressed={blackOn} aria-label="Black and Onyx Black backdrops" style={{
-          flex: 'none', display: 'flex', alignItems: 'center', gap: 7, padding: '0 12px', minHeight: short ? 36 : 46, borderRadius: 16, cursor: 'pointer',
-          background: blackOn ? 'rgba(139,92,246,0.22)' : 'rgba(23,18,42,0.9)',
-          border: `1px solid ${blackOn ? PURPLE : 'rgba(139,92,246,0.25)'}`, color: '#fff', fontFamily: 'inherit',
-        }}>
-          <i aria-hidden="true" style={{
-            width: 18, height: 18, borderRadius: 6, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: `1.5px solid ${blackOn ? PURPLE : 'rgba(255,255,255,0.35)'}`, background: blackOn ? PURPLE : 'transparent',
+      {showBlack && blacks.map(name => {
+        const on = blackPick.has(name)
+        return (
+          <button key={name} onClick={() => toggleBlack(name)} aria-pressed={on} aria-label={`${name} backdrop`} style={{
+            flex: 'none', width: 62, minHeight: short ? 36 : 46, borderRadius: 14, cursor: 'pointer', padding: '4px 2px',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+            background: on ? 'rgba(139,92,246,0.22)' : 'rgba(23,18,42,0.9)',
+            border: `1px solid ${on ? PURPLE : 'rgba(139,92,246,0.25)'}`, color: '#fff', fontFamily: 'inherit',
           }}>
-            {blackOn && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
-          </i>
-          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.15 }}>
-            <b style={{ fontSize: 12.5 }}>Black</b>
-            <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.55)' }}>{blacks.length > 1 ? '+ Onyx Black' : blacks[0] === 'Black' ? 'backdrop' : blacks[0]}</span>
-          </span>
-        </button>
-      )}
+            <i aria-hidden="true" style={{
+              width: 16, height: 16, borderRadius: 5, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: `1.5px solid ${on ? PURPLE : 'rgba(255,255,255,0.35)'}`, background: on ? PURPLE : 'transparent',
+            }}>
+              {on && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
+            </i>
+            <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{name}</span>
+          </button>
+        )
+      })}
       </div>}
-      <button onClick={() => onApply(pickedList, showBlack && blackOn !== blackStart ? blackOn : undefined)} style={{
+      <button onClick={() => onApply(pickedList, showBlack && blackChanged ? blacks.filter(b => blackPick.has(b)) : undefined)} style={{
         flexShrink: 0, marginTop: short ? 6 : 10, width: '100%', padding: short ? 11 : 15, borderRadius: 16, border: 'none', cursor: 'pointer',
         background: 'linear-gradient(90deg, #7c3aed, #8b5cf6)', color: '#fff', fontSize: 15, fontWeight: 800,
         boxShadow: '0 8px 24px rgba(124,58,237,0.45)',

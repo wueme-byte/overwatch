@@ -39,7 +39,7 @@ const BG = (
 
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]
 
-// чёрные фоны: одна галочка у радара моделей выбирает оба (11.12.2026)
+// чёрные фоны: у радара моделей у каждого своя галочка (11.12.2026)
 const BLACKS = ['Black', 'Onyx Black']
 
 export default function CollectionListings({ col, onBack }) {
@@ -125,15 +125,12 @@ export default function CollectionListings({ col, onBack }) {
   const openModel = open => setRadarOpen(open)
   const openColor = open => { setBackdropOpen(open); if (!open) setBackdropQuery('') }
 
-  // радар: выбор применяется разом кнопкой внизу. black — галочка «Black + Onyx Black» у радара:
-  // true — добавить оба чёрных фона к выбранным, false — убрать их, undefined — фоны не трогать
-  function applyModels(list, black) {
+  // радар: выбор применяется разом кнопкой внизу. blackPick — галочки Black / Onyx Black у радара:
+  // какие чёрные фоны отмечены ([] — ни одного), undefined — галочки не трогали, фоны не меняем
+  function applyModels(list, blackPick) {
     setModelFilter(list)
-    if (black !== undefined) {
-      setBackdropFilter(prev => {
-        const rest = prev.filter(b => !BLACKS.includes(b))
-        return black ? [...rest, ...blacks] : rest
-      })
+    if (blackPick !== undefined) {
+      setBackdropFilter(prev => [...prev.filter(b => !BLACKS.includes(b)), ...blackPick])
     }
     setPage(1)
     openModel(false)
@@ -179,7 +176,7 @@ export default function CollectionListings({ col, onBack }) {
           icons={modelIcons}
           colorActive={backdropFilter.some(b => !BLACKS.includes(b))}
           blacks={blacks}
-          blackOn={blacks.length > 0 && blacks.every(b => backdropFilter.includes(b))}
+          blackSelected={blacks.filter(b => backdropFilter.includes(b))}
           onApply={applyModels}
           onClose={() => openModel(false)}
         />
