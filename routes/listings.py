@@ -27,7 +27,7 @@ TG_FILTER_TTL = 120     # ответ Telegram по фильтру держим 2
 TG_SEEN_TTL = 15 * 60
 
 
-async def _telegram_filtered(collection: str, col_addr: str, models: list[str], backdrops: list[str]):
+async def telegram_filtered(collection: str, col_addr: str, models: list[str], backdrops: list[str]):
     key_src = json.dumps([sorted(models), sorted(backdrops)], ensure_ascii=False)
     key = f"nft:tgf:{collection}:{hashlib.sha1(key_src.encode()).hexdigest()[:16]}"
     with suppress(Exception):
@@ -94,7 +94,7 @@ async def get_listings(
     # модели/фоны дороже и туда не попадают. При фильтре спрашиваем Telegram именно их.
     if (model or backdrop) and telegram_market.enabled:
         col_addr = listings[0].collection_address if listings else ""
-        extra = await _telegram_filtered(collection, col_addr, model or [], backdrop or [])
+        extra = await telegram_filtered(collection, col_addr, model or [], backdrop or [])
         extra = [lot for lot in extra if not (hidden and is_hidden(lot, hidden))]
         filtered = _merge_telegram(filtered, apply_filters(extra, model, **pick))
 

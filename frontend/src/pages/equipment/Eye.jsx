@@ -1,12 +1,14 @@
 import './equipment.css'
 
-// Глаз Overwatch — переключатель инструмента (10.12.2026, вместо зелёного вкл/выкл из макета).
-// Открыт — инструмент следит, закрыт — выключен. Один и тот же везде: фирменный фиолетовый,
-// не зависит от цвета инструмента. Нажимается вся область 44×36, сам глаз — 24×14.
-export default function Eye({ on, label, onToggle }) {
+// Глаз Overwatch (10.12.2026): открыт — следит, закрыт — выключен. Один и тот же везде:
+// фирменный фиолетовый, не зависит от цвета инструмента.
+//   EyeGlyph — сам рисунок 24×14 (кнопка «Следить» на экране коллекции, плашки слежек)
+//   Eye      — кнопка-переключатель 44×36 вокруг него (плашки в Equipment)
+
+export function EyeGlyph({ on }) {
   return (
-    <button className={`eq-eye${on ? ' on' : ''}`} onClick={onToggle} aria-pressed={on} aria-label={label}>
-      <svg width="24" height="14" viewBox="0 0 24 14" fill="none" strokeLinecap="round" aria-hidden="true">
+    <span className={`eq-glyph${on ? ' on' : ''}`} aria-hidden="true">
+      <svg width="24" height="14" viewBox="0 0 24 14" fill="none" strokeLinecap="round">
         <g className="open">
           <path d="M1.2 7C4.4 2.4 8 .8 12 .8s7.6 1.6 10.8 6.2C19.6 11.6 16 13.2 12 13.2S4.4 11.6 1.2 7Z"
             stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
@@ -21,6 +23,14 @@ export default function Eye({ on, label, onToggle }) {
           <path d="M5.6 9.4 4.6 11.6M12 10.8v2.4M18.4 9.4l1 2.2" strokeWidth="1.2" />
         </g>
       </svg>
+    </span>
+  )
+}
+
+export default function Eye({ on, label, onToggle }) {
+  return (
+    <button className="eq-eye" onClick={onToggle} aria-pressed={on} aria-label={label}>
+      <EyeGlyph on={on} />
     </button>
   )
 }

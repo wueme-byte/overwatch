@@ -9,6 +9,7 @@ import { useLiveList } from './useLiveList'
 import ModelsSheet from './ModelsSheet'
 import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
+import WatchBar from './collection/WatchBar'
 import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListStates'
 
 // Экран коллекции: данные, фильтры, живое сгорание и добор снизу.
@@ -138,6 +139,11 @@ export default function CollectionListings({ col, onBack }) {
     if (b === null || first) openColor(false)
   }
 
+  // самый дешёвый лот в TON на экране — порог «дешевле, чем сейчас» в шторке «Следить»
+  // (список отсортирован по цене; на 1-й странице первый TON-лот — самый дешёвый)
+  const cheapestTon = page === 1 && !loading
+    ? Number(items?.find(i => i.currency === 'TON')?.price_ton) || null : null
+
   // кнопка ✕ в шапке: сбросить и модели, и цвета разом
   function resetFilters() {
     setModelFilter([])
@@ -230,6 +236,9 @@ export default function CollectionListings({ col, onBack }) {
           </>
         )}
       </div>
+
+      {/* «Следить» за этим поиском — кнопка внизу (collection/WatchBar.jsx) */}
+      <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon} />
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg) } }

@@ -1,20 +1,21 @@
-/* Equipment: глаз-переключатель (Eye.jsx). Фирменный фиолетовый Overwatch, одинаковый везде. */
+/* Глаз Overwatch (Eye.jsx). Фирменный фиолетовый, одинаковый везде. */
 .eq-eye {
   flex: none; width: 44px; height: 36px; margin: -6px 0; padding: 0; border: 0; background: none;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
-  color: rgba(255,255,255,.3); -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: transparent;
 }
-.eq-eye.on { color: #a78bfa; }
-.eq-eye svg { overflow: visible; transition: filter .25s; }
-.eq-eye.on svg { filter: drop-shadow(0 0 4px rgba(139,92,246,.75)); }
-.eq-eye .open { transform-origin: 12px 7px; transform: scaleY(.08); opacity: 0; transition: transform .26s ease, opacity .18s; }
-.eq-eye.on .open { transform: scaleY(1); opacity: 1; }
-.eq-eye .shut { transition: opacity .18s .08s; }
-.eq-eye.on .shut { opacity: 0; transition-delay: 0s; }
+.eq-glyph { display: inline-flex; color: rgba(255,255,255,.3); }
+.eq-glyph.on { color: #a78bfa; }
+.eq-glyph svg { overflow: visible; transition: filter .25s; }
+.eq-glyph.on svg { filter: drop-shadow(0 0 4px rgba(139,92,246,.75)); }
+.eq-glyph .open { transform-origin: 12px 7px; transform: scaleY(.08); opacity: 0; transition: transform .26s ease, opacity .18s; }
+.eq-glyph.on .open { transform: scaleY(1); opacity: 1; }
+.eq-glyph .shut { transition: opacity .18s .08s; }
+.eq-glyph.on .shut { opacity: 0; transition-delay: 0s; }
 /* открытый глаз «осматривается»: радужка медленно ходит влево-вправо */
-.eq-eye.on .iris { animation: eqLook 4.5s ease-in-out infinite; }
+.eq-glyph.on .iris { animation: eqLook 4.5s ease-in-out infinite; }
 @keyframes eqLook { 0%, 100% { transform: translateX(0) } 30% { transform: translateX(-2px) } 65% { transform: translateX(2px) } }
 @media (prefers-reduced-motion: reduce) {
-  .eq-eye .open, .eq-eye .shut { transition: none; }
-  .eq-eye.on .iris { animation: none; }
+  .eq-glyph .open, .eq-glyph .shut { transition: none; }
+  .eq-glyph.on .iris { animation: none; }
 }

@@ -6,6 +6,7 @@ import Themes from './pages/themes'
 import Equipment from './pages/equipment'
 import DesktopBlock from './pages/desktop'
 import ErrorBoundary from './components/ErrorBoundary'
+import StartParam from './components/StartParam'
 
 // Штаб (бета) грузится отдельным файлом: остальным пользователям он не нужен
 const Hq = lazy(() => import('./pages/hq'))
@@ -28,6 +29,8 @@ export default function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <ErrorBoundary>
+        {/* «Open in Overwatch» из сообщения слежки — сразу в её поиск */}
+        <StartParam />
         <Routes>
           {/* штаб открывается поверх главной: она остаётся под ним, пока штаб раскрывается кругом */}
           <Route path="/" element={<Home />}>

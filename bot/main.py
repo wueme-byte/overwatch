@@ -3,6 +3,7 @@ import logging
 import signal
 from telegram.ext import Application, CommandHandler
 from bot.handlers import cmd_start
+from bot.watch_buttons import handler as watch_buttons
 from bot.daily_report import daily_loop, make_stats_command
 from config.settings import settings
 from logsetup import setup_logging
@@ -14,6 +15,8 @@ async def run():
     setup_logging()
     app = Application.builder().token(settings.BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", cmd_start))
+    # кнопки под сообщениями слежек (пауза / стоп / включить) — bot/watch_buttons.py
+    app.add_handler(watch_buttons)
 
     # сводка посетителей владельцу: раз в день + по /stats (только при ADMIN_CHAT_ID)
     # (статистика — в data/stats.db, папка data подключена и к боту: docker-compose.yml)

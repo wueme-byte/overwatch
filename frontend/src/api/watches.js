@@ -1,0 +1,63 @@
+import { apiFetch } from './base'
+import { saveFilters, setLast } from './savedSearch'
+
+// Слежки «Следить» (routes/watches.py на сервере). Кто это — по initData с подписью
+// Telegram, поэтому всё POST: initData идёт в теле. Ошибка несёт status (401 — не из Telegram,
+// 409 — уже 10 слежек).
+
+export const MARKETS = ['GetGems', 'MRKT', 'Portals', 'Fragment', 'Telegram']
+
+const initData = () => window.Telegram?.WebApp?.initData || null
+
+/** Слежки можно ставить: открыто из Telegram (или локальная разработка). */
+export const canWatch = () => !!initData() || import.meta.env.DEV
+
+async function post(path, body = {}) {
+  const res = await apiFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ init_data: initData(), ...body }),
+  })
+  if (!res.ok) {
+    let detail = ''
+    try { detail = (await res.json()).detail } catch { /* не JSON */ }
+    const err = new Error(typeof detail === 'string' && detail ? detail : 'Something went wrong')
+    err.status = res.status
+    throw err
+  }
+  return res.json()
+}
+
+/** { items: [слежки], max: 10 } */
+export const listWatches = () => post('/watches/list')
+
+/** mode: 'cheaper' | 'price' | 'any'; price — только для 'price' */
+export const createWatch = w => post('/watches', w)
+
+export const setWatchActive = (id, active) => post(`/watches/${id}/state`, { active })
+
+export const deleteWatch = id => post(`/watches/${id}/delete`)
+
+/** Та же ли это слежка, что и поиск на экране: коллекция, модели и фоны совпадают. */
+export function sameSearch(w, collection, models, backdrops) {
+  const eq = (a, b) => a.length === b.length && [...a].sort().join('\u0001') === [...b].sort().join('\u0001')
+  return w.collection === collection && eq(w.models, models) && eq(w.backdrops, backdrops)
+}
+
+/** Разрешение боту писать первым (Telegram спрашивает один раз). true — можно. */
+export function askWriteAccess() {
+  const tg = window.Telegram?.WebApp
+  return new Promise(resolve => {
+    try {
+      if (!tg?.isVersionAtLeast?.('6.9')) return resolve(true)   // старый Telegram — не спросить
+      tg.requestWriteAccess(ok => resolve(!!ok))
+    } catch { resolve(true) }
+  })
+}
+
+/** Подготовить экран Search к поиску слежки: коллекция откроется сама, с её моделями и фонами
+ *  (api/savedSearch.js). Дальше — navigate('/search'). */
+export function prepareWatchSearch(w) {
+  saveFilters(w.collection, w.models, w.backdrops)
+  setLast(w.collection)
+}

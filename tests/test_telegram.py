@@ -94,7 +94,7 @@ def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
     monkeypatch.setattr(catalog, "canon_collection", canon)
     monkeypatch.setattr(common.orchestrator, "fetch_listings", fetch)
     monkeypatch.setattr(lst, "hidden_set", no_hidden)
-    monkeypatch.setattr(lst, "_telegram_filtered", tgf)
+    monkeypatch.setattr(lst, "telegram_filtered", tgf)
     monkeypatch.setattr(lst.telegram_market, "enabled", True)
 
     class R:

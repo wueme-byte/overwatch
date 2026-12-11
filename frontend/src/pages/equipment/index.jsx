@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import Eye from './Eye'
+import Watches from './Watches'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -117,6 +118,9 @@ export default function Equipment() {
           </span>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#34e07a' }}>OPEN ›</span>
         </button>
+
+        {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
+        <Watches />
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>YOUR TOOLS</span>

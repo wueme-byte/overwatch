@@ -8,6 +8,7 @@
   routes/portfolio.py — /hq
   routes/visits.py    — /visit
   routes/themes.py    — /themes
+  routes/watches.py   — /watches (слежки «Следить»; проверяет их watcher.py)
 """
 import asyncio
 import logging
@@ -25,9 +26,10 @@ from fetchers.telegram import telegram_market
 from floor import floor_loop
 from logsetup import setup_logging
 from rarity import load_seed
-from routes import info, listings, portfolio, themes, visits
+from routes import info, listings, portfolio, themes, visits, watches
 from supply import load_supply_seed, supply_loop
 from warm import warm_loop
+from watcher import watch_loop
 
 setup_logging()
 log = logging.getLogger("api")
@@ -73,12 +75,15 @@ async def lifespan(app: FastAPI):
     warm_task = asyncio.create_task(warm_loop(orchestrator))
     # картинки моделей всех коллекций — заранее, по одной (sprites.py)
     sprites_task = asyncio.create_task(sprites.sprites_loop(redis, catalog.collections_list))
+    # слежки «Следить»: раз в 30 с проверяет коллекции, бот пишет в чат (watcher.py)
+    watch_task = asyncio.create_task(watch_loop())
     yield
     await telegram_market.stop()
     supply_task.cancel()
     floor_task.cancel()
     warm_task.cancel()
     sprites_task.cancel()
+    watch_task.cancel()
     stats_task.cancel()
     await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()
@@ -103,5 +108,5 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes):
+for section in (listings, info, portfolio, visits, themes, watches):
     app.include_router(section.router)
