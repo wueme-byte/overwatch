@@ -60,3 +60,90 @@
 }
 .eq-pf-fp svg { width: 26px; height: 26px; }
 .eq-pf-fp path { stroke: #a78bfa; stroke-width: 1.7; opacity: .9; }
+
+/* «+ Добавить инструмент» (ToolPicker.jsx, 11.12): экран темнеет, светятся только инструменты */
+.eq-tile.dim { opacity: .22; }
+.eq-tile.hot {
+  color: #fff; background: color-mix(in srgb, var(--c) 16%, transparent); border: 2px solid var(--c);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 22px color-mix(in srgb, var(--c) 30%, transparent);
+  transform: scale(1.05); z-index: 1;
+}
+.eq-tile { transition: background .25s, border-color .25s, box-shadow .25s, opacity .25s, transform .25s; }
+
+.eq-picker { position: fixed; inset: 0; z-index: 50; animation: eqFade .22s ease; }
+.eq-picker-bg { position: absolute; inset: 0; border: 0; background: rgba(4,3,8,.86); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.eq-picker-x {
+  position: absolute; right: 16px; top: calc(16px + var(--tg-top, 0px)); z-index: 2; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: 700 18px Manrope, sans-serif; cursor: pointer;
+}
+.eq-picker-body {
+  /* поля по 20px внутри прокрутки — чтобы свечение карточки и выбранного квадрата не обрезалось */
+  position: absolute; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom));
+  max-height: calc(100% - 64px - var(--tg-top, 0px)); overflow-y: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 12px; padding: 24px 20px 20px;
+}
+.eq-picker-hint { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #ffb547; }
+@keyframes eqFade { from { opacity: 0 } to { opacity: 1 } }
+
+.eq-info {
+  position: relative; padding: 16px; border-radius: 20px; border: 1.5px solid var(--c);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), #0c0a14;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--c) 26%, transparent);
+  display: flex; flex-direction: column; gap: 12px; animation: eqPop .28s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes eqPop { from { opacity: 0; transform: translateY(14px) scale(.97) } to { opacity: 1; transform: none } }
+/* консольная строка «> load mdl» — из варианта B («Оружейная»): печатается по очереди */
+.eq-info-cmd { display: flex; flex-direction: column; gap: 2px; font: 500 11px/1.45 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.7); }
+.eq-info-cmd span { overflow: hidden; white-space: nowrap; width: 0; animation: eqType .45s steps(28, end) forwards; }
+.eq-info-cmd span:nth-child(2) { animation-delay: .45s; }
+@keyframes eqType { to { width: 100% } }
+.eq-info-ic {
+  width: 48px; height: 48px; flex: none; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+}
+.eq-info-n {
+  flex: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--c); font: 700 10px 'JetBrains Mono', ui-monospace, monospace;
+}
+.eq-info-go {
+  height: 50px; border-radius: 15px; border: 0; background: var(--c); color: #0b0b10; cursor: pointer;
+  font: 800 15px Manrope, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+
+/* шторка настроек (ToolConfig.jsx) — как «Overwatch this search», в цвете инструмента */
+.eq-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 88svh; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 24px 24px 0 0; background: #121019; border-top: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 -10px 40px color-mix(in srgb, var(--c) 20%, transparent);
+  padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px;
+  color: #fff; font-family: Manrope, system-ui, sans-serif; animation: eqSheetUp .28s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes eqSheetUp { from { transform: translateY(100%) } to { transform: translateY(0) } }
+.eq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.eq-chip {
+  height: 32px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: 700 12px Manrope, sans-serif;
+  background: transparent; border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.5);
+}
+.eq-select {
+  position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.45); font-size: 12px;
+}
+.eq-select select, .eq-select input {
+  flex: 1; min-width: 0; height: 100%; appearance: none; -webkit-appearance: none; background: none; border: 0; outline: none;
+  color: #fff; font: 700 14px Manrope, sans-serif; user-select: text; -webkit-user-select: text;
+}
+.eq-select select option { color: #000; }
+.eq-deploy {
+  margin-top: 4px; height: 52px; border-radius: 16px; border: 0; cursor: pointer; font: 800 16px Manrope, sans-serif;
+  background: rgba(255,255,255,.1); color: #0b0b10;
+}
+.eq-deploy:disabled { cursor: default; color: rgba(255,255,255,.45); }
+.eq-toast {
+  position: fixed; left: 16px; right: 16px; top: calc(16px + var(--tg-top, 0px)); z-index: 70; padding: 13px 16px; border-radius: 14px;
+  background: #15121f; border: 1px solid rgba(167,139,250,.5); color: #fff; font: 700 13px Manrope, sans-serif;
+  animation: eqPop .25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-picker, .eq-info, .eq-sheet, .eq-toast { animation: none; }
+  .eq-info-cmd span { animation: none; width: auto; }
+}

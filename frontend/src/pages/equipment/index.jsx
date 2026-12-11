@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import '@fontsource/chakra-petch/latin-700.css'
-import { EyeGlyph } from './Eye'
+import ToolPicker, { ToolTile } from './ToolPicker'
+import ToolConfig from './ToolConfig'
 import { Fingerprint } from '../home/components/HqEntry'
 import Watches from './Watches'
 
@@ -15,22 +16,53 @@ const AMBER = '#ffb547'
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const STORE = 'ow:eq:on'
 
+const CFG = 'ow:eq:cfg'        // настройки инструментов (ToolConfig) — пока только в браузере
+
 function loadOn() {
   try { return new Set(JSON.parse(localStorage.getItem(STORE)) || []) } catch { return new Set() }
 }
+function loadCfg() {
+  try { return JSON.parse(localStorage.getItem(CFG)) || {} } catch { return {} }
+}
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* приватный режим */ } }
 
 export default function Equipment() {
   const navigate = useNavigate()
   const [exiting, setExiting] = useState(false)
   const [on, setOn] = useState(loadOn)
 
-  function toggle(id) {
+  const [cfg, setCfg] = useState(loadCfg)
+  // «+ Добавить инструмент» (11.12, смесь макетов A и B): выбор (ToolPicker) → настройки (ToolConfig)
+  const [picking, setPicking] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [configuring, setConfiguring] = useState(null)
+  const [toast, setToast] = useState('')
+
+  function setTool(id, value) {
     setOn(prev => {
       const next = new Set(prev)
-      if (!next.delete(id)) next.add(id)
-      try { localStorage.setItem(STORE, JSON.stringify([...next])) } catch { /* приватный режим */ }
+      if (value) next.add(id)
+      else next.delete(id)
+      save(STORE, [...next])
       return next
     })
+  }
+
+  function openPicker(id = null) {
+    setSelected(id)
+    setPicking(true)
+  }
+
+  function deploy(id, values) {
+    const next = { ...cfg, [id]: values }
+    setCfg(next)
+    save(CFG, next)
+    setTool(id, true)
+    setConfiguring(null)
+    setPicking(false)
+    const t = TOOLS.find(x => x.id === id)
+    setToast(`${t.name} is on`)
+    setTimeout(() => setToast(''), 2600)
   }
 
   const location = useLocation()
@@ -94,9 +126,10 @@ export default function Equipment() {
           </p>
         </div>
 
-        <div style={{
+        <button onClick={() => openPicker()} style={{
           borderRadius: 18, border: '1.5px dashed rgba(255,181,71,0.4)', background: 'rgba(255,181,71,0.04)',
-          padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14,
+          padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', textAlign: 'left',
+          fontFamily: 'inherit', color: 'inherit',
         }}>
           <span aria-hidden="true" style={{
             width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.35)',
@@ -108,7 +141,7 @@ export default function Equipment() {
             <b style={{ fontSize: 15, color: '#fff' }}>Up to 10 tools at once</b>
             <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
           </span>
-        </div>
+        </button>
 
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
@@ -124,24 +157,25 @@ export default function Equipment() {
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>TOOLS</span>
           <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{on.size} / {TOOLS.length}</span>
         </div>
-        {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — включить/выключить,
-            глаз в углу показывает, включён ли; у каждого свой цвет (tools.js) */}
-        <div className="eq-tiles">
-          {TOOLS.map((t, i) => {
-            const isOn = on.has(t.id)
-            return (
-              <button key={t.id} className={`eq-tile${isOn ? ' on' : ''}`} style={{ '--c': t.color }}
-                onClick={() => toggle(t.id)} aria-pressed={isOn} aria-label={`${t.name}: ${t.what}`}>
-                <span className="k">{i + 1}</span>
-                <span className="eye"><EyeGlyph on={isOn} /></span>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="2"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
-                <b>{t.name}</b>
-              </button>
-            )
-          })}
+        {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — его карточка
+            (ToolPicker), глаз в углу показывает, включён ли; у каждого свой цвет (tools.js) */}
+        {/* пока открыт выбор, эти квадраты прячем: светятся их копии поверх затемнения */}
+        <div className="eq-tiles" style={{ visibility: picking ? 'hidden' : 'visible' }}>
+          {TOOLS.map((t, i) => (
+            <ToolTile key={t.id} t={t} i={i} isOn={on.has(t.id)} onClick={() => openPicker(t.id)} />
+          ))}
         </div>
       </div>
+      {picking && (
+        <ToolPicker tools={TOOLS} on={on} selected={selected} onSelect={setSelected}
+          onClose={() => setPicking(false)} onConfigure={setConfiguring}
+          onTurnOff={id => { setTool(id, false); setPicking(false) }} />
+      )}
+      {configuring && (
+        <ToolConfig t={TOOLS.find(x => x.id === configuring)} saved={cfg[configuring]}
+          onClose={() => setConfiguring(null)} onDeploy={values => deploy(configuring, values)} />
+      )}
+      {toast && <div className="eq-toast" role="status">{toast}</div>}
     </div>
   )
 }

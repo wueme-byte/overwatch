@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from 'react'
+import { fetchCollections } from '../../api/collections'
+import useSheetDrag from '../../hooks/useSheetDrag'
+import { TOOL_INFO } from './toolInfo'
+
+// Шторка настроек инструмента (11.12.2026): как «Overwatch this search», только в цвете
+// инструмента. Поля — из toolInfo.js (config). Смахнуть вниз — закрыть (useSheetDrag).
+// Сервера у этих инструментов пока нет: «Deploy» сохраняет настройки (Equipment → localStorage)
+// и включает инструмент; присылать он начнёт, когда для него появится наблюдатель.
+
+const MONO = "'JetBrains Mono', ui-monospace, monospace"
+let colsCache = null
+
+function initial(fields, saved) {
+  const v = {}
+  for (const f of fields) {
+    if (saved && saved[f.key] !== undefined) v[f.key] = saved[f.key]
+    else if (f.type === 'collection') v[f.key] = f.all ? 'All collections' : ''
+    else if (f.type === 'price') v[f.key] = ''
+    else v[f.key] = f.value
+  }
+  return v
+}
+
+export default function ToolConfig({ t, saved, onClose, onDeploy }) {
+  const fields = TOOL_INFO[t.id].config
+  const [v, setV] = useState(() => initial(fields, saved))
+  const [cols, setCols] = useState(colsCache || [])
+  const sheetRef = useRef(null)
+  const backdropRef = useRef(null)
+  useSheetDrag(sheetRef, onClose, backdropRef)
+
+  useEffect(() => {
+    if (colsCache) return
+    let alive = true
+    fetchCollections().then(list => { colsCache = list; if (alive) setCols(list) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  const c = t.color
+  const set = (k, val) => setV(prev => ({ ...prev, [k]: val }))
+  const toggleIn = (k, opt) => set(k, v[k].includes(opt) ? v[k].filter(x => x !== opt) : [...v[k], opt])
+  const ready = fields.every(f =>
+    f.type === 'collection' ? !!v[f.key]
+      : f.type === 'multi' ? v[f.key].length > 0
+        : f.type === 'price' ? Number(String(v[f.key]).replace(',', '.')) > 0 : true)
+
+  const chip = (label, active, onClick) => (
+    <button key={label} onClick={onClick} aria-pressed={active} className="eq-chip"
+      style={active ? { background: `${c}29`, borderColor: `${c}99`, color: '#fff' } : undefined}>{label}</button>
+  )
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 60 }}>
+      <button ref={backdropRef} aria-label="Close" onClick={onClose}
+        style={{ position: 'absolute', inset: 0, border: 0, background: 'rgba(0,0,0,.6)' }} />
+      <div ref={sheetRef} className="eq-sheet" style={{ '--c': c }}>
+        <i aria-hidden="true" style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,.2)' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+          <b style={{ fontSize: 20 }}>{t.name}</b>
+          <span style={{ marginLeft: 'auto', font: `700 10px ${MONO}`, letterSpacing: '.12em', color: c }}>CONFIG</span>
+        </div>
+
+        {fields.map(f => (
+          <div key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <span style={{ font: `700 10px ${MONO}`, letterSpacing: '.14em', color: 'rgba(255,255,255,.45)', textTransform: 'uppercase' }}>{f.label}</span>
+            {f.type === 'collection' && (
+              <label className="eq-select">
+                <select value={v[f.key]} onChange={e => set(f.key, e.target.value)} aria-label={f.label}>
+                  {!f.all && <option value="">Pick a collection…</option>}
+                  {f.all && <option value="All collections">All collections</option>}
+                  {cols.map(col => <option key={col.name} value={col.name}>{col.name}</option>)}
+                </select>
+                <span aria-hidden="true">▾</span>
+              </label>
+            )}
+            {f.type === 'chips' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key] === o, () => set(f.key, o)))}</div>}
+            {f.type === 'multi' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key].includes(o), () => toggleIn(f.key, o)))}</div>}
+            {f.type === 'price' && (
+              <label className="eq-select" style={{ maxWidth: 160 }}>
+                <input value={v[f.key]} onChange={e => set(f.key, e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={f.label} />
+                <span>TON</span>
+              </label>
+            )}
+          </div>
+        ))}
+
+        <button disabled={!ready} onClick={() => onDeploy(v)} className="eq-deploy"
+          style={ready ? { background: c } : undefined}>Deploy {t.name}</button>
+        <span style={{ textAlign: 'center', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.45)' }}>
+          Your setup is saved — {t.name} starts pinging you as soon as it goes live
+        </span>
+      </div>
+    </div>
+  )
+}
