@@ -38,6 +38,9 @@ export const setWatchActive = (id, active) => post(`/watches/${id}/state`, { act
 
 export const deleteWatch = id => post(`/watches/${id}/delete`)
 
+/** Человек снова разрешил сообщения — слежки, замершие после блокировки бота, оживают. */
+export const unblockWatches = () => post('/watches/unblock')
+
 /** Та же ли это слежка, что и поиск на экране: коллекция, модели и фоны совпадают. */
 export function sameSearch(w, collection, models, backdrops) {
   const eq = (a, b) => a.length === b.length && [...a].sort().join('\u0001') === [...b].sort().join('\u0001')

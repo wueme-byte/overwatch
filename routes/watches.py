@@ -86,6 +86,13 @@ async def create_watch(body: NewWatch):
     return w
 
 
+@router.post("/watches/unblock")
+async def unblock(body: Auth):
+    """Человек снова разрешил сообщения в приложении — его слежки оживают (12.12)."""
+    await asyncio.to_thread(watches.unblock_user, _user_id(body))
+    return {"ok": True}
+
+
 @router.post("/watches/{watch_id}/state")
 async def set_state(watch_id: int, body: WatchState):
     if not await asyncio.to_thread(watches.set_active, watch_id, _user_id(body), body.active):

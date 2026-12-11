@@ -6,12 +6,20 @@
 ходила в GetGems и Fragment в обход белого списка коллекций API (К3).
 Код остался в истории git (до коммита с В7), если понадобится для уведомлений (И1).
 """
+import asyncio
+from contextlib import suppress
+
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 
+import watches
+
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # человек снова запустил бота — его слежки, замершие после блокировки бота, оживают (12.12)
+    with suppress(Exception):
+        await asyncio.to_thread(watches.unblock_user, update.effective_user.id)
     keyboard = InlineKeyboardMarkup([
         [
             # Ссылка на Main App, а не web_app: так приложение открывается в режиме

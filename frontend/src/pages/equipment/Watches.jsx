@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { canWatch, listWatches, prepareWatchSearch, setWatchActive } from '../../api/watches'
+import { askWriteAccess, canWatch, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
 import Eye from './Eye'
 
 // Слежки «Следить» в Equipment (11.12.2026): плашка = сохранённый поиск. Глаз — включить /
@@ -44,6 +44,15 @@ export default function Watches() {
     }
   }
 
+  // бот не может написать (человек остановил бота) — слежки стоят; включить одним тапом (12.12)
+  async function turnOn() {
+    await askWriteAccess()
+    try {
+      await unblockWatches()
+      setItems((await listWatches()).items)
+    } catch { /* не вышло — строка останется */ }
+  }
+
   function open(w) {
     prepareWatchSearch(w)
     navigate('/search')
@@ -55,6 +64,20 @@ export default function Watches() {
         <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>YOUR OVERWATCHES</span>
         <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{items.length} / 10</span>
       </div>
+      {items.some(w => w.blocked) && (
+        <div role="alert" style={{
+          borderRadius: 12, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10,
+          border: '1px solid rgba(251,191,36,.45)', background: 'rgba(251,191,36,.08)',
+        }}>
+          <span style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4, color: '#fde68a' }}>
+            Messages are off — the bot can’t reach you, so your overwatches are paused.
+          </span>
+          <button onClick={turnOn} style={{
+            flex: 'none', height: 34, padding: '0 12px', borderRadius: 10, border: 0, cursor: 'pointer',
+            background: '#fbbf24', color: '#1a1206', font: '800 12.5px Manrope, sans-serif',
+          }}>Turn on</button>
+        </div>
+      )}
       {items.length === 0 ? (
         <div style={{
           borderRadius: 12, border: '1px dashed rgba(167,139,250,.35)', padding: '12px 14px',
