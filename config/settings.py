@@ -32,6 +32,11 @@ class Settings:
         if x.strip() and x.strip() != "*")
     # только для локальной разработки: чей штаб показывать без Telegram (на сервере не задавать)
     HQ_DEV_USER: int = int(os.getenv("HQ_DEV_USER") or 0)
+    # Технические работы (11.12.2026): MAINTENANCE=1 — приложение видят только MAINTENANCE_USERS
+    # (по умолчанию владелец, ADMIN_CHAT_ID), остальным — экран «идут технические работы».
+    MAINTENANCE: bool = (os.getenv("MAINTENANCE") or "").strip() in ("1", "true", "yes")
+    MAINTENANCE_USERS: frozenset = frozenset(
+        int(x) for x in (os.getenv("MAINTENANCE_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
 
 
 settings = Settings()

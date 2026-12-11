@@ -1,10 +1,12 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Home from './pages/home'
 import Search from './pages/search'
 import Themes from './pages/themes'
 import Equipment from './pages/equipment'
 import DesktopBlock from './pages/desktop'
+import Maintenance from './pages/maintenance'
+import { checkAccess } from './api/access'
 import ErrorBoundary from './components/ErrorBoundary'
 import StartParam from './components/StartParam'
 
@@ -24,7 +26,13 @@ function ToHome() {
 }
 
 export default function App() {
+  // технические работы (routes/access.py): пока сервер не ответил — пустой тёмный экран
+  const [open, setOpen] = useState(null)
+  useEffect(() => { checkAccess().then(setOpen) }, [])
+
   if (isDesktop()) return <DesktopBlock />
+  if (open === null) return <div style={{ background: '#080808', height: '100svh' }} />
+  if (!open) return <Maintenance />
 
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>

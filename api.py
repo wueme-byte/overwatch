@@ -9,6 +9,7 @@
   routes/visits.py    — /visit
   routes/themes.py    — /themes
   routes/watches.py   — /watches (слежки «Следить»; проверяет их watcher.py)
+  routes/access.py    — /access (технические работы: кому открыто приложение)
 """
 import asyncio
 import logging
@@ -26,7 +27,7 @@ from fetchers.telegram import telegram_market
 from floor import floor_loop
 from logsetup import setup_logging
 from rarity import load_seed
-from routes import info, listings, portfolio, themes, visits, watches
+from routes import access, info, listings, portfolio, themes, visits, watches
 from supply import load_supply_seed, supply_loop
 from warm import warm_loop
 from watcher import watch_loop
@@ -108,5 +109,5 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes, watches):
+for section in (listings, info, portfolio, visits, themes, watches, access):
     app.include_router(section.router)
