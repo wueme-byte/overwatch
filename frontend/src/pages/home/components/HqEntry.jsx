@@ -7,7 +7,8 @@ import './HqEntry.css'
    с сенсором отпечатка справа.
    Тап — луч проходит по отпечатку, линии загораются зелёным, «Identity confirmed»,
    и через ~0.8 с открывается /hq: штаб раскрывается кругом из точки отпечатка
-   (координаты передаём в state перехода). Видна только тем, кому сервер открыл штаб. */
+   (координаты передаём в state перехода). Видна только тем, кому сервер открыл штаб.
+   11.12: та же плашка в Equipment — с отпечатком слева (left) и своим переходом (onOpen). */
 
 const SCAN_MS = 780
 
@@ -36,7 +37,7 @@ const haptic = (kind) => {
   } catch { /* без вибро — не страшно */ }
 }
 
-export default function HqEntry() {
+export default function HqEntry({ left = false, onOpen } = {}) {
   const navigate = useNavigate()
   const padRef = useRef(null)
   const timers = useRef([])
@@ -63,11 +64,11 @@ export default function HqEntry() {
     const r = padRef.current.getBoundingClientRect()
     const origin = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
     timers.current.push(setTimeout(() => haptic('ok'), SCAN_MS - 200))
-    timers.current.push(setTimeout(() => navigate('/hq', { state: { origin } }), SCAN_MS))
+    timers.current.push(setTimeout(() => (onOpen ? onOpen(origin) : navigate('/hq', { state: { origin } })), SCAN_MS))
   }
 
   return (
-    <button className={`hqe${on ? ' on' : ''}`} onClick={enter} aria-label="Touch to unlock Portfolio">
+    <button className={`hqe${left ? ' left' : ''}${on ? ' on' : ''}`} onClick={enter} aria-label="Touch to unlock Portfolio">
       <span className="hqe-pulse" />
       <span className="hqe-pad" ref={padRef}>
         <Fingerprint className="hqe-base" />

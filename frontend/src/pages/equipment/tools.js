@@ -2,6 +2,8 @@
 // не работает — экран показывает их как «скоро». Всё бесплатно: оплату вводить потом,
 // когда наберётся аудитория (решение пользователя 10.12).
 // 11.12: убраны Fresh listing, Portfolio guard, Burn watch (решение пользователя).
+// Цвета — у каждого свой и заметно разный (зелёный, голубой, жёлтый, розовый, белый, красный,
+// оранжевый), чтобы инструмент узнавался с одного взгляда.
 //   short — метка в логе и стойке на картинке карточки (EquipmentVisual)
 //   icon  — путь SVG 24×24, обводкой
 export const TOOLS = [
@@ -9,9 +11,9 @@ export const TOOLS = [
     icon: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 2v4M12 18v4M2 12h4M18 12h4' },
   { id: 'model', short: 'MDL', name: 'Model floor', color: '#38bdf8', what: 'Cheaper than its own model floor',
     icon: 'M3 7l6 6 4-4 8 8M15 17h6v-6' },
-  { id: 'arb', short: 'ARB', name: 'Arbitrage', color: '#f59e0b', what: 'Cheaper here than the floor on another market',
+  { id: 'arb', short: 'ARB', name: 'Arbitrage', color: '#facc15', what: 'Cheaper here than the floor on another market',
     icon: 'M4 8h14l-3-3M20 16H6l3 3' },
-  { id: 'rares', short: 'RAR', name: 'Rares', color: '#a78bfa', what: 'Rare model near the collection floor',
+  { id: 'rares', short: 'RAR', name: 'Rares', color: '#e879f9', what: 'Rare model near the collection floor',
     icon: 'M12 3l8 5-8 5-8-5 8-5zM4 13l8 5 8-5' },
   { id: 'black', short: 'BLK', name: 'Black hunter', color: '#e8efe9', what: 'Black or Onyx backdrop at a regular price',
     icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18' },

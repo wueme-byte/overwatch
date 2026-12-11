@@ -19,3 +19,27 @@
   .eq-glyph .open, .eq-glyph .shut { transition: none; }
   .eq-glyph.on .iris { animation: none; }
 }
+
+/* Инструменты квадратами (index.jsx, 11.12) — как слоты в Portfolio (hq.css .hql-slot):
+   срезанные углы, номер, значок, название; цвет — свой у каждого (--c). */
+.eq-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.eq-tile {
+  position: relative; height: 88px; padding: 0; cursor: pointer; color: rgba(255,255,255,.75);
+  background: color-mix(in srgb, var(--c) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: background .25s, border-color .25s, box-shadow .25s;
+  -webkit-tap-highlight-color: transparent;
+}
+.eq-tile.on {
+  color: #fff; background: color-mix(in srgb, var(--c) 12%, transparent); border: 1.5px solid var(--c);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--c) 28%, transparent);
+}
+.eq-tile .k { position: absolute; left: 7px; top: 5px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
+.eq-tile .eye { position: absolute; right: 5px; top: 5px; transform: scale(.7); transform-origin: top right; }
+.eq-tile svg { position: absolute; left: 50%; top: 22px; margin-left: -13px; }
+.eq-tile .eye svg { position: static; margin: 0; }
+.eq-tile b {
+  position: absolute; left: 3px; right: 3px; bottom: 8px; text-align: center;
+  font: 700 9.5px/1.15 'Chakra Petch', sans-serif; letter-spacing: .06em; text-transform: uppercase;
+}

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
-import Eye from './Eye'
+import '@fontsource/chakra-petch/latin-700.css'
+import { EyeGlyph } from './Eye'
+import HqEntry from '../home/components/HqEntry'
 import Watches from './Watches'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
@@ -33,10 +35,12 @@ export default function Equipment() {
 
   const location = useLocation()
 
-  // в Portfolio и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу
-  function openPortfolio() {
+  // в Portfolio и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу.
+  // 11.12: вход — та же плашка с отпечатком, что на главной (HqEntry, отпечаток слева):
+  // Portfolio раскрывается кругом из точки отпечатка
+  function openPortfolio(origin) {
     if (location.state?.from === 'hq') return goBack()
-    navigate('/hq', { state: { from: 'equipment' } })
+    navigate('/hq', { state: { origin, from: 'equipment' } })
   }
 
   function goBack() {
@@ -104,19 +108,7 @@ export default function Equipment() {
           </span>
         </div>
 
-        <button onClick={openPortfolio} style={{
-          borderRadius: 16, border: '1px solid rgba(52,224,122,0.3)', background: 'rgba(52,224,122,0.06)',
-          padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', textAlign: 'left',
-        }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34e07a" strokeWidth="2"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" /><path d="M12 3v9l6.4 6.4" />
-          </svg>
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <b style={{ fontSize: 14, color: '#fff' }}>Your Portfolio</b>
-          </span>
-          <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#34e07a' }}>OPEN ›</span>
-        </button>
+        <HqEntry left onOpen={openPortfolio} />
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         <Watches />
@@ -125,27 +117,20 @@ export default function Equipment() {
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>TOOLS</span>
           <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{on.size} / {TOOLS.length}</span>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {TOOLS.map(t => {
+        {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — включить/выключить,
+            глаз в углу показывает, включён ли; у каждого свой цвет (tools.js) */}
+        <div className="eq-tiles">
+          {TOOLS.map((t, i) => {
             const isOn = on.has(t.id)
             return (
-              <div key={t.id} style={{
-                borderRadius: 12, padding: '7px 8px 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
-                border: `1px solid ${t.color}${isOn ? '66' : '2e'}`, background: `${t.color}${isOn ? '12' : '08'}`,
-                transition: 'background .25s, border-color .25s',
-              }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="2"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={t.icon} /></svg>
-                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <b style={{ fontSize: 13, lineHeight: 1.3, color: isOn ? '#fff' : 'rgba(255,255,255,0.8)' }}>{t.name}</b>
-                  <span style={{
-                    fontSize: 11.5, lineHeight: 1.3, color: 'rgba(255,255,255,0.5)',
-                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                  }}>{t.what}</span>
-                </span>
-                <Eye on={isOn} onToggle={() => toggle(t.id)}
-                  label={`${isOn ? 'Turn off' : 'Turn on'} ${t.name}`} />
-              </div>
+              <button key={t.id} className={`eq-tile${isOn ? ' on' : ''}`} style={{ '--c': t.color }}
+                onClick={() => toggle(t.id)} aria-pressed={isOn} aria-label={`${t.name}: ${t.what}`}>
+                <span className="k">{i + 1}</span>
+                <span className="eye"><EyeGlyph on={isOn} /></span>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="2"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+                <b>{t.name}</b>
+              </button>
             )
           })}
         </div>
