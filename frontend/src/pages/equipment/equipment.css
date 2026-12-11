@@ -147,3 +147,14 @@
   .eq-picker, .eq-info, .eq-sheet, .eq-toast { animation: none; }
   .eq-info-cmd span { animation: none; width: auto; }
 }
+
+/* флажки языков в карточке инструмента (ToolPicker.jsx, 11.12): маленькие круглые, справа вверху */
+.eq-flags { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+.eq-flag {
+  width: 20px; height: 20px; padding: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.18); background: #1a1824; opacity: .45;
+  display: flex; align-items: center; justify-content: center; transition: opacity .15s, box-shadow .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.eq-flag span { font-size: 26px; line-height: 1; transform: translateY(1px); }
+.eq-flag.on { opacity: 1; border-color: transparent; box-shadow: 0 0 0 1.5px var(--c), 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }

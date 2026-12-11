@@ -84,3 +84,111 @@ export const TOOL_INFO = {
     ],
   },
 }
+
+// ── Языки карточки инструмента (флажки справа вверху, 11.12.2026) ────────────────────
+// Переведены описание, шаги и надписи на кнопках; названия инструментов и пример
+// срабатывания (номер, цена) — как есть. Арабский пишется справа налево (rtl).
+export const LANGS = [
+  { id: 'en', flag: '🇬🇧', name: 'English' },
+  { id: 'ru', flag: '🇷🇺', name: 'Русский' },
+  { id: 'zh', flag: '🇨🇳', name: '中文' },
+  { id: 'tr', flag: '🇹🇷', name: 'Türkçe' },
+  { id: 'ar', flag: '🇸🇦', name: 'العربية', rtl: true },
+]
+
+export const UI = {
+  en: { configure: 'Configure', change: 'Change settings', search: 'Set up in Search ›', off: 'Turn off', eg: 'e.g.' },
+  ru: { configure: 'Настроить', change: 'Изменить настройки', search: 'Настроить в Search ›', off: 'Выключить', eg: 'например' },
+  zh: { configure: '配置', change: '修改设置', search: '在 Search 中设置 ›', off: '关闭', eg: '例如' },
+  tr: { configure: 'Ayarla', change: 'Ayarları değiştir', search: 'Search’te ayarla ›', off: 'Kapat', eg: 'örn.' },
+  ar: { configure: 'إعداد', change: 'تغيير الإعدادات', search: 'الإعداد في Search ›', off: 'إيقاف', eg: 'مثال' },
+}
+
+const TR_TEXT = {
+  ru: {
+    sniper: ['Пишет вам, как только появляется нужный лот по вашей цене — ваш сохранённый поиск под присмотром 24/7.',
+      ['Выберите коллекцию, модели и фоны в Search', 'Нажмите «Overwatch this search» и задайте цену', 'Бот пришлёт сообщение с кнопками Open lot · Pause · Stop']],
+    model: ['Пишет, когда подарок выставлен дешевле флора своей модели — обычно это ошибка продавца или срочная продажа.',
+      ['Мы держим флор каждой модели, обновляем раз в 15 минут', 'Лот выставлен ниже флора модели на ваш %', 'Бот пишет с кнопками Open lot · Pause · Stop']],
+    arb: ['Пишет, когда на одном маркете подарок дешевле, чем флор на другом — купил здесь, выставил там.',
+      ['Мы видим все 5 маркетов сразу', 'Лот дешевле флора другого маркета с учётом комиссий', 'Бот покажет обе цены и разницу']],
+    rares: ['Пишет, когда редкая модель выставлена близко к флору коллекции.',
+      ['Мы знаем редкость каждой модели', 'Редкая модель выставлена около флора', 'Бот пришлёт её редкость и цену']],
+    black: ['Пишет, когда подарок на фоне Black или Onyx Black продают по обычной цене.',
+      ['Мы следим за флором каждого фона', 'Лот на чёрном фоне стоит почти как обычный флор', 'Бот напишет раньше, чем это заметят другие']],
+    dip: ['Пишет, когда флор коллекции быстро падает — кто-то сбрасывает, можно зайти дешевле.',
+      ['Мы следим за флором каждой коллекции', 'Он падает на ваш % за выбранное время', 'Бот пришлёт новый флор']],
+    numbers: ['Пишет, когда выставлен подарок с особым номером — #1, #777, #1000 и подобные.',
+      ['Вы выбираете шаблоны номеров', 'Появляется лот с таким номером', 'Бот пришлёт его номер и цену']],
+  },
+  zh: {
+    sniper: ['您想要的拍品一旦以您的价格上架，立即通知您——您保存的搜索，全天候监控。',
+      ['在 Search 中选择系列、模型和背景', '点击 “Overwatch this search” 并设置价格', '机器人发来消息，附带 Open lot · Pause · Stop 按钮']],
+    model: ['当礼物的挂价低于其模型的地板价时通知您——通常是卖家失误或急售。',
+      ['我们每15分钟更新每个模型的地板价', '有拍品低于模型地板价达到您设定的百分比', '机器人发来消息，附带 Open lot · Pause · Stop 按钮']],
+    arb: ['当某个市场上的礼物比另一个市场的地板价更便宜时通知您——在这里买，在那里卖。',
+      ['我们同时查看全部5个市场', '扣除手续费后，拍品低于另一个市场的地板价', '机器人显示两个价格和差价']],
+    rares: ['当稀有模型以接近系列地板价的价格上架时通知您。',
+      ['我们知道每个模型的稀有度', '稀有模型以接近地板价的价格上架', '机器人发来它的稀有度和价格']],
+    black: ['当 Black 或 Onyx Black 背景的礼物以普通价格出售时通知您。',
+      ['我们追踪每种背景的地板价', '黑色背景的拍品接近普通地板价', '机器人抢在别人发现之前通知您']],
+    dip: ['当系列地板价快速下跌时通知您——有人在抛售，抄底的机会。',
+      ['我们监控每个系列的地板价', '在您设定的时间内下跌达到您的百分比', '机器人发来新的地板价']],
+    numbers: ['当带有特殊编号的礼物上架时通知您——#1、#777、#1000 等。',
+      ['您选择编号规则', '出现带该编号的拍品', '机器人发来编号和价格']],
+  },
+  tr: {
+    sniper: ['İstediğiniz ürün sizin fiyatınızdan listelendiği anda haber verir — kayıtlı aramanız 7/24 izlenir.',
+      ['Search’te koleksiyonu, modelleri ve arka planları seçin', '“Overwatch this search”e dokunup fiyatınızı belirleyin', 'Bot size Open lot · Pause · Stop düğmeleriyle yazar']],
+    model: ['Bir hediye kendi modelinin taban fiyatının altında listelendiğinde haber verir — genelde satıcı hatası ya da acil satış.',
+      ['Her modelin taban fiyatını 15 dakikada bir güncelliyoruz', 'Bir ürün model tabanının sizin %’niz kadar altında listelenir', 'Bot size Open lot · Pause · Stop düğmeleriyle yazar']],
+    arb: ['Bir hediye bir pazarda diğerinin taban fiyatından ucuz olduğunda haber verir — burada al, orada sat.',
+      ['5 pazarın hepsini aynı anda görüyoruz', 'Komisyonlardan sonra ürün başka pazarın tabanının altında', 'Bot iki fiyatı ve aradaki farkı gösterir']],
+    rares: ['Nadir bir model koleksiyon taban fiyatına yakın listelendiğinde haber verir.',
+      ['Her modelin ne kadar nadir olduğunu biliyoruz', 'Nadir bir model tabana yakın listelenir', 'Bot nadirliğini ve fiyatını bildirir']],
+    black: ['Black veya Onyx Black arka planlı bir hediye normal fiyata satıldığında haber verir.',
+      ['Her arka planın taban fiyatını takip ediyoruz', 'Siyah arka planlı ürün normal tabana yakın', 'Bot kimse fark etmeden size haber verir']],
+    dip: ['Koleksiyonun taban fiyatı hızla düştüğünde haber verir — biri elden çıkarıyor, dipten al.',
+      ['Her koleksiyonun tabanını izliyoruz', 'Seçtiğiniz sürede sizin %’niz kadar düşer', 'Bot yeni taban fiyatını bildirir']],
+    numbers: ['Özel numaralı bir hediye listelendiğinde haber verir — #1, #777, #1000 gibi.',
+      ['Numara kalıplarını siz seçersiniz', 'O numaraya sahip bir ürün çıkar', 'Bot numarasını ve fiyatını bildirir']],
+  },
+  ar: {
+    sniper: ['ينبّهك فور ظهور القطعة التي تريدها بسعرك — بحثك المحفوظ تحت المراقبة على مدار الساعة.',
+      ['اختر المجموعة والنماذج والخلفيات في Search', 'اضغط “Overwatch this search” وحدّد سعرك', 'يرسل لك البوت رسالة مع أزرار Open lot · Pause · Stop']],
+    model: ['ينبّهك عندما تُعرض هدية بأقل من سعر الأرضية لنموذجها — غالبًا خطأ من البائع أو بيع مستعجل.',
+      ['نحدّث سعر الأرضية لكل نموذج كل 15 دقيقة', 'تُعرض قطعة بأقل من أرضية نموذجها بالنسبة التي حددتها', 'يرسل لك البوت رسالة مع أزرار Open lot · Pause · Stop']],
+    arb: ['ينبّهك عندما تكون الهدية في سوق أرخص من سعر الأرضية في سوق آخر — اشترِ هنا واعرض هناك.',
+      ['نرى الأسواق الخمسة معًا', 'القطعة أقل من أرضية سوق آخر بعد العمولات', 'يعرض البوت السعرين والفرق بينهما']],
+    rares: ['ينبّهك عندما يُعرض نموذج نادر بسعر قريب من أرضية المجموعة.',
+      ['نعرف ندرة كل نموذج', 'يُعرض نموذج نادر قرب سعر الأرضية', 'يرسل البوت ندرته وسعره']],
+    black: ['ينبّهك عندما تُباع هدية بخلفية Black أو Onyx Black بسعر عادي.',
+      ['نتابع سعر الأرضية لكل خلفية', 'قطعة بخلفية سوداء قريبة من الأرضية العادية', 'ينبّهك البوت قبل أن يلاحظ أحد']],
+    dip: ['ينبّهك عندما ينخفض سعر أرضية المجموعة بسرعة — أحدهم يبيع بكثرة، اشترِ عند الهبوط.',
+      ['نراقب سعر أرضية كل مجموعة', 'ينخفض بالنسبة التي حددتها خلال المدة المختارة', 'يرسل البوت سعر الأرضية الجديد']],
+    numbers: ['ينبّهك عندما تُعرض هدية برقم مميز — مثل #1 و#777 و#1000.',
+      ['تختار أنماط الأرقام', 'تظهر قطعة بهذا الرقم', 'يرسل البوت رقمها وسعرها']],
+  },
+}
+
+/** Описание и шаги инструмента на языке lang (нет перевода — английский). */
+export function textFor(id, lang) {
+  const t = TR_TEXT[lang]?.[id]
+  return t ? { about: t[0], steps: t[1] } : { about: TOOL_INFO[id].about, steps: TOOL_INFO[id].steps }
+}
+
+const LANG_KEY = 'ow:lang'
+
+/** Язык карточек: выбранный раньше, иначе язык Telegram, иначе английский. */
+export function initialLang() {
+  try {
+    const saved = localStorage.getItem(LANG_KEY)
+    if (LANGS.some(l => l.id === saved)) return saved
+  } catch { /* приватный режим */ }
+  const code = (window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || '').slice(0, 2)
+  return LANGS.some(l => l.id === code) ? code : 'en'
+}
+
+export function saveLang(id) {
+  try { localStorage.setItem(LANG_KEY, id) } catch { /* приватный режим */ }
+}
