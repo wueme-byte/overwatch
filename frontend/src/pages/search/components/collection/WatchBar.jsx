@@ -54,7 +54,7 @@ export default function WatchBar({ collection, models, backdrops, cheapest }) {
         }}>
           <EyeGlyph on={!!mine?.active} />
           <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <b style={{ fontSize: 15 }}>{mine ? (mine.active ? 'Watching' : 'Watch paused') : 'Watch this search'}</b>
+            <b style={{ fontSize: 15 }}>{mine ? (mine.active ? 'Watching' : 'Watch paused') : 'Overwatch this search'}</b>
             <span style={{ fontSize: 12, color: 'rgba(255,255,255,.58)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {mine ? conditionText(mine) : 'Telegram ping when a lot you want appears'}
             </span>
@@ -163,7 +163,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
         <i aria-hidden="true" style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,.2)' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <EyeGlyph on />
-          <b style={{ fontSize: 20 }}>{watch ? 'Your watch' : 'Watch this search'}</b>
+          <b style={{ fontSize: 20 }}>{watch ? 'Your watch' : 'Overwatch this search'}</b>
         </div>
 
         <div style={{ borderRadius: 14, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>

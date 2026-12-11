@@ -5,7 +5,7 @@ import Eye from './Eye'
 
 // Слежки «Следить» в Equipment (11.12.2026): плашка = сохранённый поиск. Глаз — включить /
 // пауза; тап по плашке — открыть этот поиск в Search с его моделями и фонами.
-// Ставятся кнопкой «Watch this search» на экране коллекции (search/.../WatchBar.jsx).
+// Ставятся кнопкой «Overwatch this search» на экране коллекции (search/.../WatchBar.jsx).
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const SNIPER = '#34e07a'
@@ -60,7 +60,7 @@ export default function Watches() {
           borderRadius: 12, border: '1px dashed rgba(167,139,250,.35)', padding: '12px 14px',
           fontSize: 12.5, lineHeight: 1.45, color: 'rgba(255,255,255,.55)',
         }}>
-          Open a collection in Search, pick models and backdrops, then tap <b style={{ color: '#c4b5fd' }}>Watch this search</b>.
+          Open a collection in Search, pick models and backdrops, then tap <b style={{ color: '#c4b5fd' }}>Overwatch this search</b>.
           The bot pings you in Telegram when a lot you want appears.
         </div>
       ) : (
