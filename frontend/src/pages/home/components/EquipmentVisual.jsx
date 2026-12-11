@@ -13,12 +13,12 @@ const LOG = [
   ['black', 'blk', 'onyx pepe', '▸ HIT'],
   [null, 'scan', '125 col · 30s', 'ok'],
   ['sniper', 'snp', 'myth mask 9.80', '▸ HIT'],
-  ['guard', 'grd', 'my 5 gifts', 'ok'],
+  ['model', 'mdl', 'night owl −8%', '▸ HIT'],
   ['arb', 'arb', 'vice cream +8%', '▸ HIT'],
 ]
 
 // какие слоты стойки «в работе» (для картинки; это не данные пользователя)
-const ON = { 0: 'sniper', 2: 'arb', 3: 'black', 6: 'guard' }
+const ON = { 0: 'sniper', 2: 'arb', 3: 'black', 6: 'model' }
 
 export default function EquipmentVisual() {
   return (
