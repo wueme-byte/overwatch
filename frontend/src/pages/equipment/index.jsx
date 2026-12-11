@@ -113,7 +113,7 @@ export default function Equipment() {
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
           <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
-          <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Your Portfolio</b>
+          <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
         </button>
 
