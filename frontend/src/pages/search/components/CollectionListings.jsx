@@ -39,6 +39,9 @@ const BG = (
 
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]
 
+// чёрные фоны: одна галочка у радара моделей выбирает оба (11.12.2026)
+const BLACKS = ['Black', 'Onyx Black']
+
 export default function CollectionListings({ col, onBack }) {
   const [items, setItems]                   = useState(null)
   const [total, setTotal]                   = useState(0)
@@ -122,9 +125,16 @@ export default function CollectionListings({ col, onBack }) {
   const openModel = open => setRadarOpen(open)
   const openColor = open => { setBackdropOpen(open); if (!open) setBackdropQuery('') }
 
-  // радар: выбор применяется разом кнопкой внизу
-  function applyModels(list) {
+  // радар: выбор применяется разом кнопкой внизу. black — галочка «Black + Onyx Black» у радара:
+  // true — добавить оба чёрных фона к выбранным, false — убрать их, undefined — фоны не трогать
+  function applyModels(list, black) {
     setModelFilter(list)
+    if (black !== undefined) {
+      setBackdropFilter(prev => {
+        const rest = prev.filter(b => !BLACKS.includes(b))
+        return black ? [...rest, ...blacks] : rest
+      })
+    }
     setPage(1)
     openModel(false)
   }
@@ -138,6 +148,9 @@ export default function CollectionListings({ col, onBack }) {
     setPage(1)
     if (b === null || first) openColor(false)
   }
+
+  // чёрные фоны этой коллекции — для галочки у радара моделей
+  const blacks = backdrops.filter(b => BLACKS.includes(b))
 
   // самый дешёвый лот в TON на экране — порог «дешевле, чем сейчас» в шторке «Следить»
   // (список отсортирован по цене; на 1-й странице первый TON-лот — самый дешёвый)
@@ -164,7 +177,9 @@ export default function CollectionListings({ col, onBack }) {
           rarity={rarity}
           selected={modelFilter}
           icons={modelIcons}
-          colorActive={backdropFilter.length > 0}
+          colorActive={backdropFilter.some(b => !BLACKS.includes(b))}
+          blacks={blacks}
+          blackOn={blacks.length > 0 && blacks.every(b => backdropFilter.includes(b))}
           onApply={applyModels}
           onClose={() => openModel(false)}
         />
@@ -238,7 +253,8 @@ export default function CollectionListings({ col, onBack }) {
       </div>
 
       {/* «Следить» за этим поиском — кнопка внизу (collection/WatchBar.jsx) */}
-      <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon} />
+      <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon}
+        hidden={!items || loading || !!error} />
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg) } }

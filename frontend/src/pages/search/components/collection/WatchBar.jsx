@@ -26,7 +26,8 @@ function conditionText(w) {
   return 'Ping on every new lot'
 }
 
-export default function WatchBar({ collection, models, backdrops, cheapest }) {
+// hidden — экран ещё грузится или ошибка: кнопку не показываем, но список слежек не теряем
+export default function WatchBar({ collection, models, backdrops, cheapest, hidden }) {
   const navigate = useNavigate()
   const [all, setAll] = useState(null)        // все слежки человека; null — ещё не знаем
   const [sheet, setSheet] = useState(false)
@@ -39,7 +40,7 @@ export default function WatchBar({ collection, models, backdrops, cheapest }) {
     return () => { alive = false }
   }, [allowed])
 
-  if (!allowed || all === null) return null
+  if (!allowed || all === null || hidden) return null
   const mine = all.find(w => sameSearch(w, collection, models, backdrops))
 
   return (
