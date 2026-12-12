@@ -51,8 +51,11 @@ const SHORT_SCREEN = '(max-height: 759px)'
 // 12.12: на 390×844 (iPhone 12–14 в Telegram) главная была выше экрана на ~40px — плашка Portfolio
 // стояла у самого края, строка маркетов под ней не влезала. Верх чуть плотнее — всё помещается,
 // плашка поднялась. Было: heroTop 60, divider 28, card 320, dots 50
-const REGULAR = { heroTop: 50, radar: 1, live: 16, divider: 22, card: 306, dots: 42, visual: 1 }
-const COMPACT = { heroTop: 48, radar: 0.54, live: 10, divider: 12, card: 250, dots: 30, visual: 0.72 }
+// entry — отступ от точек карусели до плашки Portfolio: плашка стоит сразу под каруселью, а не
+// прижата к низу экрана (12.12: на высоких экранах между ними была пустота), вниз уходит только
+// строка маркетов
+const REGULAR = { heroTop: 50, radar: 1, live: 16, divider: 22, card: 306, dots: 42, visual: 1, entry: 28 }
+const COMPACT = { heroTop: 48, radar: 0.54, live: 10, divider: 12, card: 250, dots: 30, visual: 0.72, entry: 8 }
 
 /* ── component ──────────────────────────────────────────── */
 export default function Home() {
@@ -259,10 +262,13 @@ export default function Home() {
           </div>
         </div>
 
-        {/* ── footer ── */}
-        <div style={{ marginTop: 'auto', padding: '8px 24px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          {/* ширина — как у карточки Search (100vw − 48px): отступы футера 24px */}
-          {hqOpen && <div style={{ margin: '0 0 14px' }}><HqEntry/></div>}
+        {/* ── вход в Portfolio: сразу под каруселью; ширина — как у карточки Search (100vw − 48px) ── */}
+        {hqOpen && (
+          <div style={{ padding: `${L.entry}px 24px 0`, position: 'relative', zIndex: 1 }}><HqEntry/></div>
+        )}
+
+        {/* ── footer: строка маркетов — у низа экрана ── */}
+        <div style={{ marginTop: 'auto', padding: '14px 24px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
           <div style={{ fontSize: 10, color: '#27272a', letterSpacing: '0.1em', fontWeight: 600 }}>
             GETGEMS · FRAGMENT · MRKT · PORTALS
           </div>
