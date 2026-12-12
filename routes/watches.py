@@ -23,6 +23,8 @@ from stats import verify_init_data
 
 router = APIRouter()
 
+CHEAPEST_WAIT = 8     # с — дольше слежку «дешевле, чем сейчас» не создаём, просим повторить
+
 
 class Auth(BaseModel):
     # Telegram.WebApp.initData: по подписи узнаём, чьи это слежки
@@ -155,9 +157,18 @@ async def create_watch(body: NewWatch):
             raise HTTPException(status_code=422, detail="Set your price")
         price = round(body.price, 4)
     elif body.mode == "cheaper":
-        # «дешевле, чем сейчас»: порог — самый дешёвый подходящий лот прямо сейчас
-        cheapest = await watcher.cheapest_now(name, models, backdrops, markets)
-        price = float(cheapest) if isinstance(cheapest, Decimal) else None
+        # «дешевле, чем сейчас»: порог — самый дешёвый лот, который человек видел на экране
+        # (приложение присылает его в price). Нет — ищем сами, но не дольше CHEAPEST_WAIT:
+        # 12.12 поиск грузил коллекцию целиком (Resistance Dogs — больше минуты), приложение
+        # переставало ждать через 30 с, человек нажимал снова — и получал две слежки
+        if body.price is not None:
+            price = round(body.price, 4)
+        else:
+            try:
+                cheapest = await asyncio.wait_for(watcher.cheapest_now(name, models, backdrops, markets), CHEAPEST_WAIT)
+            except TimeoutError:
+                raise HTTPException(status_code=503, detail="This collection is still loading — try again in a minute") from None
+            price = float(cheapest) if isinstance(cheapest, Decimal) else None
     try:
         w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, body.mode, price,
                                     None, "sniper", {}, lang)

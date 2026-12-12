@@ -29,6 +29,7 @@ import time
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 10
+DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
 TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip", "arb")
 MARKETS = ("GetGems", "MRKT", "Portals", "Fragment", "Telegram")
@@ -114,16 +115,27 @@ def add(user_id: int, collection: str, models: list[str], backdrops: list[str],
         raise ValueError(f"mode {mode!r}")
     if tool not in TOOLS:
         raise ValueError(f"tool {tool!r}")
+    models_j, backdrops_j = json.dumps(models, ensure_ascii=False), json.dumps(backdrops, ensure_ascii=False)
+    markets_j, params_j = json.dumps(markets), json.dumps(params or {}, ensure_ascii=False)
+    now = time.time()
     with _connect(path) as con:
+        # Повтор той же слежки за последние DEDUP_SECONDS — та же слежка, а не вторая (12.12: сервер
+        # думал дольше, чем ждало приложение, человек нажал ещё раз — и получил две одинаковые)
+        same = con.execute(
+            "SELECT * FROM watches WHERE user_id = ? AND collection = ? AND models = ? AND backdrops = ?"
+            " AND markets = ? AND mode = ? AND price IS ? AND tool = ? AND params = ? AND created > ?"
+            " ORDER BY id DESC LIMIT 1",
+            (user_id, collection, models_j, backdrops_j, markets_j, mode, price, tool, params_j,
+             now - DEDUP_SECONDS)).fetchone()
+        if same:
+            return _row(same)
         n = con.execute("SELECT COUNT(*) FROM watches WHERE user_id = ?", (user_id,)).fetchone()[0]
         if n >= MAX_PER_USER:
             raise LimitReached
         cur = con.execute(
             "INSERT INTO watches (user_id, collection, models, backdrops, markets, mode, price, created,"
             " tool, params, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (user_id, collection, json.dumps(models, ensure_ascii=False),
-             json.dumps(backdrops, ensure_ascii=False), json.dumps(markets), mode, price, time.time(),
-             tool, json.dumps(params or {}, ensure_ascii=False), lang))
+            (user_id, collection, models_j, backdrops_j, markets_j, mode, price, now, tool, params_j, lang))
         # новое разрешение на сообщения могло появиться — пробуем писать снова
         con.execute("UPDATE watches SET blocked = 0 WHERE user_id = ?", (user_id,))
         return _row(con.execute("SELECT * FROM watches WHERE id = ?", (cur.lastrowid,)).fetchone())

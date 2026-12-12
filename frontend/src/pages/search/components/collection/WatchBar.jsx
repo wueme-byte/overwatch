@@ -142,7 +142,8 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
     if (!allowed) setMuted(true)        // слежку всё равно ставим; шторка остаётся с подсказкой
     await run(() => createWatch({
       collection, models, backdrops, markets, mode,
-      price: mode === 'price' ? priceNum : null,
+      // «дешевле, чем сейчас» — порог тот, что человек видит на экране: сервер не ищет его сам
+      price: mode === 'price' ? priceNum : mode === 'cheaper' ? (cheapest || null) : null,
     }), allowed)
   }
 

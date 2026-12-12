@@ -50,10 +50,11 @@ def test_add_list_toggle_delete(db):
 
 
 def test_limit_per_user(db):
-    for _ in range(watches.MAX_PER_USER):
-        watches.add(7, "Myth Masks", [], [], ["GetGems"], "any", None)
+    for i in range(watches.MAX_PER_USER):
+        watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", float(i + 1))
     with pytest.raises(watches.LimitReached):
         watches.add(7, "Myth Masks", [], [], ["GetGems"], "any", None)
+    watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", 1.0)   # повтор нажатия — не новая, не лимит
     watches.add(8, "Myth Masks", [], [], ["GetGems"], "any", None)   # у другого — свой счёт
 
 
@@ -284,6 +285,39 @@ def test_api_create_modes(api, monkeypatch):
     assert not asyncio.run(route.list_watches(route.Auth()))["items"][0]["active"]
     asyncio.run(route.delete_watch(items[0]["id"], route.Auth()))
     assert len(asyncio.run(route.list_watches(route.Auth()))["items"]) == 1
+
+
+def test_same_watch_twice_is_one(db, monkeypatch):
+    """12.12: повтор нажатия (сервер думал дольше, чем ждало приложение) — та же слежка, не вторая."""
+    a = watches.add(7, "Resistance Dogs", [], [], ["GetGems"], "cheaper", 546.7302)
+    b = watches.add(7, "Resistance Dogs", [], [], ["GetGems"], "cheaper", 546.7302)
+    assert a["id"] == b["id"] and len(watches.of_user(7)) == 1
+    assert watches.add(7, "Resistance Dogs", [], [], ["GetGems"], "cheaper", 500.0)["id"] != a["id"]   # другая цена
+    assert watches.add(8, "Resistance Dogs", [], [], ["GetGems"], "cheaper", 546.7302)["id"] != a["id"]   # другой человек
+    monkeypatch.setattr(watches, "DEDUP_SECONDS", -1)                  # прошло больше 2 минут — уже новая
+    assert watches.add(7, "Resistance Dogs", [], [], ["GetGems"], "cheaper", 546.7302)["id"] != a["id"]
+
+
+def test_api_cheaper_uses_price_from_app(api, monkeypatch):
+    """«Дешевле, чем сейчас»: цена — та, что человек видел; сервер не грузит коллекцию."""
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    async def boom(*a):
+        raise AssertionError("не должен искать сам")
+    monkeypatch.setattr(route.watcher, "cheapest_now", boom)
+    w = asyncio.run(route.create_watch(route.NewWatch(mode="cheaper", price=546.73, collection="Myth Masks", markets=["GetGems"])))
+    assert w["price"] == 546.73
+
+
+def test_api_cheaper_does_not_hang(api, monkeypatch):
+    """Цены нет, а коллекция грузится долго — честный ответ «попробуйте через минуту», без слежки."""
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    monkeypatch.setattr(route, "CHEAPEST_WAIT", 0.05)
+    async def slow(*a):
+        await asyncio.sleep(5)
+    monkeypatch.setattr(route.watcher, "cheapest_now", slow)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(route.create_watch(route.NewWatch(mode="cheaper", collection="Myth Masks", markets=["GetGems"])))
+    assert e.value.status_code == 503 and watches.of_user(7) == []
 
 
 def test_hits_and_week_report(db):
