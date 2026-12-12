@@ -7,6 +7,7 @@ import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
 import { MARKETS, canWatch, createWatch, listWatches, setToolActive } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
+import RecentHits from './RecentHits'
 import Watches from './Watches'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
@@ -100,8 +101,10 @@ export default function Equipment() {
   }
 
   return (
+    // страница прибита к экрану (fixed, 12.12): раньше была 100svh, и в Telegram на iPhone листался
+    // весь документ — стрелка «назад» уезжала вместе со списком. Теперь листается только список
     <div className={exiting ? 'page-exit' : 'page-enter'} style={{
-      position: 'relative', height: '100svh', background: '#0a0703',
+      position: 'fixed', inset: 0, background: '#0a0703',
       overflow: 'hidden', display: 'flex', flexDirection: 'column',
     }}>
       <div style={{
@@ -119,9 +122,11 @@ export default function Equipment() {
         className="back-btn"
         aria-label="Back"
         style={{
-          position: 'absolute', top: 'calc(16px + var(--tg-top))', left: 16, zIndex: 20,
+          // фон плотнее (12.12) — стрелка читается поверх плашек, которые проезжают под ней
+          position: 'absolute', top: 'calc(16px + var(--tg-top))', left: 16, zIndex: 30,
           width: 32, height: 32, borderRadius: '50%',
-          background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)',
+          background: 'rgba(24,14,40,0.85)', border: '1px solid rgba(139,92,246,0.35)',
+          backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
           color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
         }}
       >
@@ -182,6 +187,9 @@ export default function Equipment() {
             <ToolTile key={t.id} t={t} i={i} isOn={onAll.has(t.id)} onClick={() => openPicker(t.id)} />
           ))}
         </div>
+
+        {/* последние срабатывания — в самом низу (12.12) */}
+        <RecentHits />
       </div>
       {picking && (
         <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected}
