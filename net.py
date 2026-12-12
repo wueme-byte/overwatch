@@ -13,9 +13,12 @@
   людей получали 429 — экран коллекции висел до 1.5 мин. Теперь фон (подогрев, флор;
   помечается gg_background) тратит не больше GG_BG_CAP за окно, остальное — людям;
   после 429 фон ещё и замирает на GG_BG_PAUSE секунд.
+  С 12.12.2026 счётчик общий для api и процесса слежки — в Redis (use_shared).
 """
 import asyncio
 import contextvars
+import logging
+import random
 import time
 from collections import deque
 
@@ -70,6 +73,63 @@ _gg_sent: deque[float] = deque()   # моменты отправленных з�
 _gg_bg_pause_until = 0.0
 
 
+# Общий счётчик в Redis (12.12.2026): с выносом слежки в отдельный процесс (watch_main.py) к
+# GetGems ходят два процесса, а лимит один на ключ. Включается use_shared(redis) при старте
+# процесса; без него (тесты, скрипты) — счётчик в памяти, как раньше. Redis не ответил —
+# тоже память: лучше на минуту потерять точность, чем остановить запросы.
+GG_KEY = "gg:sent"            # zset: момент запроса (time.time) → он же оценка
+GG_PAUSE_KEY = "gg:bgpause"   # есть ключ — фон молчит (ставит gg_429, живёт GG_BG_PAUSE с)
+_shared = None                # клиент Redis или None
+_shared_warned = False
+_pause_tasks: set = set()
+
+# Одной атомарной операцией: забыть старые запросы, проверить паузу фона и потолок, занять
+# место. 0 — место занято; иначе — сколько секунд подождать (строкой: Lua режет дроби).
+_GG_LUA = """
+local now, window, cap, bg = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4]
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+if bg == '1' then
+  local left = redis.call('PTTL', KEYS[2])
+  if left > 0 then return tostring(left / 1000) end
+end
+local n = redis.call('ZCARD', KEYS[1])
+if n < cap then
+  redis.call('ZADD', KEYS[1], now, ARGV[5])
+  redis.call('EXPIRE', KEYS[1], math.ceil(window) + 5)
+  return 0
+end
+local oldest = redis.call('ZRANGE', KEYS[1], n - cap, n - cap, 'WITHSCORES')
+return tostring(window - (now - tonumber(oldest[2])))
+"""
+
+
+def use_shared(redis) -> None:
+    """Считать запросы к GetGems в Redis — вместе со всеми процессами (api, watcher)."""
+    global _shared
+    _shared = redis
+
+
+def _fallback(e: Exception) -> None:
+    global _shared_warned
+    if not _shared_warned:
+        _shared_warned = True
+        logging.getLogger("net").warning(f"счётчик GetGems в Redis недоступен, считаю в памяти: {e!r}")
+
+
+async def _shared_wait(bg: bool, cap: int) -> float | None:
+    """Занять место в общем счётчике: 0 — занято, > 0 — ждать столько секунд, None — Redis недоступен."""
+    global _shared_warned
+    now = time.time()
+    try:
+        r = await _shared.eval(_GG_LUA, 2, GG_KEY, GG_PAUSE_KEY, now, GG_WINDOW, cap,
+                               "1" if bg else "0", f"{now:.6f}:{random.random():.6f}")
+    except Exception as e:
+        _fallback(e)
+        return None
+    _shared_warned = False
+    return float(r)
+
+
 async def gg_slot() -> None:
     """Дождаться права на один запрос к GetGems (вызывать прямо перед запросом)."""
     bg = gg_background.get()
@@ -78,7 +138,12 @@ async def gg_slot() -> None:
         now = time.monotonic()
         while _gg_sent and now - _gg_sent[0] >= GG_WINDOW:
             _gg_sent.popleft()
-        if bg and now < _gg_bg_pause_until:
+        wait = await _shared_wait(bg, cap) if _shared is not None else None
+        if wait is not None:
+            if wait <= 0:
+                _gg_sent.append(now)          # и в памяти — для gg_used() и на случай отказа Redis
+                return
+        elif bg and now < _gg_bg_pause_until:
             wait = _gg_bg_pause_until - now
         elif len(_gg_sent) >= cap:
             wait = GG_WINDOW - (now - _gg_sent[len(_gg_sent) - cap])
@@ -89,9 +154,23 @@ async def gg_slot() -> None:
 
 
 def gg_429() -> None:
-    """GetGems ответил 429: фон замирает на GG_BG_PAUSE, людей не задерживаем."""
+    """GetGems ответил 429: фон замирает на GG_BG_PAUSE (во всех процессах), людей не задерживаем."""
     global _gg_bg_pause_until
     _gg_bg_pause_until = max(_gg_bg_pause_until, time.monotonic() + GG_BG_PAUSE)
+    if _shared is not None:
+        try:
+            task = asyncio.get_running_loop().create_task(_set_pause())
+            _pause_tasks.add(task)            # держим ссылку, пока задача не кончится
+            task.add_done_callback(_pause_tasks.discard)
+        except RuntimeError:
+            pass                              # вне цикла событий — хватит паузы в памяти
+
+
+async def _set_pause() -> None:
+    try:
+        await _shared.set(GG_PAUSE_KEY, "1", ex=GG_BG_PAUSE)
+    except Exception as e:
+        _fallback(e)
 
 
 def gg_used() -> int:

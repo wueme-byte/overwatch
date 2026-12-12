@@ -86,6 +86,10 @@ class NFTOrchestrator:
         # на сервере с одним ядром, и всё это время API больше никому не отвечал.
         # Теперь разбираем один раз на каждую новую версию данных.
         self._mem: OrderedDict[str, tuple[str, list[NFTListing]]] = OrderedDict()
+        # Загрузка в другом процессе (12.12.2026): в процессе слежки (watch_main.py) здесь
+        # apilink.load_collection — коллекцию грузит API и кладёт в Redis, мы только читаем.
+        # None — грузим сами (API).
+        self.load_elsewhere = None
 
     def _cache_key(self, slug: str) -> str:
         return f"nft:listings:{slug}"
@@ -155,8 +159,30 @@ class NFTOrchestrator:
 
     def _start_fetch(self, collection_slug: str) -> asyncio.Task:
         """Запускает загрузку коллекции, если она ещё не идёт; возвращает задачу."""
-        return start_once(self._inflight, collection_slug, lambda: self._do_fetch(collection_slug),
+        fetch = self._fetch_elsewhere if self.load_elsewhere else self._do_fetch
+        return start_once(self._inflight, collection_slug, lambda: fetch(collection_slug),
                           log=log, what=f"Загрузка {collection_slug}")
+
+    async def ensure_fresh(self, collection_slug: str) -> None:
+        """Свежая копия в Redis есть — сразу; нет — загрузить и дождаться (для apilink)."""
+        if not await self.redis.exists(self._cache_key(collection_slug)):
+            await asyncio.shield(self._start_fetch(collection_slug))
+
+    async def _fetch_elsewhere(self, collection_slug: str) -> list[NFTListing]:
+        """Загрузку делает другой процесс (load_elsewhere); итог берём из Redis."""
+        await self.load_elsewhere(collection_slug)
+        pipe = self.redis.pipeline()
+        pipe.get(self._cache_key(collection_slug))
+        pipe.get(self._stale_key(collection_slug))
+        pipe.get(self._ver_key(collection_slug))
+        fresh, stale, ver = await pipe.execute()
+        raw = fresh or stale
+        if not raw:
+            raise ValueError(f"{collection_slug}: после загрузки в Redis пусто")
+        listings = [_deserialize_listing(item) for item in json.loads(raw)]
+        if ver:
+            self._mem_put(collection_slug, ver, listings)
+        return listings
 
     async def _resolve_collection_name(self, gg: GetGemsClient, address: str) -> str:
         """Имя коллекции по адресу: сперва кэш /collections, затем GetGems.

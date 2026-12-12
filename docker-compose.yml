@@ -39,6 +39,20 @@ services:
       - redis
     restart: always
 
+  # Слежка «Следить» в своём процессе (шаг 8, 12.12.2026; watch_main.py). Работает, только если
+  # в .env WATCHER_SEPARATE=1 — иначе стоит без дела, а слежку крутит api, как раньше.
+  # Лимит GetGems с api общий (Redis), коллекции и маркет Telegram грузит api (apilink.py).
+  watcher:
+    build: .
+    command: python -m watch_main
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+    env_file: .env
+    depends_on:
+      - redis
+      - api
+    restart: always
+
   bot:
     build: .
     command: python -m bot.main

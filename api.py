@@ -10,6 +10,7 @@
   routes/themes.py    — /themes
   routes/watches.py   — /watches (слежки «Следить»; проверяет их watcher.py)
   routes/access.py    — /access (технические работы: кому открыто приложение)
+  routes/internal.py  — /internal/* (для процесса слежки, watch_main.py; по секрету)
 """
 import asyncio
 import logging
@@ -27,7 +28,8 @@ from fetchers.telegram import telegram_market
 from floor import floor_loop
 from logsetup import setup_logging
 from rarity import load_seed
-from routes import access, info, listings, portfolio, themes, visits, watches
+from config.settings import settings
+from routes import access, info, internal, listings, portfolio, themes, visits, watches
 from supply import load_supply_seed, supply_loop
 from warm import warm_loop
 from watcher import watch_loop
@@ -48,6 +50,8 @@ async def _stats_cleanup_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # лимит GetGems считаем в Redis — общий с процессом слежки (net.py)
+    net.use_shared(redis)
     # заранее собранная редкость моделей (rarity_seed.json) — сразу в Redis
     try:
         await load_seed(redis)
@@ -76,15 +80,17 @@ async def lifespan(app: FastAPI):
     warm_task = asyncio.create_task(warm_loop(orchestrator))
     # картинки моделей всех коллекций — заранее, по одной (sprites.py)
     sprites_task = asyncio.create_task(sprites.sprites_loop(redis, catalog.collections_list))
-    # слежки «Следить»: раз в 30 с проверяет коллекции, бот пишет в чат (watcher.py)
-    watch_task = asyncio.create_task(watch_loop())
+    # слежки «Следить»: проверяет коллекции, бот пишет в чат (watcher.py). С WATCHER_SEPARATE —
+    # в своём контейнере (watch_main.py), здесь не запускаем
+    watch_task = None if settings.WATCHER_SEPARATE else asyncio.create_task(watch_loop())
     yield
     await telegram_market.stop()
     supply_task.cancel()
     floor_task.cancel()
     warm_task.cancel()
     sprites_task.cancel()
-    watch_task.cancel()
+    if watch_task:
+        watch_task.cancel()
     stats_task.cancel()
     await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()
@@ -109,5 +115,5 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes, watches, access):
+for section in (listings, info, portfolio, visits, themes, watches, access, internal):
     app.include_router(section.router)

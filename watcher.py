@@ -20,8 +20,9 @@
 
 Чек-лист уведомлений (Claude Doc «Уведомления Overwatch», вкладка «Чек-лист»):
 шаги 1–6 — пункты 3–5 и первая сводка; шаги 7–10 — пункты 1, 2, 6, 7.
-Отдельный процесс для наблюдателя отложен до сервера на 2 ГБ: второй процесс съел бы
-~200 МБ и делил бы лимит GetGems с API (счётчик net.gg_slot живёт в памяти процесса).
+Шаг 8 (12.12.2026, сервер 2 ГБ): наблюдатель может жить в своём процессе — watch_main.py,
+контейнер watcher, включается WATCHER_SEPARATE=1. Лимит GetGems тогда общий через Redis
+(net.use_shared), загрузку коллекций и маркет Telegram делает API (apilink.py).
 
 Шаг 12 — быстрые инструменты: у каждой коллекции свой интервал (`intervals`). Коллекции,
 за которыми следят инструменты из FAST_TOOLS, проверяются раз в FAST_EVERY секунд, остальные —
@@ -41,6 +42,7 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import apilink
 import catalog
 import net
 import watches
@@ -183,6 +185,12 @@ async def _telegram(w: dict, col_addr: str) -> list[NFTListing]:
     """Маркет Telegram по моделям и фону слежки (в общей выдаче — только дешёвые)."""
     if "Telegram" not in w["markets"] or not (w["models"] or w["backdrops"]):
         return []
+    if apilink.remote:                  # мы отдельный процесс: аккаунт Telegram подключён в API
+        try:
+            return await apilink.telegram_filtered(w["collection"], col_addr, w["models"], w["backdrops"])
+        except Exception as e:
+            log.warning(f"Telegram через API ({w['collection']}): {type(e).__name__}: {e!r}")
+            return []
     from fetchers.telegram import telegram_market
     from routes.listings import telegram_filtered
     if not telegram_market.enabled:

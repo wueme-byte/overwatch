@@ -37,6 +37,9 @@ class Settings:
     MAINTENANCE: bool = (os.getenv("MAINTENANCE") or "").strip() in ("1", "true", "yes")
     MAINTENANCE_USERS: frozenset = frozenset(
         int(x) for x in (os.getenv("MAINTENANCE_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
+    # Слежка в своём процессе (12.12.2026, шаг 8): WATCHER_SEPARATE=1 — API её не запускает,
+    # работает контейнер watcher (watch_main.py). Не задано — слежка внутри API, как раньше.
+    WATCHER_SEPARATE: bool = (os.getenv("WATCHER_SEPARATE") or "").strip() in ("1", "true", "yes")
 
 
 settings = Settings()
