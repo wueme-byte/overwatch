@@ -76,7 +76,7 @@ WEEKLY_AT = (6, 12)               # недельный отчёт: воскре�
 # названия — как в приложении (frontend/src/pages/equipment/tools.js); 12.12: Model floor → Under model,
 # Floor break → Floor drop
 TOOL_NAMES = {"model": "Under model", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor drop", "arb": "Arbitrage"}
-DIP_REPEAT = 6 * 3600        # Floor break: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
+DIP_REPEAT = 6 * 3600        # Floor drop: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
 APP_LINK = "https://t.me/Overwatch_Gifts_bot?startapp={param}&mode=fullscreen"
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 
@@ -84,7 +84,7 @@ _fp_last: dict[str, float] = {}      # коллекция → когда бра�
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 _checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли
 _verified_at: list[float] = []       # когда делали проверки лотов (последняя минута)
-_floors: dict[str, list[tuple[float, Decimal]]] = {}   # коллекция → [(время, флор)] за сутки (Floor break)
+_floors: dict[str, list[tuple[float, Decimal]]] = {}   # коллекция → [(время, флор)] за сутки (Floor drop; копия — в базе, floor_points)
 
 
 # ── о чём писать ─────────────────────────────────────────────────────────
@@ -411,12 +411,13 @@ async def _collection(name: str, group: list[dict], cache: dict, now: float) -> 
         except Exception as e:
             log.warning(f"редкость {name}: {type(e).__name__}")
     idx = await asyncio.to_thread(LotIndex, lots, rarity)
-    _note_floor(name, idx.floor, now)
+    if _note_floor(name, idx.floor, now):
+        await asyncio.to_thread(watches.floor_add, name, float(idx.floor), now)
     plans = []
     for w in group:
         try:
             if w.get("tool") == "dip":
-                await _dip(w, name, idx, now)          # Floor break — не про лоты, про флор
+                await _dip(w, name, idx, now)          # Floor drop — не про лоты, про флор
                 continue
             plans.append(await _plan(w, idx, col_addr, cache, now))
         except Exception as e:
@@ -424,17 +425,29 @@ async def _collection(name: str, group: list[dict], cache: dict, now: float) -> 
     return plans
 
 
-# ── Floor break: флор коллекции резко упал ──────────────────────────────
+# ── Floor drop: флор коллекции резко упал ───────────────────────────────
 
-def _note_floor(name: str, floor: Decimal | None, now: float) -> None:
-    """Запомнить флор коллекции (не чаще раза в минуту, за последние сутки)."""
+def _note_floor(name: str, floor: Decimal | None, now: float) -> bool:
+    """Запомнить флор коллекции (не чаще раза в минуту, за последние сутки).
+    True — точка новая: её надо записать и в базу (watches.floor_add), чтобы пережить перезапуск."""
     if floor is None:
-        return
+        return False
     pts = _floors.setdefault(name, [])
-    if not pts or now - pts[-1][0] >= 60:
+    added = not pts or now - pts[-1][0] >= 60
+    if added:
         pts.append((now, floor))
-    while pts and now - pts[0][0] > 86400:
+    while pts and now - pts[0][0] > watches.FLOOR_KEEP:
         pts.pop(0)
+    return added
+
+
+def load_floors(now: float | None = None) -> int:
+    """После перезапуска — история флора из базы (12.12): Floor drop видит её сразу, а не копит
+    заново полчаса. Возвращает, у скольких коллекций она нашлась."""
+    now = now or time.time()
+    for name, pts in watches.floors_since(now - watches.FLOOR_KEEP).items():
+        _floors[name] = [(t, Decimal(str(f))) for t, f in pts]
+    return len(_floors)
 
 
 def dip_event(points: list[tuple[float, Decimal]], window: int, drop: int, now: float) -> tuple[Decimal, Decimal] | None:
@@ -475,7 +488,7 @@ async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
         await asyncio.to_thread(watches.block_user, w["user_id"])
         return
     if not r.get("ok"):
-        log.warning(f"Floor break {w['id']}: {r.get('error_code')} {r.get('description')}")
+        log.warning(f"Floor drop {w['id']}: {r.get('error_code')} {r.get('description')}")
         return
     await asyncio.to_thread(watches.meta_set, key, json.dumps({"t": now, "floor": float(cur)}))
     await asyncio.to_thread(watches.log_message, w["user_id"], w["id"], now)
@@ -646,6 +659,12 @@ async def watch_loop() -> None:
             log.info(f"память {moved} слежек перенесена из Redis в SQLite")
     except Exception as e:
         log.warning(f"перенос памяти слежек: {type(e).__name__}: {e!r}")
+    try:
+        n = await asyncio.to_thread(load_floors)
+        if n:
+            log.info(f"история флора из базы: {n} коллекций")
+    except Exception as e:
+        log.warning(f"история флора: {type(e).__name__}: {e!r}")
     last_prune = 0.0
     while True:
         t0 = time.monotonic()

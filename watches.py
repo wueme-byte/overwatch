@@ -29,6 +29,7 @@ import time
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 10
+FLOOR_KEEP = 86400    # историю флора храним сутки (самое длинное окно Floor drop)
 DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
 TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip", "arb")
@@ -72,6 +73,10 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 -- отправленные сообщения — для потолка в час
 CREATE TABLE IF NOT EXISTS watch_msgs (user_id INTEGER NOT NULL, watch_id INTEGER NOT NULL, t REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS watch_msgs_user ON watch_msgs(user_id, t);
+-- флор коллекций раз в минуту за сутки — для Floor drop (12.12: раньше жил только в памяти
+-- процесса слежки и стирался при каждом перезапуске)
+CREATE TABLE IF NOT EXISTS floor_points (collection TEXT NOT NULL, t REAL NOT NULL, floor REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS floor_points_col ON floor_points(collection, t);
 """
 KEEP_LOTS = 7 * 86400      # память о лоте, которого давно не видно, — 7 дней
 
@@ -256,12 +261,31 @@ def messages_last_hour(user_id: int, watch_id: int, now: float | None = None, pa
 
 
 def prune(now: float | None = None, path: str | None = None) -> None:
-    """Забыть лоты, которых не видно 7 дней, журнал сообщений старше суток, историю старше 30 дней."""
+    """Забыть лоты, которых не видно 7 дней, журнал сообщений старше суток, историю старше 30 дней,
+    флор старше FLOOR_KEEP."""
     now = now or time.time()
     with _connect(path) as con:
         con.execute("DELETE FROM watch_lots WHERE seen_at < ?", (now - KEEP_LOTS,))
         con.execute("DELETE FROM watch_msgs WHERE t < ?", (now - 86400,))
         con.execute("DELETE FROM watch_hits WHERE t < ?", (now - 30 * 86400,))
+        con.execute("DELETE FROM floor_points WHERE t < ?", (now - FLOOR_KEEP,))
+
+
+# ── история флора для Floor drop (12.12) ─────────────────────────────────
+
+def floor_add(collection: str, floor: float, now: float | None = None, path: str | None = None) -> None:
+    with _connect(path) as con:
+        con.execute("INSERT INTO floor_points (collection, t, floor) VALUES (?, ?, ?)",
+                    (collection, now or time.time(), floor))
+
+
+def floors_since(since: float, path: str | None = None) -> dict[str, list[tuple[float, float]]]:
+    """{коллекция: [(время, флор)] по времени} — чтобы после перезапуска слежка продолжила с того же места."""
+    out: dict[str, list[tuple[float, float]]] = {}
+    with _connect(path) as con:
+        for r in con.execute("SELECT collection, t, floor FROM floor_points WHERE t >= ? ORDER BY t", (since,)):
+            out.setdefault(r["collection"], []).append((r["t"], r["floor"]))
+    return out
 
 
 # ── история срабатываний и недельный отчёт (шаг 10) ──────────────────────

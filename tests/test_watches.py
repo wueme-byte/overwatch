@@ -408,6 +408,20 @@ def test_floor_break_event():
     assert watcher.dip_event(pts[-2:], 3600, 10, 3500) is None              # истории меньше половины окна
 
 
+def test_floor_history_survives_restart(db, monkeypatch):
+    """12.12: история флора — в базе; после перезапуска Floor drop видит падение сразу."""
+    monkeypatch.setattr(watcher, "_floors", {})
+    for ts, f in ((1000, "10"), (1030, "9.9"), (1100, "10.2"), (2300, "9.6"), (3400, "9.0")):
+        if watcher._note_floor("Plush Pepes", Decimal(f), ts):
+            watches.floor_add("Plush Pepes", float(f), ts)
+    assert len(watches.floors_since(0)["Plush Pepes"]) == 4            # 1030 — раньше минуты, пропущен
+    monkeypatch.setattr(watcher, "_floors", {})                         # «перезапуск»: память пуста
+    assert watcher.load_floors(now=3400) == 1
+    assert watcher.dip_event(watcher._floors["Plush Pepes"], 3600, 10, 3400) == (Decimal("10.2"), Decimal("9"))
+    watches.prune(now=1100 + watches.FLOOR_KEEP + 1)                    # старше суток — удаляется
+    assert [ts for ts, _ in watches.floors_since(0)["Plush Pepes"]] == [2300, 3400]
+
+
 def test_api_new_tools(api, monkeypatch):
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
     n = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="numbers",
