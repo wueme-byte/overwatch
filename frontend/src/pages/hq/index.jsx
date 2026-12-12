@@ -4,6 +4,7 @@ import '@fontsource/chakra-petch/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { fetchHq, tgAgent } from '../../api/hq'
+import useLockPage from '../../hooks/useLockPage'
 import AssetRing from './components/AssetRing'
 import Dec from './components/Dec'
 import GiftList from './components/GiftList'
@@ -60,19 +61,8 @@ export default function Hq() {
   const origin = location.state?.origin || { x: vw - 54, y: vh - 64 }
   const animate = !!location.state?.origin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Пока открыт кабинет, его нельзя «утащить» пальцем (09.12, iPhone): страница под ним
-  // (главная) зафиксирована — iOS не таскает её пружиной при упоре в край. При выходе
-  // прокрутка главной — на прежнем месте. Свайп Telegram «свернуть вниз» выключен для
-  // всего приложения сразу при запуске (main.jsx, 10.12).
-  useEffect(() => {
-    const y = window.scrollY, b = document.body.style
-    const prev = { position: b.position, top: b.top, width: b.width, overflow: b.overflow }
-    Object.assign(b, { position: 'fixed', top: `-${y}px`, width: '100%', overflow: 'hidden' })
-    return () => {
-      Object.assign(b, prev)
-      window.scrollTo(0, y)
-    }
-  }, [])
+  // пока открыт кабинет, его нельзя «утащить» пальцем на iPhone (hooks/useLockPage)
+  useLockPage()
 
   useEffect(() => {
     let alive = true

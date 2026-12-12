@@ -7,6 +7,7 @@ import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
 import { MARKETS, canWatch, createWatch, listWatches, setToolActive } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
+import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
@@ -33,6 +34,8 @@ const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(va
 export default function Equipment() {
   const navigate = useNavigate()
   const [exiting, setExiting] = useState(false)
+  // экран не тянется пальцем на iPhone — стрелка «назад» остаётся наверху (12.12)
+  useLockPage()
   const [on, setOn] = useState(loadOn)
 
   const [cfg, setCfg] = useState(loadCfg)

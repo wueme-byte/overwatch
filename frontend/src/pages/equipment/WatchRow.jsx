@@ -1,3 +1,4 @@
+import Emblem from './Emblem'
 import Eye from './Eye'
 import { toolOf, watchLine } from './watchLine'
 
@@ -19,8 +20,8 @@ export default function WatchRow({ w, onOpen, onToggle }) {
         flex: 1, minWidth: 0, padding: '7px 0 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
         background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
       }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={tool.icon} /></svg>
+        {/* значок — та же живая эмблема, что на плитке инструмента; у включённой слежки двигается */}
+        <span style={{ flex: 'none', display: 'flex', opacity: w.active ? 1 : 0.55 }}><Emblem t={tool} size={28} live={w.active} /></span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
           <b style={{ fontSize: 13, lineHeight: 1.3, letterSpacing: '.06em', textTransform: 'uppercase', color: w.active ? '#fff' : 'rgba(255,255,255,0.8)' }}>
             {tool.name}

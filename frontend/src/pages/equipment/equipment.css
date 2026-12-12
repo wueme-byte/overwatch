@@ -24,9 +24,11 @@
    срезанные углы, номер, значок, название; цвет — свой у каждого (--c). */
 .eq-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .eq-tile {
-  position: relative; height: 88px; padding: 0; cursor: pointer; color: rgba(255,255,255,.75);
-  background: color-mix(in srgb, var(--c) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  /* 12.12: не выбранный инструмент — без подсветки: серая рамка, эмблема бесцветная;
+     цвет и свечение — только у включённого (.on) и выбранного сейчас (.hot) */
+  position: relative; height: 88px; padding: 0; cursor: pointer; color: rgba(255,255,255,.55);
+  background: rgba(255,255,255,.02);
+  border: 1px solid rgba(255,255,255,.1);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   transition: background .25s, border-color .25s, box-shadow .25s;
   -webkit-tap-highlight-color: transparent;
@@ -37,7 +39,8 @@
 }
 .eq-tile .k { position: absolute; left: 7px; top: 5px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
 .eq-tile svg { position: absolute; left: 50%; top: 22px; margin-left: -13px; }
-.eq-tile svg.em { top: 16px; margin-left: -18px; }
+.eq-tile svg.em { top: 16px; margin-left: -18px; filter: grayscale(1); opacity: .45; transition: filter .25s, opacity .25s; }
+.eq-tile.on svg.em, .eq-tile.hot svg.em { filter: none; opacity: 1; }
 .eq-tile b {
   position: absolute; left: 3px; right: 3px; bottom: 8px; text-align: center;
   font: 700 9.5px/1.15 'Chakra Petch', sans-serif; letter-spacing: .06em; text-transform: uppercase;
