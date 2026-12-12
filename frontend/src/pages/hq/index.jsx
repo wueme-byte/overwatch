@@ -5,8 +5,6 @@ import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { fetchHq, tgAgent } from '../../api/hq'
 import AssetRing from './components/AssetRing'
-import { Weapon, Slots } from './components/Loadout'
-import { TOOLS } from './components/tools'
 import Dec from './components/Dec'
 import GiftList from './components/GiftList'
 import Intel from './components/Intel'
@@ -18,7 +16,8 @@ import './hq.css'
    Вход — тап по отпечатку на главной (pages/home/components/HqEntry): штаб раскрывается
    кругом из точки отпечатка, текст расшифровывается.
    Настоящее: подарки из профиля, их сумма по флору и изменение за неделю (hq.py).
-   Заглушка: оружейная (Loadout) — инструментов пока нет. */
+   Внизу — твои оверватчи (Overwatches); оружейная (Loadout) убрана 12.12: всё про
+   инструменты — в Equipment. */
 
 const REVEAL_MS = 1000
 const CLOSE_MS = 450
@@ -45,7 +44,6 @@ export default function Hq() {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   const [picked, setPicked] = useState(null)      // выбранная коллекция на кольце
-  const [slot, setSlot] = useState(0)
   const [sheet, setSheet] = useState(null)        // 'list' | 'info' — лист поверх штаба
   const [mode, setMode] = useState('value')       // кольцо по стоимости или по количеству
   const agent = tgAgent()
@@ -178,15 +176,8 @@ export default function Hq() {
           </div>
         )}
 
-        {/* твои оверватчи — над оружейной (11.12) */}
+        {/* твои оверватчи (11.12); вход в Equipment — их кнопка OPEN */}
         <Overwatches onOpenEquipment={openEquipment} onOpenSearch={() => navigate('/search')} />
-
-        <div className="hq-sh">
-          <Dec className="hq-lb" text="EQUIPMENT" delay={1500} />
-          <button className="hq-go" onClick={openEquipment}><Dec text="OPEN ›" delay={1550} /></button>
-        </div>
-        <Weapon t={TOOLS[slot]} />
-        <Slots selected={slot} onSelect={setSlot} />
       </div>
 
       {/* листы поверх штаба: весь список (тап — закрыть и показать на кольце) и сводка */}

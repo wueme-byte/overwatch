@@ -20,7 +20,7 @@
   .eq-glyph.on .iris { animation: none; }
 }
 
-/* Инструменты квадратами (index.jsx, 11.12) — как слоты в Portfolio (hq.css .hql-slot):
+/* Инструменты квадратами (index.jsx, 11.12) — по образцу бывших слотов оружейной Portfolio (убраны 12.12):
    срезанные углы, номер, значок, название; цвет — свой у каждого (--c). */
 .eq-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .eq-tile {

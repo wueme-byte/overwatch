@@ -48,7 +48,10 @@ const cards = [
 /* ── styles ─────────────────────────────────────────────── */
 /* ── размеры: обычная главная и компактная для невысоких экранов ── */
 const SHORT_SCREEN = '(max-height: 759px)'
-const REGULAR = { heroTop: 60, radar: 1, live: 16, divider: 28, card: 320, dots: 50, visual: 1 }
+// 12.12: на 390×844 (iPhone 12–14 в Telegram) главная была выше экрана на ~40px — плашка Portfolio
+// стояла у самого края, строка маркетов под ней не влезала. Верх чуть плотнее — всё помещается,
+// плашка поднялась. Было: heroTop 60, divider 28, card 320, dots 50
+const REGULAR = { heroTop: 50, radar: 1, live: 16, divider: 22, card: 306, dots: 42, visual: 1 }
 const COMPACT = { heroTop: 48, radar: 0.54, live: 10, divider: 12, card: 250, dots: 30, visual: 0.72 }
 
 /* ── component ──────────────────────────────────────────── */
