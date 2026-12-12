@@ -59,7 +59,7 @@ log = logging.getLogger("Watch")
 TICK = 5                     # с — как часто смотрим, каким коллекциям пора на проверку
 SLOW_EVERY = 30              # с — обычная коллекция
 FAST_EVERY = 10              # с — коллекция, за которой следит быстрый инструмент (шаг 12)
-FAST_TOOLS = {"sniper", "model", "black", "rares", "numbers"}   # где решают секунды; список меняется здесь
+FAST_TOOLS = {"sniper", "model", "black", "rares", "numbers", "arb"}   # где решают секунды; список меняется здесь
 FP_PER_5MIN = 120            # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
 MAX_SINGLE = 3               # больше подходящих за раз — одно сообщение-сводка
 MIN_DROP_PCT = Decimal("0.02")    # повтор по лоту — если подешевел хотя бы на 2 %…
@@ -73,7 +73,7 @@ PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
 KYIV = ZoneInfo("Europe/Kyiv")
 WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
-TOOL_NAMES = {"model": "Model floor", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor break"}
+TOOL_NAMES = {"model": "Model floor", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor break", "arb": "Arbitrage"}
 DIP_REPEAT = 6 * 3600        # Floor break: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
 APP_LINK = "https://t.me/Overwatch_Gifts_bot?startapp={param}&mode=fullscreen"
 TG_API = "https://api.telegram.org/bot{token}/{method}"
@@ -234,6 +234,9 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
         pct, floor = ctx["vs_floor"]
         return (t(lang, "rare", rarity=html.escape(ctx.get("rarity") or "?")) + " · "
                 + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor)))
+    if w.get("tool") == "arb" and "arb" in ctx:
+        market, floor, pct = ctx["arb"]
+        return t(lang, "arb", m=market, floor=_num(floor), pct=f"{pct:+.1f}")
     if w.get("tool") == "numbers":
         return t(lang, "special", n=number_of(lot), p=_num(Decimal(str((w.get("params") or {}).get("max_price") or 0))))
     if w["mode"] == "cheaper" and w["price"] is not None:
@@ -251,7 +254,7 @@ def _why(w: dict, ctx: dict) -> str:
     if w.get("tool", "sniper") == "sniper" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
-    if w.get("tool") not in ("black", "rares") and ctx.get("on_sale"):
+    if w.get("tool") not in ("black", "rares", "arb") and ctx.get("on_sale"):
         parts.append(t(lang, "on_sale", n=ctx["on_sale"]))
     return " · ".join(parts)
 

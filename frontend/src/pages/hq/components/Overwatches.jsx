@@ -17,6 +17,7 @@ function line(w) {
   if (w.tool === 'rares') return p.crafted ? 'crafted · near floor' : `rarity ≤ ${p.rarity_max ?? 1}% · near floor`
   if (w.tool === 'numbers') return `special numbers · ≤ ${p.max_price} TON`
   if (w.tool === 'dip') return `floor −${p.drop ?? 10}%`
+  if (w.tool === 'arb') return `+${p.gap ?? 8}% after fees`
   const what = [w.models.length ? (w.models.length > 2 ? `${w.models.length} models` : w.models.join(', ')) : 'any model',
     w.backdrops.length ? w.backdrops.join(', ') : null].filter(Boolean).join(' · ')
   const cond = w.mode === 'price' ? `≤ ${w.price} TON` : w.mode === 'cheaper' && w.price ? `under ${w.price} TON` : 'new lots'

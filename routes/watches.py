@@ -36,7 +36,7 @@ class NewWatch(Auth):
     markets: list[str] = Field(default_factory=lambda: list(watches.MARKETS), max_length=5)
     mode: str = Field("tool", pattern="^(cheaper|price|any|tool)$")
     price: float | None = Field(None, gt=0, lt=1_000_000)   # только для mode=price
-    tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip)$")
+    tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip|arb)$")
     params: dict = Field(default_factory=dict)              # настройки инструмента, см. _tool_params
 
 
@@ -45,7 +45,7 @@ class WatchState(Auth):
 
 
 class ToolState(Auth):
-    tool: str = Field(..., pattern="^(sniper|model|black|rares|numbers|dip)$")
+    tool: str = Field(..., pattern="^(sniper|model|black|rares|numbers|dip|arb)$")
     active: bool
 
 
@@ -99,6 +99,10 @@ def _tool_params(tool: str, params: dict) -> dict:
         if not 0 < max_price < 1_000_000:
             raise HTTPException(status_code=422, detail="Set your max price")
         return {"patterns": patterns, "max_price": round(max_price, 4)}
+    if tool == "arb":
+        prices = {"any": 0, "5 ton": 5, "20 ton": 20}
+        raw = str(params.get("minPrice", params.get("min_price", "Any"))).strip().lower()
+        return {"gap": _percent(params.get("gap"), (5, 8, 12), 8), "min_price": prices.get(raw, 0)}
     if tool == "dip":
         windows = {"15 min": 900, "1 hour": 3600, "24 hours": 86400}
         return {"drop": _percent(params.get("drop"), (5, 10, 20), 10),

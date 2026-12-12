@@ -9,7 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
-        "rare": "{rarity} rarity", "special": "Special number #{n} · your max {p} TON", "dip_title": "Floor down {pct}% in {window}", "dip_line": "{was} → {now} TON", "w900": "15 min", "w3600": "1 hour", "w86400": "24 hours",
+        "arb": "Floor on {m} {floor} TON · {pct}% after fees", "rare": "{rarity} rarity", "special": "Special number #{n} · your max {p} TON", "dip_title": "Floor down {pct}% in {window}", "dip_line": "{was} → {now} TON", "w900": "15 min", "w3600": "1 hour", "w86400": "24 hours",
         "watch": "watch", "on": "on",
         "first_one": "Already for sale when you started watching",
         "first_many": "Already for sale now: {n} lots", "new_many": "{n} new lots", "more": "…and {n} more",
@@ -24,7 +24,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
-        "rare": "редкость {rarity}", "special": "Особый номер #{n} · ваш максимум {p} TON", "dip_title": "Флор упал на {pct}% за {window}", "dip_line": "{was} → {now} TON", "w900": "15 мин", "w3600": "1 час", "w86400": "24 часа",
+        "arb": "Флор на {m} {floor} TON · {pct}% после комиссий", "rare": "редкость {rarity}", "special": "Особый номер #{n} · ваш максимум {p} TON", "dip_title": "Флор упал на {pct}% за {window}", "dip_line": "{was} → {now} TON", "w900": "15 мин", "w3600": "1 час", "w86400": "24 часа",
         "watch": "слежка", "on": "на",
         "first_one": "Уже был в продаже, когда вы начали следить",
         "first_many": "Уже сейчас в продаже: {n}", "new_many": "Новых лотов: {n}", "more": "…и ещё {n}",
@@ -39,7 +39,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: за неделю ничего не подошло",
     },
     "zh": {
-        "rare": "稀有度 {rarity}", "special": "特殊编号 #{n} · 您的上限 {p} TON", "dip_title": "地板价 {window} 内下跌 {pct}%", "dip_line": "{was} → {now} TON", "w900": "15 分钟", "w3600": "1 小时", "w86400": "24 小时",
+        "arb": "{m} 地板价 {floor} TON · 扣除手续费后 {pct}%", "rare": "稀有度 {rarity}", "special": "特殊编号 #{n} · 您的上限 {p} TON", "dip_title": "地板价 {window} 内下跌 {pct}%", "dip_line": "{was} → {now} TON", "w900": "15 分钟", "w3600": "1 小时", "w86400": "24 小时",
         "watch": "监控", "on": "在",
         "first_one": "您开始监控时已在售",
         "first_many": "当前已在售：{n} 件", "new_many": "{n} 件新拍品", "more": "…还有 {n} 件",
@@ -54,7 +54,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
-        "rare": "nadirlik {rarity}", "special": "Özel numara #{n} · azami fiyatınız {p} TON", "dip_title": "Taban {window} içinde %{pct} düştü", "dip_line": "{was} → {now} TON", "w900": "15 dk", "w3600": "1 saat", "w86400": "24 saat",
+        "arb": "{m} tabanı {floor} TON · komisyon sonrası {pct}%", "rare": "nadirlik {rarity}", "special": "Özel numara #{n} · azami fiyatınız {p} TON", "dip_title": "Taban {window} içinde %{pct} düştü", "dip_line": "{was} → {now} TON", "w900": "15 dk", "w3600": "1 saat", "w86400": "24 saat",
         "watch": "takip", "on": "—",
         "first_one": "Takibe başladığınızda zaten satıştaydı",
         "first_many": "Şu an satışta: {n} ürün", "new_many": "{n} yeni ürün", "more": "…ve {n} tane daha",
@@ -69,7 +69,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: bu hafta uygun ürün yok",
     },
     "ar": {
-        "rare": "الندرة {rarity}", "special": "رقم مميز #{n} · حدك الأقصى {p} TON", "dip_title": "انخفضت الأرضية {pct}% خلال {window}", "dip_line": "{was} → {now} TON", "w900": "15 دقيقة", "w3600": "ساعة", "w86400": "24 ساعة",
+        "arb": "الأرضية على {m} {floor} TON · {pct}% بعد العمولات", "rare": "الندرة {rarity}", "special": "رقم مميز #{n} · حدك الأقصى {p} TON", "dip_title": "انخفضت الأرضية {pct}% خلال {window}", "dip_line": "{was} → {now} TON", "w900": "15 دقيقة", "w3600": "ساعة", "w86400": "24 ساعة",
         "watch": "مراقبة", "on": "على",
         "first_one": "كانت معروضة للبيع عندما بدأت المراقبة",
         "first_many": "معروض الآن: {n}", "new_many": "{n} قطع جديدة", "more": "…و{n} أخرى",
@@ -84,7 +84,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: لا شيء مطابق هذا الأسبوع",
     },
     "fa": {
-        "rare": "کمیابی {rarity}", "special": "شماره‌ی خاص #{n} · سقف شما {p} TON", "dip_title": "کف قیمت در {window} {pct}% افت کرد", "dip_line": "{was} → {now} TON", "w900": "۱۵ دقیقه", "w3600": "۱ ساعت", "w86400": "۲۴ ساعت",
+        "arb": "کف در {m} {floor} TON · {pct}% پس از کارمزد", "rare": "کمیابی {rarity}", "special": "شماره‌ی خاص #{n} · سقف شما {p} TON", "dip_title": "کف قیمت در {window} {pct}% افت کرد", "dip_line": "{was} → {now} TON", "w900": "۱۵ دقیقه", "w3600": "۱ ساعت", "w86400": "۲۴ ساعت",
         "watch": "پایش", "on": "در",
         "first_one": "وقتی پایش را شروع کردید در فروش بود",
         "first_many": "هم‌اکنون در فروش: {n}", "new_many": "{n} آیتم جدید", "more": "…و {n} مورد دیگر",

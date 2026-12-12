@@ -15,6 +15,9 @@ LotIndex — лоты одной коллекции, разложенные од
            не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
   numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
   dip    — Floor break: не про лоты, а про флор коллекции — считает watcher (_dip).
+  arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
+           комиссии, хотя бы на params.gap % (и не дешевле params.min_price). Купить — на
+           маркетах слежки (LotIndex.arb_exit, SELL_NET).
 
 context() — «почему пришло» для сообщения (шаг 7): на сколько дешевле флора модели или
 коллекции и сколько таких в продаже.
@@ -27,6 +30,17 @@ from filters import apply_filters
 from models import NFTListing
 
 TOP_N = 300           # у слежки смотрим столько самых дешёвых подходящих лотов
+
+# Arbitrage: сколько продавец получает с видимой цены лота (наши цены — для покупателя).
+# Комиссии сверены 12.12.2026: MRKT 2% прибавляет к цене покупателя (продавец получает P / 1.02),
+# Portals и GetGems удерживают 2% (×0.98; справка GetGems: 2% на подарки, роялти у коллекций
+# подарков нет), маркет Telegram — 10% (скрин пользователя; Дуров 26.11 объявлял 2% для
+# торговли в блокчейне — увидим 2% в приложении, поменять здесь). Fragment — не место продажи:
+# подарки там в основном лежат на кошельках, флор слишком тонкий; покупать там можно.
+SELL_NET = {"GetGems": Decimal("0.98"), "MRKT": 1 / Decimal("1.02"),
+            "Portals": Decimal("0.98"), "Telegram": Decimal("0.90")}
+ARB_MODEL_LOTS = 3    # флор модели на маркете продажи — только если её там хотя бы столько,
+                      # иначе флор всей коллекции там (он ниже — оценка осторожнее)
 
 
 class LotIndex:
@@ -45,6 +59,13 @@ class LotIndex:
                 self.by_backdrop[bg].append(lot)
         prices = [lot.price_ton for lot in self.lots[:3]]
         self.floor = prices[-1] if prices else None        # третий по цене — устойчивый флор
+        # для Arbitrage: лоты по маркету и по (маркет, модель), дешёвые первыми
+        self.by_market: dict[str, list[NFTListing]] = defaultdict(list)
+        self.by_market_model: dict[tuple[str, str], list[NFTListing]] = defaultdict(list)
+        for lot in self.lots:
+            self.by_market[lot.marketplace.value].append(lot)
+            if lot.model:
+                self.by_market_model[(lot.marketplace.value, lot.model)].append(lot)
 
     def model_floor(self, lot: NFTListing) -> Decimal | None:
         """Флор модели лота без самого лота (иначе лот всегда «равен флору»)."""
@@ -55,6 +76,30 @@ class LotIndex:
 
     def model_count(self, model: str | None) -> int:
         return len(self.by_model.get(model or "", []))
+
+    def arb_exit(self, lot: NFTListing) -> tuple[str, Decimal, Decimal] | None:
+        """Сколько за этот лот чистыми дадут на других маркетах — по самому НЕвыгодному из них:
+        (маркет, флор там, получим чистыми). Берём худший, а не лучший: там, где модели мало,
+        «флор» — просто завышенная цена, по которой никто не покупает (на живых данных лучший
+        маркет давал сотни «находок» на коллекцию, вплоть до +346 %). Лот, который дешевле
+        везде, — настоящая разница цен, а не чей-то запрос.
+        Флор — модели лота (если её там ≥ ARB_MODEL_LOTS), иначе третий по цене лот коллекции."""
+        worst = None
+        for market, keep in SELL_NET.items():
+            if market == lot.marketplace.value:
+                continue
+            same = self.by_market_model.get((market, lot.model or ""), [])
+            if len(same) >= ARB_MODEL_LOTS:
+                ref = same[0].price_ton
+            else:
+                col = self.by_market.get(market, [])
+                if len(col) < 3:
+                    continue                       # маркета у коллекции почти нет — не в счёт
+                ref = col[2].price_ton
+            net = ref * keep
+            if worst is None or net < worst[2]:
+                worst = (market, ref, net)
+        return worst
 
 
 def _pct(v: str | int | float | None, default: str) -> Decimal:
@@ -132,6 +177,11 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
         n = number_of(lot)
         return (n is not None and special_number(n, p.get("patterns") or [])
                 and lot.price_ton <= Decimal(str(p.get("max_price") or 0)))
+    if tool == "arb":
+        if lot.price_ton < Decimal(str(p.get("min_price") or 0)):
+            return False
+        ex = idx.arb_exit(lot)
+        return ex is not None and ex[2] >= lot.price_ton * (1 + _pct(p.get("gap"), "8%"))
     if tool == "dip":
         return False
     if w["price"] is None or w["mode"] == "any":
@@ -158,6 +208,12 @@ def matching(w: dict, idx: LotIndex, extra: list[NFTListing] | None = None) -> t
 def context(w: dict, lot: NFTListing, idx: LotIndex) -> dict:
     """Цифры для строки «почему пришло»: флор модели или коллекции и сколько в продаже."""
     out: dict = {}
+    if w.get("tool") == "arb":
+        ex = idx.arb_exit(lot)
+        if ex:
+            market, floor, net = ex
+            out["arb"] = (market, floor, (net - lot.price_ton) / lot.price_ton * 100)
+        return out
     if w.get("tool") in ("black", "rares"):
         if idx.floor:
             out["vs_floor"] = ((lot.price_ton - idx.floor) / idx.floor * 100, idx.floor)

@@ -14,8 +14,9 @@ let colsCache = null
 function initial(fields, saved) {
   const v = {}
   for (const f of fields) {
-    if (saved && saved[f.key] !== undefined) v[f.key] = saved[f.key]
-    else if (f.type === 'collection') v[f.key] = f.all ? 'All collections' : ''
+    // «All collections» — старая настройка Arbitrage (до 12.12): теперь коллекцию выбирают
+    if (saved && saved[f.key] !== undefined && saved[f.key] !== 'All collections') v[f.key] = saved[f.key]
+    else if (f.type === 'collection') v[f.key] = ''
     else if (f.type === 'price') v[f.key] = ''
     else v[f.key] = f.value
   }
@@ -83,8 +84,7 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
             {f.type === 'collection' && (
               <label className="eq-select">
                 <select value={v[f.key]} onChange={e => set(f.key, e.target.value)} aria-label={f.label}>
-                  {!f.all && <option value="">Pick a collection…</option>}
-                  {f.all && <option value="All collections">All collections</option>}
+                  <option value="">Pick a collection…</option>
                   {cols.map(col => <option key={col.name} value={col.name}>{col.name}</option>)}
                 </select>
                 <span aria-hidden="true">▾</span>

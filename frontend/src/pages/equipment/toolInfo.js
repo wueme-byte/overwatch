@@ -3,11 +3,11 @@
 //   about   — что делает, одной фразой
 //   steps   — как работает, 3 шага
 //   example — пример срабатывания (как придёт в боте)
-//   config  — поля настройки: collection (выбор коллекции, all — можно «все»),
+//   config  — поля настройки: collection (выбор одной коллекции),
 //             chips (одно из), multi (несколько из), price (своя цена в TON)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
 //   server  — у инструмента есть наблюдатель на сервере (12.12: Model floor, Black hunter,
-//             Rares, Numbers, Floor break; Arbitrage — когда будут комиссии маркетов):
+//             Rares, Numbers, Floor break, Arbitrage — комиссии маркетов в watch_match.SELL_NET):
 //             Deploy создаёт настоящую слежку; у остальных настройки пока только в телефоне
 // Серверной части пока нет ни у кого, кроме Sniper (это и есть «Overwatch this search»):
 // остальные сохраняют настройки и включаются, когда для них появится наблюдатель.
@@ -35,14 +35,16 @@ export const TOOL_INFO = {
     ],
   },
   arb: {
-    about: 'Pings you when a gift is cheaper on one market than its floor on another — buy here, list there.',
-    steps: ['We see all 5 markets at once', 'A lot is under another market’s floor after fees', 'The bot shows both prices and the gap'],
+    about: 'Pings you when a gift is cheaper on one market than on every other, even after fees — buy here, list there.',
+    steps: ['We see all 5 markets at once', 'A lot is under the floor of every other market, after fees', 'The bot shows both prices and the gap'],
     example: ['Toy Bear #4410 · 9.20 on MRKT', 'floor on Portals 10.40 · +11% after fees'],
+    server: true,
+    // одна коллекция на слежку: «все коллекции» съели бы лимит GetGems (12.12)
     config: [
-      { key: 'collection', label: 'Collections', type: 'collection', all: true },
+      { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'gap', label: 'Gap after fees at least', type: 'chips', options: ['5%', '8%', '12%'], value: '8%' },
       { key: 'minPrice', label: 'Lot price from', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any' },
-      markets,
+      { ...markets, label: 'Buy on' },
     ],
   },
   rares: {
@@ -120,8 +122,8 @@ const TR_TEXT = {
       ['Выберите коллекцию, модели и фоны в Search', 'Нажмите «Overwatch this search» и задайте цену', 'Бот пришлёт сообщение с кнопками Open lot · Pause · Stop']],
     model: ['Пишет, когда подарок выставлен дешевле флора своей модели — обычно это ошибка продавца или срочная продажа.',
       ['Мы держим флор каждой модели, обновляем раз в 15 минут', 'Лот выставлен ниже флора модели на ваш %', 'Бот пишет с кнопками Open lot · Pause · Stop']],
-    arb: ['Пишет, когда на одном маркете подарок дешевле, чем флор на другом — купил здесь, выставил там.',
-      ['Мы видим все 5 маркетов сразу', 'Лот дешевле флора другого маркета с учётом комиссий', 'Бот покажет обе цены и разницу']],
+    arb: ['Пишет, когда на одном маркете подарок дешевле, чем на всех остальных, даже с учётом комиссий — купил здесь, выставил там.',
+      ['Мы видим все 5 маркетов сразу', 'Лот дешевле флора каждого другого маркета с учётом комиссий', 'Бот покажет обе цены и разницу']],
     rares: ['Пишет, когда редкая модель выставлена близко к флору коллекции.',
       ['Мы знаем редкость каждой модели', 'Редкая модель выставлена около флора', 'Бот пришлёт её редкость и цену']],
     black: ['Пишет, когда подарок на фоне Black или Onyx Black продают по обычной цене.',
@@ -136,8 +138,8 @@ const TR_TEXT = {
       ['在 Search 中选择系列、模型和背景', '点击 “Overwatch this search” 并设置价格', '机器人发来消息，附带 Open lot · Pause · Stop 按钮']],
     model: ['当礼物的挂价低于其模型的地板价时通知您——通常是卖家失误或急售。',
       ['我们每15分钟更新每个模型的地板价', '有拍品低于模型地板价达到您设定的百分比', '机器人发来消息，附带 Open lot · Pause · Stop 按钮']],
-    arb: ['当某个市场上的礼物比另一个市场的地板价更便宜时通知您——在这里买，在那里卖。',
-      ['我们同时查看全部5个市场', '扣除手续费后，拍品低于另一个市场的地板价', '机器人显示两个价格和差价']],
+    arb: ['当某个市场上的礼物比其他所有市场都便宜（扣除手续费后）时通知您——在这里买，在那里卖。',
+      ['我们同时查看全部5个市场', '扣除手续费后，拍品低于其他每个市场的地板价', '机器人显示两个价格和差价']],
     rares: ['当稀有模型以接近系列地板价的价格上架时通知您。',
       ['我们知道每个模型的稀有度', '稀有模型以接近地板价的价格上架', '机器人发来它的稀有度和价格']],
     black: ['当 Black 或 Onyx Black 背景的礼物以普通价格出售时通知您。',
@@ -152,8 +154,8 @@ const TR_TEXT = {
       ['Search’te koleksiyonu, modelleri ve arka planları seçin', '“Overwatch this search”e dokunup fiyatınızı belirleyin', 'Bot size Open lot · Pause · Stop düğmeleriyle yazar']],
     model: ['Bir hediye kendi modelinin taban fiyatının altında listelendiğinde haber verir — genelde satıcı hatası ya da acil satış.',
       ['Her modelin taban fiyatını 15 dakikada bir güncelliyoruz', 'Bir ürün model tabanının sizin %’niz kadar altında listelenir', 'Bot size Open lot · Pause · Stop düğmeleriyle yazar']],
-    arb: ['Bir hediye bir pazarda diğerinin taban fiyatından ucuz olduğunda haber verir — burada al, orada sat.',
-      ['5 pazarın hepsini aynı anda görüyoruz', 'Komisyonlardan sonra ürün başka pazarın tabanının altında', 'Bot iki fiyatı ve aradaki farkı gösterir']],
+    arb: ['Bir hediye bir pazarda, komisyonlardan sonra bile diğer tüm pazarlardan ucuz olduğunda haber verir — burada al, orada sat.',
+      ['5 pazarın hepsini aynı anda görüyoruz', 'Komisyonlardan sonra ürün diğer her pazarın tabanının altında', 'Bot iki fiyatı ve aradaki farkı gösterir']],
     rares: ['Nadir bir model koleksiyon taban fiyatına yakın listelendiğinde haber verir.',
       ['Her modelin ne kadar nadir olduğunu biliyoruz', 'Nadir bir model tabana yakın listelenir', 'Bot nadirliğini ve fiyatını bildirir']],
     black: ['Black veya Onyx Black arka planlı bir hediye normal fiyata satıldığında haber verir.',
@@ -168,8 +170,8 @@ const TR_TEXT = {
       ['اختر المجموعة والنماذج والخلفيات في Search', 'اضغط “Overwatch this search” وحدّد سعرك', 'يرسل لك البوت رسالة مع أزرار Open lot · Pause · Stop']],
     model: ['ينبّهك عندما تُعرض هدية بأقل من سعر الأرضية لنموذجها — غالبًا خطأ من البائع أو بيع مستعجل.',
       ['نحدّث سعر الأرضية لكل نموذج كل 15 دقيقة', 'تُعرض قطعة بأقل من أرضية نموذجها بالنسبة التي حددتها', 'يرسل لك البوت رسالة مع أزرار Open lot · Pause · Stop']],
-    arb: ['ينبّهك عندما تكون الهدية في سوق أرخص من سعر الأرضية في سوق آخر — اشترِ هنا واعرض هناك.',
-      ['نرى الأسواق الخمسة معًا', 'القطعة أقل من أرضية سوق آخر بعد العمولات', 'يعرض البوت السعرين والفرق بينهما']],
+    arb: ['ينبّهك عندما تكون الهدية في سوق أرخص منها في كل الأسواق الأخرى حتى بعد العمولات — اشترِ هنا واعرض هناك.',
+      ['نرى الأسواق الخمسة معًا', 'القطعة أقل من أرضية كل سوق آخر بعد العمولات', 'يعرض البوت السعرين والفرق بينهما']],
     rares: ['ينبّهك عندما يُعرض نموذج نادر بسعر قريب من أرضية المجموعة.',
       ['نعرف ندرة كل نموذج', 'يُعرض نموذج نادر قرب سعر الأرضية', 'يرسل البوت ندرته وسعره']],
     black: ['ينبّهك عندما تُباع هدية بخلفية Black أو Onyx Black بسعر عادي.',
@@ -184,8 +186,8 @@ const TR_TEXT = {
       ['در Search مجموعه، مدل‌ها و پس‌زمینه‌ها را انتخاب کنید', 'روی «Overwatch this search» بزنید و قیمتتان را تعیین کنید', 'ربات با دکمه‌های Open lot · Pause · Stop برایتان پیام می‌فرستد']],
     model: ['وقتی هدیه‌ای ارزان‌تر از کف قیمت مدل خودش عرضه شود خبرتان می‌کند — معمولاً اشتباه فروشنده یا فروش فوری است.',
       ['کف قیمت هر مدل را هر ۱۵ دقیقه به‌روز می‌کنیم', 'آیتمی به اندازه‌ی درصد شما زیر کف مدلش عرضه می‌شود', 'ربات با دکمه‌های Open lot · Pause · Stop پیام می‌دهد']],
-    arb: ['وقتی هدیه‌ای در یک بازار ارزان‌تر از کف قیمت بازار دیگری باشد خبرتان می‌کند — این‌جا بخر، آن‌جا بفروش.',
-      ['هر ۵ بازار را هم‌زمان می‌بینیم', 'پس از کسر کارمزد، آیتم زیر کف بازار دیگر است', 'ربات هر دو قیمت و اختلافشان را نشان می‌دهد']],
+    arb: ['وقتی هدیه‌ای در یک بازار، حتی پس از کسر کارمزد، از همه بازارهای دیگر ارزان‌تر باشد خبرتان می‌کند — این‌جا بخر، آن‌جا بفروش.',
+      ['هر ۵ بازار را هم‌زمان می‌بینیم', 'پس از کسر کارمزد، آیتم زیر کف همه بازارهای دیگر است', 'ربات هر دو قیمت و اختلافشان را نشان می‌دهد']],
     rares: ['وقتی مدلی کمیاب نزدیک به کف قیمت مجموعه عرضه شود خبرتان می‌کند.',
       ['کمیابی هر مدل را می‌دانیم', 'مدلی کمیاب نزدیک کف قیمت عرضه می‌شود', 'ربات کمیابی و قیمتش را برایتان می‌فرستد']],
     black: ['وقتی هدیه‌ای با پس‌زمینه‌ی Black یا Onyx Black به قیمت معمولی فروخته شود خبرتان می‌کند.',
