@@ -12,9 +12,9 @@ import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 
-export function ToolTile({ t, i, state = '', isOn, start = false, onClick }) {
+export function ToolTile({ t, i, state = '', start = false, onClick }) {
   return (
-    <button className={`eq-tile${isOn ? ' on' : ''}${state ? ` ${state}` : ''}`} style={{ '--c': t.color }}
+    <button className={`eq-tile${state ? ` ${state}` : ''}`} style={{ '--c': t.color }}
       onClick={onClick} aria-pressed={state === 'hot'} aria-label={`${t.name}: ${t.what}`}>
       <span className="k">{i + 1}</span>
       {start && <span className="start">START</span>}
@@ -103,7 +103,7 @@ export default function ToolPicker({ tools, on, selected, onSelect, onClose, onC
           : <span className="eq-picker-hint">PICK A TOOL</span>}
         <div className="eq-tiles">
           {tools.map((x, i) => (
-            <ToolTile key={x.id} t={x} i={i} isOn={on.has(x.id)}
+            <ToolTile key={x.id} t={x} i={i}
               state={!selected ? '' : x.id === selected ? 'hot' : 'dim'}
               onClick={() => onSelect(x.id === selected ? null : x.id)} />
           ))}

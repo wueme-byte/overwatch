@@ -24,23 +24,17 @@
    срезанные углы, номер, значок, название; цвет — свой у каждого (--c). */
 .eq-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .eq-tile {
-  /* 12.12: не выбранный инструмент — без подсветки: серая рамка, эмблема бесцветная;
-     цвет и свечение — только у включённого (.on) и выбранного сейчас (.hot) */
-  position: relative; height: 88px; padding: 0; cursor: pointer; color: rgba(255,255,255,.55);
-  background: rgba(255,255,255,.02);
-  border: 1px solid rgba(255,255,255,.1);
+  /* 12.12 (решение пользователя): все инструменты цветные и одинаковые — включён он у человека
+     или нет, по плитке не видно; ярче горит только выбранный сейчас после «+» (.hot) */
+  position: relative; height: 88px; padding: 0; cursor: pointer; color: rgba(255,255,255,.75);
+  background: color-mix(in srgb, var(--c) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  transition: background .25s, border-color .25s, box-shadow .25s;
   -webkit-tap-highlight-color: transparent;
-}
-.eq-tile.on {
-  color: #fff; background: color-mix(in srgb, var(--c) 12%, transparent); border: 1.5px solid var(--c);
-  box-shadow: inset 0 0 18px color-mix(in srgb, var(--c) 28%, transparent);
 }
 .eq-tile .k { position: absolute; left: 7px; top: 5px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
 .eq-tile svg { position: absolute; left: 50%; top: 22px; margin-left: -13px; }
-.eq-tile svg.em { top: 16px; margin-left: -18px; filter: grayscale(1); opacity: .45; transition: filter .25s, opacity .25s; }
-.eq-tile.on svg.em, .eq-tile.hot svg.em { filter: none; opacity: 1; }
+.eq-tile svg.em { top: 16px; margin-left: -18px; }
 .eq-tile b {
   position: absolute; left: 3px; right: 3px; bottom: 8px; text-align: center;
   font: 700 9.5px/1.15 'Chakra Petch', sans-serif; letter-spacing: .06em; text-transform: uppercase;
@@ -161,10 +155,10 @@
 .eq-flag span { font-size: 26px; line-height: 1; transform: translateY(1px); }
 .eq-flag.on { opacity: 1; border-color: transparent; box-shadow: 0 0 0 1.5px var(--c), 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
 
-/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются у включённого (.on), выбранного (.hot)
-   инструмента и в его карточке (.em-live); у остальных замерли */
+/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются у выбранного после «+» (.hot), в карточке
+   инструмента и в строке включённой слежки (.em-live); на плитках в сетке стоят */
 .em-m { animation-play-state: paused; transform-box: fill-box; transform-origin: center; }
-.eq-tile.on .em-m, .eq-tile.hot .em-m, .em-live .em-m { animation-play-state: running; }
+.eq-tile.hot .em-m, .em-live .em-m { animation-play-state: running; }
 .em-spin { animation: emSpin 6s linear infinite; }
 .em-blink { animation: emBlink 1.4s steps(2) infinite; }
 .em-drop { animation: emDrop 2.4s ease-in-out infinite; }

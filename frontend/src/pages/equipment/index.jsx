@@ -188,11 +188,11 @@ export default function Equipment() {
           <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{TOOLS.filter(t => onAll.has(t.id)).length} / {TOOLS.length}</span>
         </div>
         {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — его карточка
-            (ToolPicker); включённый — ярче, и его эмблема двигается (12.12: глаз в углу убран) */}
+            (ToolPicker). Все цветные и одинаковые; ярче — только выбранный после «+» (12.12) */}
         {/* пока открыт выбор, эти квадраты прячем: светятся их копии поверх затемнения */}
         <div className="eq-tiles" style={{ visibility: picking ? 'hidden' : 'visible' }}>
           {TOOLS.map((t, i) => (
-            <ToolTile key={t.id} t={t} i={i} isOn={onAll.has(t.id)} start={empty && t.id === 'sniper'} onClick={() => openPicker(t.id)} />
+            <ToolTile key={t.id} t={t} i={i} start={empty && t.id === 'sniper'} onClick={() => openPicker(t.id)} />
           ))}
         </div>
         {empty && (
