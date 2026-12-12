@@ -1,42 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { askWriteAccess, canWatch, listHits, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
-import Eye from './Eye'
-import { TOOLS } from './tools'
+import WatchRow from './WatchRow'
+import { fmt, toolOf } from './watchLine'
 
 // Слежки в Equipment (11.12.2026): плашка = слежка. Глаз — включить / пауза.
 //   sniper — сохранённый поиск («Overwatch this search» на экране коллекции); тап — открыть его в Search;
-//   model / black — Model floor и Black hunter (12.12), ставятся через «+» → Configure.
+//   остальные инструменты (Under model, Black hunter и др., 12.12) ставятся через «+» → Configure.
 // Список приходит от Equipment (index.jsx): по нему же горят квадраты инструментов.
 // Ниже — «Recent hits»: последние срабатывания (шаг 10 чек-листа уведомлений).
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
-const toolOf = w => TOOLS.find(t => t.id === (w.tool || 'sniper')) || TOOLS[0]
-
-const fmt = n => String(Math.round(n * 100) / 100)
-const listText = (arr, any) => !arr.length ? any
-  : arr.length <= 2 ? arr.join(', ') : `${arr.length} ${any.split(' ')[1]}s`
-
-function line(w) {
-  if (w.tool === 'model') {
-    return `any model · ${w.params?.under ?? 8}% under its model floor${w.params?.min_lots ? ' · 3+ on sale' : ''}`
-  }
-  if (w.tool === 'black') return `${w.backdrops.join(', ')} · ≤ floor +${w.params?.over ?? 20}%`
-  if (w.tool === 'rares') {
-    return `${w.params?.crafted ? 'crafted models' : `rarity ≤ ${w.params?.rarity_max ?? 1}%`} · ≤ floor +${w.params?.over ?? 30}%`
-  }
-  if (w.tool === 'numbers') return `${(w.params?.patterns || []).join(', ')} · ≤ ${fmt(w.params?.max_price ?? 0)} TON`
-  if (w.tool === 'dip') {
-    const win = { 900: '15 min', 3600: '1 hour', 86400: '24 hours' }[w.params?.window] || '1 hour'
-    return `floor drops ${w.params?.drop ?? 10}% within ${win}`
-  }
-  if (w.tool === 'arb') {
-    return `buy on ${listText(w.markets, 'any market')} · +${w.params?.gap ?? 8}% after fees${w.params?.min_price ? ` · from ${w.params.min_price} TON` : ''}`
-  }
-  const cond = w.mode === 'price' ? `≤ ${fmt(w.price)} TON`
-    : w.mode === 'cheaper' && w.price ? `under ${fmt(w.price)} TON` : 'any new lot'
-  return `${listText(w.models, 'any model')} · ${listText(w.backdrops, 'any backdrop')} · ${cond}`
-}
 
 function ago(t) {
   const s = Math.max(0, Date.now() / 1000 - t)
@@ -118,35 +92,7 @@ export default function Watches({ items, setItems }) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {items.map(w => {
-            const tool = toolOf(w)
-            const c = tool.color
-            return (
-              <div key={w.id} style={{
-                borderRadius: 12, padding: '0 8px 0 0', display: 'flex', alignItems: 'center',
-                border: `1px solid ${c}${w.active ? '66' : '2e'}`, background: `${c}${w.active ? '12' : '08'}`,
-                transition: 'background .25s, border-color .25s',
-              }}>
-                <button onClick={() => open(w)} style={{
-                  flex: 1, minWidth: 0, padding: '7px 0 7px 12px', display: 'flex', alignItems: 'center', gap: 10,
-                  background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2"
-                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={tool.icon} /></svg>
-                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <b style={{ fontSize: 13, lineHeight: 1.3, color: w.active ? '#fff' : 'rgba(255,255,255,0.8)' }}>
-                      {w.collection}{w.tool && w.tool !== 'sniper' ? ` · ${tool.name}` : ''}
-                    </b>
-                    <span style={{
-                      fontSize: 11.5, lineHeight: 1.3, color: 'rgba(255,255,255,0.5)',
-                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                    }}>{line(w)}</span>
-                  </span>
-                </button>
-                <Eye on={w.active} onToggle={() => toggle(w)} label={`${w.active ? 'Pause' : 'Resume'} ${w.collection} watch`} />
-              </div>
-            )
-          })}
+          {items.map(w => <WatchRow key={w.id} w={w} onOpen={() => open(w)} onToggle={() => toggle(w)} />)}
         </div>
       )}
 

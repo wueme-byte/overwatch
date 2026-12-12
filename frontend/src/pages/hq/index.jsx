@@ -22,6 +22,12 @@ import './hq.css'
 const REVEAL_MS = 1000
 const CLOSE_MS = 450
 
+// стрелка на плашках ALL GIFTS LIST и STATS: на них можно нажать (12.12)
+const Chevron = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+)
+
 // фон — линии отпечатка, разросшиеся на весь экран из точки входа
 function Contours({ x, y }) {
   return (
@@ -159,10 +165,10 @@ export default function Hq() {
             {data.gifts.length > 0 && (
               <div className="hq-plates">
                 <button className="hq-plate" onClick={() => setSheet('list')}>
-                  <b><Dec text="ALL GIFTS" delay={1300} /></b><small><Dec text={`${data.gifts.length} NFT · ${slices.length} COLLECTIONS`} delay={1400} /></small>
+                  <b><Dec text="ALL GIFTS LIST" delay={1300} /><Chevron /></b><small><Dec text={`${data.gifts.length} NFT · ${slices.length} COLLECTIONS`} delay={1400} /></small>
                 </button>
                 <button className="hq-plate" onClick={() => setSheet('info')}>
-                  <b><Dec text="STATS" delay={1350} /></b><small><Dec text="TOP · AVERAGE · WEEK" delay={1450} /></small>
+                  <b><Dec text="STATS" delay={1350} /><Chevron /></b><small><Dec text="TOP · AVERAGE · WEEK" delay={1450} /></small>
                 </button>
               </div>
             )}
