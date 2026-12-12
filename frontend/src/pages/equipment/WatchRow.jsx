@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import ConfirmDelete from './ConfirmDelete'
 import Emblem from './Emblem'
 import Eye from './Eye'
 import { toolOf, watchLine } from './watchLine'
@@ -5,14 +7,16 @@ import { toolOf, watchLine } from './watchLine'
 // Строка слежки (12.12.2026): одна и та же в Equipment (Watches.jsx) и в Portfolio
 // (hq/components/Overwatches.jsx) — решение пользователя «плашки как в Equipment».
 // Сверху — инструмент, под ним коллекция и условие (12.12, решение пользователя).
-// Цвет — инструмента; тап по строке — onOpen (поиск слежки в Search), глаз — onToggle.
+// Цвет — инструмента; тап по строке — onOpen (поиск слежки в Search), глаз — onToggle,
+// красный крестик — onDelete после подтверждения (ConfirmDelete).
 
-export default function WatchRow({ w, onOpen, onToggle }) {
+export default function WatchRow({ w, onOpen, onToggle, onDelete }) {
   const tool = toolOf(w)
   const c = tool.color
+  const [asking, setAsking] = useState(false)     // открыто ли «удалить?»
   return (
     <div style={{
-      borderRadius: 12, padding: '0 8px 0 0', display: 'flex', alignItems: 'center',
+      borderRadius: 12, padding: '0 4px 0 0', display: 'flex', alignItems: 'center',
       border: `1px solid ${c}${w.active ? '66' : '2e'}`, background: `${c}${w.active ? '12' : '08'}`,
       transition: 'background .25s, border-color .25s',
     }}>
@@ -33,6 +37,14 @@ export default function WatchRow({ w, onOpen, onToggle }) {
         </span>
       </button>
       <Eye on={w.active} onToggle={onToggle} label={`${w.active ? 'Pause' : 'Resume'} ${w.collection} watch`} />
+      {/* удалить — маленький красный крестик, только после подтверждения (12.12) */}
+      <button className="eq-del" onClick={() => setAsking(true)} aria-label={`Delete ${w.collection} ${tool.name} watch`}>
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
+      {asking && (
+        <ConfirmDelete title={`${tool.name} · ${w.collection}`} onCancel={() => setAsking(false)}
+          onConfirm={() => { setAsking(false); onDelete() }} />
+      )}
     </div>
   )
 }

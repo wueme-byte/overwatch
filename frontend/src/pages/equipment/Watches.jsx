@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { askWriteAccess, canWatch, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
+import { askWriteAccess, canWatch, deleteWatch, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
 import WatchRow from './WatchRow'
 
 // Слежки в Equipment (11.12.2026): плашка = слежка. Глаз — включить / пауза.
@@ -22,6 +22,16 @@ export default function Watches({ items, setItems }) {
       await setWatchActive(w.id, !w.active)
     } catch {
       setItems(prev => prev.map(x => x.id === w.id ? { ...x, active: w.active } : x))
+    }
+  }
+
+  // удалить (после подтверждения в строке): сразу убираем из списка, не вышло — возвращаем
+  async function remove(w) {
+    setItems(prev => prev.filter(x => x.id !== w.id))
+    try {
+      await deleteWatch(w.id)
+    } catch {
+      setItems(prev => [...prev, w].sort((a, b) => a.id - b.id))
     }
   }
 
@@ -69,7 +79,7 @@ export default function Watches({ items, setItems }) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {items.map(w => <WatchRow key={w.id} w={w} onOpen={() => open(w)} onToggle={() => toggle(w)} />)}
+          {items.map(w => <WatchRow key={w.id} w={w} onOpen={() => open(w)} onToggle={() => toggle(w)} onDelete={() => remove(w)} />)}
         </div>
       )}
 

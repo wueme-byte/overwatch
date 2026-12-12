@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canWatch, listWatches, prepareWatchSearch, setWatchActive } from '../../../api/watches'
+import { canWatch, deleteWatch, listWatches, prepareWatchSearch, setWatchActive } from '../../../api/watches'
 import WatchRow from '../../equipment/WatchRow'
 import Dec from './Dec'
 
@@ -30,6 +30,16 @@ export default function Overwatches({ onOpenEquipment, onOpenSearch }) {
     }
   }
 
+  // удалить (после подтверждения в строке): сразу убираем, не вышло — возвращаем
+  async function remove(w) {
+    setItems(prev => prev.filter(x => x.id !== w.id))
+    try {
+      await deleteWatch(w.id)
+    } catch {
+      setItems(prev => [...prev, w].sort((a, b) => a.id - b.id))
+    }
+  }
+
   return (
     <>
       <div className="hq-sh">
@@ -43,7 +53,7 @@ export default function Overwatches({ onOpenEquipment, onOpenSearch }) {
       ) : (
         <div className="hqo-list">
           {items.map(w => (
-            <WatchRow key={w.id} w={w} onToggle={() => toggle(w)} onOpen={() => {
+            <WatchRow key={w.id} w={w} onToggle={() => toggle(w)} onDelete={() => remove(w)} onOpen={() => {
               prepareWatchSearch(w.tool === 'sniper' || !w.tool ? w : { ...w, models: [], backdrops: w.tool === 'black' ? w.backdrops : [] })
               onOpenSearch()
             }} />
