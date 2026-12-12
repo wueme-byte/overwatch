@@ -6,7 +6,7 @@ LotIndex — лоты одной коллекции, разложенные од
 
 Инструменты (watches.tool):
   sniper — сохранённый поиск: модели, фоны, маркеты, условие цены (mode / price);
-  model  — Model floor: лот дешевле флора СВОЕЙ модели на params.under % (флор — без
+  model  — Under model (до 12.12 Model floor): лот дешевле флора СВОЕЙ модели на params.under % (флор — без
            самого лота), только у моделей, где в продаже не меньше params.min_lots;
   black  — Black hunter: лот на выбранном чёрном фоне (backdrops) не дороже флора коллекции
            на params.over %. Флор коллекции — третий по цене лот (один подставной или
@@ -14,7 +14,7 @@ LotIndex — лоты одной коллекции, разложенные од
   rares  — Rares: модель редкостью ≤ params.rarity_max % (или крафтовая, params.crafted)
            не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
   numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
-  dip    — Floor break: не про лоты, а про флор коллекции — считает watcher (_dip).
+  dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
            комиссии, хотя бы на params.gap % (и не дешевле params.min_price). Купить — на
            маркетах слежки (LotIndex.arb_exit, SELL_NET).

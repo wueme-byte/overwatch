@@ -73,7 +73,9 @@ PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
 KYIV = ZoneInfo("Europe/Kyiv")
 WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
-TOOL_NAMES = {"model": "Model floor", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor break", "arb": "Arbitrage"}
+# названия — как в приложении (frontend/src/pages/equipment/tools.js); 12.12: Model floor → Under model,
+# Floor break → Floor drop
+TOOL_NAMES = {"model": "Under model", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor drop", "arb": "Arbitrage"}
 DIP_REPEAT = 6 * 3600        # Floor break: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
 APP_LINK = "https://t.me/Overwatch_Gifts_bot?startapp={param}&mode=fullscreen"
 TG_API = "https://api.telegram.org/bot{token}/{method}"

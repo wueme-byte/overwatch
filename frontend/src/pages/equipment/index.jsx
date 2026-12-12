@@ -139,7 +139,7 @@ export default function Equipment() {
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: AMBER }}>OW://EQUIPMENT</span>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', letterSpacing: '-0.5px' }}>Equipment</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.55)' }}>
-            Tools that watch every market around the clock and ping you in Telegram the moment there is a deal.
+            Tools that watch every market around the clock and ping you in Telegram when there is a deal.
           </p>
         </div>
 
