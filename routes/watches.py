@@ -82,7 +82,17 @@ def _tool_params(tool: str, params: dict) -> dict:
                 "min_lots": 0 if str(min_lots).lower().startswith("any") else 3}
     if tool == "black":
         return {"over": _percent(params.get("over"), (10, 20, 30), 20)}
-    if tool == "rares":
+    if tool == "rares" and "rarity" not in params:
+        # 12.12: редкости, выбранные на круге коллекции («0.1%», «Legendary»…)
+        rarities = []
+        for x in params.get("rarities") or []:
+            x = str(x).strip()[:16]
+            if x and x not in rarities:
+                rarities.append(x)
+        if not rarities:
+            raise HTTPException(status_code=422, detail="Tap at least one ring")
+        return {"rarities": rarities[:100], "over": _percent(params.get("over"), (10, 30, 50), 30)}
+    if tool == "rares":                         # старое приложение: порог «≤ 1%» / «Crafted»
         r = str(params.get("rarity", "≤ 1%"))
         crafted = r.lower().startswith("craft")
         try:

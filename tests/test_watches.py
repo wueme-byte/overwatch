@@ -391,6 +391,10 @@ def test_rares_and_numbers_tools(make_listing):
     assert [x.nft_address for x in matching(rw, idx)[0]] == ["r1"]          # 12 ≤ 10.5×1.3; 20 — дорого
     cw = {**rw, "params": {"crafted": True, "over": 30}}
     assert [x.nft_address for x in matching(cw, idx)[0]] == ["cr"]
+    # 12.12: редкости выбраны на круге коллекции — сверяем ровно их, и проценты, и уровни
+    pick = {**rw, "params": {"rarities": ["0.1%", "Rare"], "over": 30}}
+    assert sorted(x.nft_address for x in matching(pick, idx)[0]) == ["cr", "r1"]
+    assert [x.nft_address for x in matching({**rw, "params": {"rarities": ["3%"], "over": 0}}, idx)[0]] == ["a", "b", "c"]
     assert special_number(7, ["#1–#100"]) and special_number(777, ["777-style"]) and special_number(5000, ["Round 1000s"])
     assert special_number(1221, ["Mirror 1221"]) and not special_number(1111, ["Mirror 1221"])
     assert not special_number(1234, ["#1–#100", "777-style", "Round 1000s", "Mirror 1221"])
@@ -420,6 +424,16 @@ def test_floor_history_survives_restart(db, monkeypatch):
     assert watcher.dip_event(watcher._floors["Plush Pepes"], 3600, 10, 3400) == (Decimal("10.2"), Decimal("9"))
     watches.prune(now=1100 + watches.FLOOR_KEEP + 1)                    # старше суток — удаляется
     assert [ts for ts, _ in watches.floors_since(0)["Plush Pepes"]] == [2300, 3400]
+
+
+def test_api_rares_rarities(api, monkeypatch):
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares",
+                                                      params={"rarities": ["0.1%", " 0.1%", "Legendary", ""], "over": "50%"})))
+    assert w["params"] == {"rarities": ["0.1%", "Legendary"], "over": 50}
+    with pytest.raises(HTTPException) as e:                                   # ничего не выбрано
+        asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares", params={"rarities": []})))
+    assert e.value.status_code == 422
 
 
 def test_api_new_tools(api, monkeypatch):

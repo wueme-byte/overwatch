@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchCollections } from '../../api/collections'
 import useSheetDrag from '../../hooks/useSheetDrag'
+import RarityRing from './RarityRing'
 import { TOOL_INFO } from './toolInfo'
 
 // Шторка настроек инструмента (11.12.2026): как «Overwatch this search», только в цвете
@@ -18,6 +19,7 @@ function initial(fields, saved) {
     if (saved && saved[f.key] !== undefined && saved[f.key] !== 'All collections') v[f.key] = saved[f.key]
     else if (f.type === 'collection') v[f.key] = ''
     else if (f.type === 'price') v[f.key] = ''
+    else if (f.type === 'rarity') v[f.key] = []
     else v[f.key] = f.value
   }
   return v
@@ -59,7 +61,8 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
   const ready = fields.every(f =>
     f.type === 'collection' ? !!v[f.key]
       : f.type === 'multi' ? v[f.key].length > 0
-        : f.type === 'price' ? Number(String(v[f.key]).replace(',', '.')) > 0 : true)
+        : f.type === 'price' ? Number(String(v[f.key]).replace(',', '.')) > 0
+          : f.type === 'rarity' ? v[f.key].length > 0 : true)
 
   const chip = (label, active, onClick) => (
     <button key={label} onClick={onClick} aria-pressed={active} className="eq-chip"
@@ -89,6 +92,9 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
                 </select>
                 <span aria-hidden="true">▾</span>
               </label>
+            )}
+            {f.type === 'rarity' && (
+              <RarityRing key={v[f.of]} collection={v[f.of]} value={v[f.key]} onChange={val => set(f.key, val)} color={c} />
             )}
             {f.type === 'chips' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key] === o, () => set(f.key, o)))}</div>}
             {f.type === 'multi' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key].includes(o), () => toggleIn(f.key, o)))}</div>}

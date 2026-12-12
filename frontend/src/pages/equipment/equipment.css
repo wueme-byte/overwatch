@@ -73,7 +73,7 @@
 .eq-picker-bg { position: absolute; inset: 0; border: 0; background: rgba(4,3,8,.86); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .eq-picker-x {
   position: absolute; right: 16px; top: calc(16px + var(--tg-top, 0px)); z-index: 2; width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: 700 18px Manrope, sans-serif; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: 700 18px 'Manrope Variable', Manrope, sans-serif; cursor: pointer;
 }
 .eq-picker-body {
   /* поля по 20px внутри прокрутки — чтобы свечение карточки и выбранного квадрата не обрезалось */
@@ -106,7 +106,7 @@
 }
 .eq-info-go {
   height: 50px; border-radius: 15px; border: 0; background: var(--c); color: #0b0b10; cursor: pointer;
-  font: 800 15px Manrope, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: 800 15px 'Manrope Variable', Manrope, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 
 /* шторка настроек (ToolConfig.jsx) — как «Overwatch this search», в цвете инструмента */
@@ -120,7 +120,7 @@
 @keyframes eqSheetUp { from { transform: translateY(100%) } to { transform: translateY(0) } }
 .eq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .eq-chip {
-  height: 32px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: 700 12px Manrope, sans-serif;
+  height: 32px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: 700 12px 'Manrope Variable', Manrope, sans-serif;
   background: transparent; border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.5);
 }
 .eq-select {
@@ -129,17 +129,17 @@
 }
 .eq-select select, .eq-select input {
   flex: 1; min-width: 0; height: 100%; appearance: none; -webkit-appearance: none; background: none; border: 0; outline: none;
-  color: #fff; font: 700 14px Manrope, sans-serif; user-select: text; -webkit-user-select: text;
+  color: #fff; font: 700 14px 'Manrope Variable', Manrope, sans-serif; user-select: text; -webkit-user-select: text;
 }
 .eq-select select option { color: #000; }
 .eq-deploy {
-  margin-top: 4px; height: 52px; border-radius: 16px; border: 0; cursor: pointer; font: 800 16px Manrope, sans-serif;
+  margin-top: 4px; height: 52px; border-radius: 16px; border: 0; cursor: pointer; font: 800 16px 'Manrope Variable', Manrope, sans-serif;
   background: rgba(255,255,255,.1); color: #0b0b10;
 }
 .eq-deploy:disabled { cursor: default; color: rgba(255,255,255,.45); }
 .eq-toast {
   position: fixed; left: 16px; right: 16px; top: calc(16px + var(--tg-top, 0px)); z-index: 70; padding: 13px 16px; border-radius: 14px;
-  background: #15121f; border: 1px solid rgba(167,139,250,.5); color: #fff; font: 700 13px Manrope, sans-serif;
+  background: #15121f; border: 1px solid rgba(167,139,250,.5); color: #fff; font: 700 13px 'Manrope Variable', Manrope, sans-serif;
   animation: eqPop .25s ease;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -185,3 +185,25 @@
   font: 700 7.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .08em; color: #0a0703; background: var(--c);
 }
 @media (prefers-reduced-motion: reduce) { .eq-quiet-beam { animation: none; } }
+
+/* Круг редкости Rares (RarityRing.jsx, 12.12): центр — самый редкий процент, вокруг секторы;
+   выбранный сектор — залит цветом инструмента (--c) */
+.eq-rr { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.eq-rr svg g { cursor: pointer; }
+.eq-rr svg path { fill: rgba(255,255,255,.035); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1.5; transition: fill .15s, stroke .15s; }
+.eq-rr svg g.on path { fill: color-mix(in srgb, var(--c) 32%, transparent); stroke: var(--c); }
+.eq-rr svg text { text-anchor: middle; pointer-events: none; }
+.eq-rr svg .l { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: rgba(255,255,255,.75); }
+.eq-rr svg .n { font-size: 10px; fill: rgba(255,255,255,.4); }
+.eq-rr svg g.on .l { fill: #fff; } .eq-rr svg g.on .n { fill: rgba(255,255,255,.8); }
+.eq-rr-tabs { align-self: flex-end; display: flex; gap: 6px; margin-top: -30px; }
+.eq-rr-tabs button {
+  height: 28px; padding: 0 10px; border-radius: 9px; cursor: pointer; font-size: 11px; font-weight: 700; font-family: inherit;
+  border: 1px solid rgba(255,255,255,.14); background: none; color: #fff;
+}
+.eq-rr-tabs button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.eq-rr-sum { font-size: 13px; color: rgba(255,255,255,.75); }
+.eq-rr-empty {
+  border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--c, #fff) 30%, transparent); padding: 16px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.55);
+}

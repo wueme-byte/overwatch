@@ -81,7 +81,7 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
         </button>
       )}
       {isOn && !info.search && (
-        <button onClick={() => onTurnOff(t.id)} style={{ background: 'none', border: 0, color: 'rgba(255,255,255,.55)', font: '600 13px Manrope, sans-serif', cursor: 'pointer' }}>
+        <button onClick={() => onTurnOff(t.id)} style={{ background: 'none', border: 0, color: 'rgba(255,255,255,.55)', font: '600 13px "Manrope Variable", Manrope, sans-serif', cursor: 'pointer' }}>
           {ui.off}
         </button>
       )}

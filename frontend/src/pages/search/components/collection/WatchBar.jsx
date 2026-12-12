@@ -180,15 +180,15 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
           <>
             <button onClick={() => run(() => setWatchActive(watch.id, !watch.active))} disabled={busy} style={{
               height: 50, borderRadius: 16, border: '1px solid rgba(167,139,250,.45)', background: 'rgba(139,92,246,.12)',
-              color: '#fff', font: '800 15px Manrope, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, cursor: 'pointer',
+              color: '#fff', font: '800 15px "Manrope Variable", Manrope, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, cursor: 'pointer',
             }}>
               <EyeGlyph on={!watch.active} />{watch.active ? 'Pause watching' : 'Resume watching'}
             </button>
             <button onClick={() => run(() => deleteWatch(watch.id))} disabled={busy} style={{
               height: 50, borderRadius: 16, border: '1px solid rgba(248,113,113,.4)', background: 'none',
-              color: '#fca5a5', font: '800 15px Manrope, sans-serif', cursor: 'pointer',
+              color: '#fca5a5', font: '800 15px "Manrope Variable", Manrope, sans-serif', cursor: 'pointer',
             }}>Stop watching</button>
-            <button onClick={onEquipment} style={{ background: 'none', border: 0, color: VIOLET, font: '700 13px Manrope, sans-serif', cursor: 'pointer' }}>
+            <button onClick={onEquipment} style={{ background: 'none', border: 0, color: VIOLET, font: '700 13px "Manrope Variable", Manrope, sans-serif', cursor: 'pointer' }}>
               All watches in Equipment ›
             </button>
           </>
@@ -202,7 +202,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
                 <div style={{ padding: '0 14px 12px 44px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, height: 34, padding: '0 10px', borderRadius: 10, border: '1px solid rgba(255,255,255,.18)' }}>
                     <input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" placeholder="0.00" aria-label="Your price in TON"
-                      style={{ width: 70, background: 'none', border: 0, outline: 'none', color: '#fff', font: '700 15px Manrope, sans-serif', userSelect: 'text', WebkitUserSelect: 'text' }} />
+                      style={{ width: 70, background: 'none', border: 0, outline: 'none', color: '#fff', font: '700 15px "Manrope Variable", Manrope, sans-serif', userSelect: 'text', WebkitUserSelect: 'text' }} />
                     <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)' }}>TON</span>
                   </label>
                   {quick.map(([t, k]) => (
@@ -223,7 +223,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
             <button onClick={start} disabled={!ready} style={{
               height: 52, borderRadius: 16, border: 0, cursor: ready ? 'pointer' : 'default',
               background: ready ? '#7c3aed' : 'rgba(124,58,237,.3)', color: ready ? '#fff' : 'rgba(255,255,255,.5)',
-              font: '800 16px Manrope, sans-serif',
+              font: '800 16px "Manrope Variable", Manrope, sans-serif',
             }}>{busy ? 'Saving…' : 'Start watching'}</button>
             <span style={{ textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.45)' }}>
               Checked every 30 s · free · {count} / 10 watches

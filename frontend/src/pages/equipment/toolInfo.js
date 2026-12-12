@@ -3,7 +3,8 @@
 //   about   — что делает, одной фразой
 //   steps   — как работает, 3 шага
 //   example — пример срабатывания (как придёт в боте)
-//   config  — поля настройки: collection (выбор одной коллекции),
+//   config  — поля настройки: collection (выбор одной коллекции), rarity (круг редкости
+//             коллекции из поля of — RarityRing),
 //             chips (одно из), multi (несколько из), price (своя цена в TON)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
 //   server  — у инструмента есть наблюдатель на сервере (12.12: Under model, Black hunter,
@@ -56,7 +57,8 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'rarity', label: 'Rarity', type: 'chips', options: ['≤ 0.5%', '≤ 1%', '≤ 2%', 'Crafted'], value: '≤ 1%' },
+      // 12.12: редкость выбирается на круге выбранной коллекции (RarityRing), а не порогом
+      { key: 'rarities', label: 'What counts as rare', type: 'rarity', of: 'collection' },
       { key: 'over', label: 'Not pricier than floor by', type: 'chips', options: ['10%', '30%', '50%'], value: '30%' },
       markets,
     ],

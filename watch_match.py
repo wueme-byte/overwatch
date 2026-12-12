@@ -11,8 +11,9 @@ LotIndex — лоты одной коллекции, разложенные од
   black  — Black hunter: лот на выбранном чёрном фоне (backdrops) не дороже флора коллекции
            на params.over %. Флор коллекции — третий по цене лот (один подставной или
            сгоревший «призрак» его не сбивает, см. разбор уведомлений).
-  rares  — Rares: модель редкостью ≤ params.rarity_max % (или крафтовая, params.crafted)
-           не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
+  rares  — Rares: модель с редкостью из params.rarities (выбраны на круге коллекции, 12.12;
+           раньше — порог params.rarity_max % или params.crafted) не дороже флора коллекции
+           на params.over %. Редкость — Redis nft:rarity:<коллекция>.
   numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
   dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
@@ -170,8 +171,12 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
     if tool == "black":
         return idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "20%"))
     if tool == "rares":
-        pct, crafted = rarity_pct(idx, lot.model)
-        rare = crafted if p.get("crafted") else (pct is not None and pct <= float(p.get("rarity_max") or 1))
+        if p.get("rarities") is not None:
+            # 12.12: человек сам выбрал на круге коллекции, какие редкости считать редкими
+            rare = idx.rarity.get(lot.model or "") in set(p["rarities"])
+        else:                                   # слежки до 12.12: порог «≤ X %» или «крафтовые»
+            pct, crafted = rarity_pct(idx, lot.model)
+            rare = crafted if p.get("crafted") else (pct is not None and pct <= float(p.get("rarity_max") or 1))
         return rare and idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "30%"))
     if tool == "numbers":
         n = number_of(lot)

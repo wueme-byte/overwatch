@@ -55,7 +55,7 @@ export default function Watches({ items, setItems }) {
           </span>
           <button onClick={turnOn} style={{
             flex: 'none', height: 34, padding: '0 12px', borderRadius: 10, border: 0, cursor: 'pointer',
-            background: '#fbbf24', color: '#1a1206', font: '800 12.5px Manrope, sans-serif',
+            background: '#fbbf24', color: '#1a1206', font: '800 12.5px "Manrope Variable", Manrope, sans-serif',
           }}>Turn on</button>
         </div>
       )}
