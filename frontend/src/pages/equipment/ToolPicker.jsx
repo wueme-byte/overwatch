@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { EyeGlyph } from './Eye'
+import Emblem from './Emblem'
 import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo'
 
 // «+ Добавить инструмент» (11.12.2026, смесь макетов A и B):
@@ -12,14 +12,13 @@ import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 
-export function ToolTile({ t, i, state = '', isOn, onClick }) {
+export function ToolTile({ t, i, state = '', isOn, start = false, onClick }) {
   return (
     <button className={`eq-tile${isOn ? ' on' : ''}${state ? ` ${state}` : ''}`} style={{ '--c': t.color }}
       onClick={onClick} aria-pressed={state === 'hot'} aria-label={`${t.name}: ${t.what}`}>
       <span className="k">{i + 1}</span>
-      <span className="eye"><EyeGlyph on={isOn} /></span>
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={t.color} strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+      {start && <span className="start">START</span>}
+      <Emblem t={t} />
       <b>{t.name}</b>
     </button>
   )
@@ -53,8 +52,7 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
       <Flags lang={lang} onPick={setLang} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span className="eq-info-ic">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+          <Emblem t={t} size={34} live />
         </span>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <b style={{ font: "700 18px 'Chakra Petch', sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>{t.name}</b>

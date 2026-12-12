@@ -7,6 +7,7 @@ import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
 import { MARKETS, canWatch, createWatch, listWatches, setToolActive } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
+import EmptyConsole from './EmptyConsole'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
 
@@ -46,6 +47,8 @@ export default function Equipment() {
   const reloadWatches = () => listWatches().then(r => setWatchItems(r.items)).catch(() => setWatchItems(w => w || []))
   useEffect(() => { if (canWatch()) reloadWatches() }, [])
   const onAll = new Set([...on, ...(watchItems || []).filter(w => w.active).map(w => w.tool || 'sniper')])
+  // ещё ничего нет (ни слежек, ни включённых инструментов) — пустой экран с подсказкой (EmptyConsole)
+  const empty = watchItems !== null && watchItems.length === 0 && on.size === 0
 
   function setTool(id, value) {
     setOn(prev => {
@@ -148,22 +151,24 @@ export default function Equipment() {
           </p>
         </div>
 
-        <button onClick={() => openPicker()} style={{
-          borderRadius: 18, border: '1.5px dashed rgba(255,181,71,0.4)', background: 'rgba(255,181,71,0.04)',
-          padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', textAlign: 'left',
-          fontFamily: 'inherit', color: 'inherit',
-        }}>
-          <span aria-hidden="true" style={{
-            width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.35)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: AMBER,
+        {empty ? <EmptyConsole onPick={() => openPicker()} /> : (
+          <button onClick={() => openPicker()} style={{
+            borderRadius: 18, border: '1.5px dashed rgba(255,181,71,0.4)', background: 'rgba(255,181,71,0.04)',
+            padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', textAlign: 'left',
+            fontFamily: 'inherit', color: 'inherit',
           }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-          </span>
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <b style={{ fontSize: 15, color: '#fff' }}>Up to 10 tools at once</b>
-            <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
-          </span>
-        </button>
+            <span aria-hidden="true" style={{
+              width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.35)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', color: AMBER,
+            }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            </span>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <b style={{ fontSize: 15, color: '#fff' }}>Up to 10 tools at once</b>
+              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
+            </span>
+          </button>
+        )}
 
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
@@ -173,20 +178,25 @@ export default function Equipment() {
         </button>
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
-        <Watches items={watchItems} setItems={setWatchItems} />
+        {!empty && <Watches items={watchItems} setItems={setWatchItems} />}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>TOOLS</span>
           <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{TOOLS.filter(t => onAll.has(t.id)).length} / {TOOLS.length}</span>
         </div>
         {/* инструменты — квадратами со значками, как слоты в Portfolio (11.12). Тап — его карточка
-            (ToolPicker), глаз в углу показывает, включён ли; у каждого свой цвет (tools.js) */}
+            (ToolPicker); включённый — ярче, и его эмблема двигается (12.12: глаз в углу убран) */}
         {/* пока открыт выбор, эти квадраты прячем: светятся их копии поверх затемнения */}
         <div className="eq-tiles" style={{ visibility: picking ? 'hidden' : 'visible' }}>
           {TOOLS.map((t, i) => (
-            <ToolTile key={t.id} t={t} i={i} isOn={onAll.has(t.id)} onClick={() => openPicker(t.id)} />
+            <ToolTile key={t.id} t={t} i={i} isOn={onAll.has(t.id)} start={empty && t.id === 'sniper'} onClick={() => openPicker(t.id)} />
           ))}
         </div>
+        {empty && (
+          <span style={{ fontSize: 12, lineHeight: 1.45, color: 'rgba(255,255,255,0.45)', textAlign: 'center' }}>
+            New here? Start with <b style={{ color: '#34e07a' }}>Sniper</b> — it watches the search you already use.
+          </span>
+        )}
 
         {/* последние срабатывания — в самом низу (12.12) */}
         <RecentHits />

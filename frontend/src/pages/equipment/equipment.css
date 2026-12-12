@@ -36,9 +36,8 @@
   box-shadow: inset 0 0 18px color-mix(in srgb, var(--c) 28%, transparent);
 }
 .eq-tile .k { position: absolute; left: 7px; top: 5px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
-.eq-tile .eye { position: absolute; right: 5px; top: 5px; transform: scale(.7); transform-origin: top right; }
 .eq-tile svg { position: absolute; left: 50%; top: 22px; margin-left: -13px; }
-.eq-tile .eye svg { position: static; margin: 0; }
+.eq-tile svg.em { top: 16px; margin-left: -18px; }
 .eq-tile b {
   position: absolute; left: 3px; right: 3px; bottom: 8px; text-align: center;
   font: 700 9.5px/1.15 'Chakra Petch', sans-serif; letter-spacing: .06em; text-transform: uppercase;
@@ -158,3 +157,31 @@
 }
 .eq-flag span { font-size: 26px; line-height: 1; transform: translateY(1px); }
 .eq-flag.on { opacity: 1; border-color: transparent; box-shadow: 0 0 0 1.5px var(--c), 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
+
+/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются у включённого (.on), выбранного (.hot)
+   инструмента и в его карточке (.em-live); у остальных замерли */
+.em-m { animation-play-state: paused; transform-box: fill-box; transform-origin: center; }
+.eq-tile.on .em-m, .eq-tile.hot .em-m, .em-live .em-m { animation-play-state: running; }
+.em-spin { animation: emSpin 6s linear infinite; }
+.em-blink { animation: emBlink 1.4s steps(2) infinite; }
+.em-drop { animation: emDrop 2.4s ease-in-out infinite; }
+.em-right { animation: emRight 1.8s ease-in-out infinite; }
+.em-left { animation: emLeft 1.8s ease-in-out infinite; }
+.em-shine { animation: emShine 2.6s ease-in-out infinite; }
+.em-draw { animation: emDraw 2.4s ease-out infinite; }
+@keyframes emSpin { to { transform: rotate(360deg); } }
+@keyframes emBlink { 50% { opacity: .25; } }
+@keyframes emDrop { 0%, 35% { transform: translateY(0); } 65%, 100% { transform: translateY(6px); } }
+@keyframes emRight { 50% { transform: translateX(3px); } }
+@keyframes emLeft { 50% { transform: translateX(-3px); } }
+@keyframes emShine { 0%, 55% { opacity: 0; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes emDraw { from { stroke-dashoffset: 44; } 60%, to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .em-m { animation: none; } }
+
+/* пустой Equipment (EmptyConsole.jsx): луч радара медленно обходит круг; метка START на Sniper */
+.eq-quiet-beam { transform-box: view-box; transform-origin: 28px 28px; animation: emSpin 5s linear infinite; }
+.eq-tile .start {
+  position: absolute; right: 5px; top: 5px; padding: 2px 4px; border-radius: 3px;
+  font: 700 7.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .08em; color: #0a0703; background: var(--c);
+}
+@media (prefers-reduced-motion: reduce) { .eq-quiet-beam { animation: none; } }
