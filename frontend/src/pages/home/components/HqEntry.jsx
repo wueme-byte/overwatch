@@ -36,7 +36,7 @@ const haptic = (kind) => {
   } catch { /* без вибро — не страшно */ }
 }
 
-export default function HqEntry() {
+export default function HqEntry({ light }) {
   const navigate = useNavigate()
   const padRef = useRef(null)
   const timers = useRef([])
@@ -67,7 +67,9 @@ export default function HqEntry() {
   }
 
   return (
-    <button className={`hqe${on ? ' on' : ''}`} onClick={enter} aria-label="Touch to unlock Portfolio">
+    <button className={`hqe${on ? ' on' : ''}${light?.live ? ' live' : ''}`} onClick={enter} aria-label="Touch to unlock Portfolio"
+      style={light ? { '--lr': light.rgb[0], '--lg': light.rgb[1], '--lb': light.rgb[2], '--lit-a': light.a } : undefined}>
+      <span className="hqe-light" aria-hidden="true" />
       <span className="hqe-pulse" />
       <span className="hqe-pad" ref={padRef}>
         <Fingerprint className="hqe-base" />

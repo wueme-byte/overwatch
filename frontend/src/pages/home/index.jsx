@@ -57,6 +57,20 @@ const SHORT_SCREEN = '(max-height: 759px)'
 const REGULAR = { heroTop: 50, radar: 1, live: 16, divider: 22, card: 306, dots: 42, visual: 1, entry: 28 }
 const COMPACT = { heroTop: 48, radar: 0.54, live: 10, divider: 12, card: 250, dots: 30, visual: 0.72, entry: 8 }
 
+// Свет выбранной карточки на плашке Portfolio (12.12, вариант «едва заметно»): цвет — color2
+// карточки; пока карусель тянут пальцем, он перетекает к соседней по мере сдвига
+const LIGHT_A = 0.35
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+function cardLight(active, dragOffset) {
+  const from = rgbOf(cards[active].color2)
+  if (!dragOffset) return { rgb: from, a: LIGHT_A }
+  const n = cards.length
+  const to = rgbOf(cards[(active + (dragOffset < 0 ? 1 : n - 1)) % n].color2)
+  // соседняя карточка встаёт в центр, когда сдвиг ≈ 68% её ширины (HomeCard: translateX 68%)
+  const t = Math.min(Math.abs(dragOffset) / (0.68 * (window.innerWidth - 48)), 1)
+  return { rgb: from.map((c, i) => Math.round(c + (to[i] - c) * t)), a: LIGHT_A, live: true }
+}
+
 /* ── component ──────────────────────────────────────────── */
 export default function Home() {
   const navigate = useNavigate()
@@ -264,7 +278,7 @@ export default function Home() {
 
         {/* ── вход в Portfolio: сразу под каруселью; ширина — как у карточки Search (100vw − 48px) ── */}
         {hqOpen && (
-          <div style={{ padding: `${L.entry}px 24px 0`, position: 'relative', zIndex: 1 }}><HqEntry/></div>
+          <div style={{ padding: `${L.entry}px 24px 0`, position: 'relative', zIndex: 1 }}><HqEntry light={cardLight(active, dragOffset)}/></div>
         )}
 
         {/* ── footer: строка маркетов — у низа экрана ── */}

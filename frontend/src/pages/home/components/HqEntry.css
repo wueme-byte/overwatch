@@ -7,7 +7,6 @@
   border-radius: 20px; border: 1px solid rgba(139,92,246,.25);
   background: transparent;
   box-shadow: 0 0 40px rgba(109,40,217,.25), inset 0 1px 0 rgba(255,255,255,.07);
-  transition: border-color .15s;
   color: #e4e4e7; text-align: left; cursor: pointer; overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
@@ -22,6 +21,22 @@
   mask: linear-gradient(#000 0 0),
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><rect width='50' height='50' rx='14'/></svg>") right 14px top 15px / 50px 50px no-repeat;
   mask-composite: exclude;
+}
+/* Свет выбранной карточки карусели падает на верхнюю кромку плашки (12.12, «едва заметно»):
+   --lr/--lg/--lb — цвет карточки, --lit-a — сила (pages/home: cardLight). Сама плашка остаётся
+   фиолетовой. Цвет — три числа, а не rgb-строка: числа браузер умеет плавно менять (@property),
+   градиент — нет. Пока карусель тянут пальцем (.live), цвет идёт за пальцем без задержки.
+   Старый Safari без @property просто сменит цвет сразу. */
+@property --lr { syntax: '<number>'; inherits: true; initial-value: 167; }
+@property --lg { syntax: '<number>'; inherits: true; initial-value: 139; }
+@property --lb { syntax: '<number>'; inherits: true; initial-value: 250; }
+.hqe { --lit-a: 0; transition: border-color .15s, --lr .45s, --lg .45s, --lb .45s; }
+.hqe.live { transition: border-color .15s; }
+.hqe-light {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(ellipse 75% 85% at 50% -12%, rgba(var(--lr), var(--lg), var(--lb), calc(var(--lit-a) * .55)), transparent 72%);
+  box-shadow: inset 0 1px 0 rgba(var(--lr), var(--lg), var(--lb), calc(var(--lit-a) * 1.1)),
+              inset 0 14px 22px -16px rgba(var(--lr), var(--lg), var(--lb), calc(var(--lit-a) * .9));
 }
 .hqe-pad {
   /* сенсор 50px по центру высоты плашки (было 60 — смотрелось крупно) */
