@@ -3,8 +3,8 @@
 //   about   — что делает, одной фразой
 //   steps   — как работает, 3 шага
 //   example — пример срабатывания (как придёт в боте)
-//   config  — поля настройки: collection (выбор одной коллекции), rarity (круг редкости
-//             коллекции из поля of — RarityRing),
+//   config  — поля настройки: collection (выбор одной коллекции), rarest (что поймает Rares
+//             в коллекции из поля of — RarePreview, только показ),
 //             chips (одно из), multi (несколько из), price (своя цена в TON)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
 //   server  — у инструмента есть наблюдатель на сервере (12.12: Under model, Black hunter,
@@ -51,14 +51,14 @@ export const TOOL_INFO = {
     ],
   },
   rares: {
-    about: 'Pings you when a rare model (1% of the collection or less, or crafted) is listed close to the collection floor.',
-    steps: ['We know how rare every model is', 'A rare model is listed close to the floor', 'The bot sends its rarity and price'],
+    about: 'Pings you when a model from the two rarest tiers of a collection is listed close to its floor.',
+    steps: ['We find the two rarest tiers of the collection', 'One of their models is listed close to the floor', 'The bot sends its rarity and price'],
     example: ['Myth Mask #9001 · Dark Knight 0.1%', '13.10 TON · floor 11.99 (+9%)'],
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      // 12.12: редкость выбирается на круге выбранной коллекции (RarityRing), а не порогом
-      { key: 'rarities', label: 'What counts as rare', type: 'rarity', of: 'collection' },
+      // 12.12: две самые редкие категории коллекции — сервер берёт сами, здесь только показ (RarePreview)
+      { key: 'rarest', label: 'What it catches', type: 'rarest', of: 'collection' },
       { key: 'over', label: 'Not pricier than floor by', type: 'chips', options: ['10%', '30%', '50%'], value: '30%' },
       markets,
     ],
@@ -128,8 +128,8 @@ const TR_TEXT = {
       ["Сравниваем каждый новый лот с флором его модели", "Лот дешевле флора модели на ваш %", "Бот пришлёт лот с кнопками Open lot · Pause · Stop"]],
     arb: ["Пишет, когда подарок на одном маркете дешевле, чем на всех остальных, с учётом их комиссий. Купил здесь — выставил там.",
       ["Видим 5 маркетов сразу", "Лот дешевле флора каждого другого маркета после комиссий", "Бот покажет цену, флор и разницу"]],
-    rares: ["Пишет, когда редкую модель (≤ 1% коллекции или крафтовую) выставили близко к флору коллекции.",
-      ["Знаем редкость каждой модели", "Редкую модель выставили близко к флору", "Бот пришлёт её редкость и цену"]],
+    rares: ["Пишет, когда модель из двух самых редких категорий коллекции выставлена близко к её флору.",
+      ["Находим две самые редкие категории коллекции", "Их модель выставлена близко к флору", "Бот пришлёт её редкость и цену"]],
     black: ["Пишет, когда подарок на фоне Black или Onyx Black выставлен близко к флору коллекции — премиальный фон по обычной цене.",
       ["Следим за флором коллекции", "Лот на чёрном фоне стоит почти как флор", "Бот пришлёт цену и разницу с флором"]],
     dip: ["Пишет, когда флор коллекции падает на ваш % за 15 минут, час или сутки — видно распродажу, пока она идёт.",
@@ -144,8 +144,8 @@ const TR_TEXT = {
       ["我们将每件新拍品与其模型的地板价比较", "拍品低于模型地板价达到您设定的百分比", "机器人发来拍品，附带 Open lot · Pause · Stop 按钮"]],
     arb: ["当某个市场上的礼物比其他所有市场都便宜（已计入各自手续费）时通知您。在这里买，在那里卖。",
       ["我们同时查看 5 个市场", "扣除手续费后，拍品低于其他每个市场的地板价", "机器人显示价格、地板价和差价"]],
-    rares: ["当稀有模型（占系列 1% 或更少，或为合成款）以接近系列地板价的价格上架时通知您。",
-      ["我们知道每个模型的稀有度", "稀有模型以接近地板价的价格上架", "机器人发来它的稀有度和价格"]],
+    rares: ["当系列中两个最稀有等级的模型以接近地板价的价格上架时通知您。",
+      ["我们找出系列中两个最稀有的等级", "其中的模型以接近地板价的价格上架", "机器人发来它的稀有度和价格"]],
     black: ["当 Black 或 Onyx Black 背景的礼物以接近系列地板价的价格上架时通知您——高级背景，普通价格。",
       ["我们关注系列地板价", "黑色背景拍品的价格接近地板价", "机器人发来价格及与地板价的差距"]],
     dip: ["当系列地板价在 15 分钟、1 小时或 1 天内下跌达到您设定的百分比时通知您——抛售发生时即可看到。",
@@ -160,8 +160,8 @@ const TR_TEXT = {
       ["Her yeni ürünü modelinin tabanıyla karşılaştırırız", "Ürün, model tabanının yüzdeniz kadar altında", "Bot ürünü Open lot · Pause · Stop düğmeleriyle gönderir"]],
     arb: ["Bir hediye bir pazarda, komisyonları dahil diğer tüm pazarlardan ucuz olduğunda haber verir. Burada al, orada sat.",
       ["5 pazarı aynı anda görüyoruz", "Komisyonlardan sonra ürün diğer her pazarın tabanının altında", "Bot fiyatı, tabanı ve farkı gösterir"]],
-    rares: ["Nadir bir model (koleksiyonun %1’i veya daha azı ya da crafted) koleksiyon tabanına yakın listelendiğinde haber verir.",
-      ["Her modelin ne kadar nadir olduğunu biliyoruz", "Nadir bir model tabana yakın listelenir", "Bot nadirliğini ve fiyatını gönderir"]],
+    rares: ["Bir koleksiyonun en nadir iki kademesinden bir model tabana yakın listelendiğinde haber verir.",
+      ["Koleksiyonun en nadir iki kademesini buluruz", "Bunlardan bir model tabana yakın listelenir", "Bot nadirliğini ve fiyatını gönderir"]],
     black: ["Black veya Onyx Black arka planlı bir hediye koleksiyon tabanına yakın listelendiğinde haber verir — premium arka plan, normal fiyat.",
       ["Koleksiyon tabanını izliyoruz", "Siyah arka planlı ürünün fiyatı ona yakın", "Bot fiyatı ve tabana olan farkı gönderir"]],
     dip: ["Koleksiyon tabanı 15 dakika, bir saat veya bir gün içinde yüzdeniz kadar düştüğünde haber verir — satış dalgasını olurken görün.",
@@ -176,8 +176,8 @@ const TR_TEXT = {
       ["نقارن كل قطعة جديدة بأرضية نموذجها", "القطعة أقل من أرضية النموذج بنسبتك", "يرسل البوت القطعة مع أزرار Open lot · Pause · Stop"]],
     arb: ["ينبّهك عندما تكون الهدية في سوق أرخص منها في كل الأسواق الأخرى، مع احتساب عمولاتها. اشترِ هنا واعرض هناك.",
       ["نرى 5 أسواق معًا", "القطعة أقل من أرضية كل سوق آخر بعد العمولات", "يعرض البوت السعر والأرضية والفرق"]],
-    rares: ["ينبّهك عندما يُعرض نموذج نادر (1% من المجموعة أو أقل، أو مصنوع) بسعر قريب من أرضية المجموعة.",
-      ["نعرف ندرة كل نموذج", "يُعرض نموذج نادر بسعر قريب من الأرضية", "يرسل البوت ندرته وسعره"]],
+    rares: ["ينبّهك عندما يُعرض نموذج من أندر فئتين في المجموعة بسعر قريب من أرضيتها.",
+      ["نحدد أندر فئتين في المجموعة", "يُعرض أحد نماذجهما بسعر قريب من الأرضية", "يرسل البوت ندرته وسعره"]],
     black: ["ينبّهك عندما تُعرض هدية بخلفية Black أو Onyx Black بسعر قريب من أرضية المجموعة — خلفية مميزة بسعر عادي.",
       ["نراقب أرضية المجموعة", "سعر قطعة الخلفية السوداء قريب منها", "يرسل البوت السعر والفرق عن الأرضية"]],
     dip: ["ينبّهك عندما تنخفض أرضية المجموعة بنسبتك خلال 15 دقيقة أو ساعة أو يوم — لترى موجة البيع وهي تحدث.",
@@ -192,8 +192,8 @@ const TR_TEXT = {
       ["هر آیتم جدید را با کف قیمت مدلش مقایسه می‌کنیم", "آیتم به اندازهٔ درصد شما زیر کف مدل است", "ربات آیتم را با دکمه‌های Open lot · Pause · Stop می‌فرستد"]],
     arb: ["وقتی هدیه‌ای در یک بازار، با احتساب کارمزدها، از همهٔ بازارهای دیگر ارزان‌تر باشد خبرتان می‌کند. این‌جا بخر، آن‌جا بفروش.",
       ["۵ بازار را هم‌زمان می‌بینیم", "پس از کسر کارمزد، آیتم زیر کف همهٔ بازارهای دیگر است", "ربات قیمت، کف و اختلاف را نشان می‌دهد"]],
-    rares: ["وقتی مدلی کمیاب (۱٪ مجموعه یا کمتر، یا ساختنی) نزدیک به کف قیمت مجموعه عرضه شود خبرتان می‌کند.",
-      ["کمیابی هر مدل را می‌دانیم", "مدلی کمیاب نزدیک کف عرضه می‌شود", "ربات کمیابی و قیمتش را می‌فرستد"]],
+    rares: ["وقتی مدلی از دو ردهٔ کمیاب‌ترِ مجموعه نزدیک به کف قیمتش عرضه شود خبرتان می‌کند.",
+      ["دو ردهٔ کمیاب‌ترِ مجموعه را پیدا می‌کنیم", "مدلی از آن‌ها نزدیک کف عرضه می‌شود", "ربات کمیابی و قیمتش را می‌فرستد"]],
     black: ["وقتی هدیه‌ای با پس‌زمینهٔ Black یا Onyx Black نزدیک به کف مجموعه عرضه شود خبرتان می‌کند — پس‌زمینهٔ ویژه با قیمت معمولی.",
       ["کف قیمت مجموعه را دنبال می‌کنیم", "قیمت آیتم پس‌زمینهٔ سیاه نزدیک به آن است", "ربات قیمت و فاصله تا کف را می‌فرستد"]],
     dip: ["وقتی کف مجموعه در ۱۵ دقیقه، یک ساعت یا یک روز به اندازهٔ درصد شما پایین بیاید خبرتان می‌کند — موج فروش را همان لحظه ببینید.",

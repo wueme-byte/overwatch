@@ -11,9 +11,9 @@ LotIndex — лоты одной коллекции, разложенные од
   black  — Black hunter: лот на выбранном чёрном фоне (backdrops) не дороже флора коллекции
            на params.over %. Флор коллекции — третий по цене лот (один подставной или
            сгоревший «призрак» его не сбивает, см. разбор уведомлений).
-  rares  — Rares: модель с редкостью из params.rarities (выбраны на круге коллекции, 12.12;
-           раньше — порог params.rarity_max % или params.crafted) не дороже флора коллекции
-           на params.over %. Редкость — Redis nft:rarity:<коллекция>.
+  rares  — Rares: модель из двух самых редких категорий коллекции по проценту (params.auto = 2,
+           12.12; у старых слежек — params.rarities или порог params.rarity_max / crafted)
+           не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
   numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
   dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
@@ -49,6 +49,7 @@ class LotIndex:
 
     def __init__(self, lots: list[NFTListing], rarity: dict[str, str] | None = None):
         self.rarity = rarity or {}       # модель → «3%» или «Rare» (крафтовая); для Rares
+        self._rarest: dict[int, set[str]] = {}   # rarest(): посчитанное, по числу категорий
         self.lots = sorted((lot for lot in lots if lot.currency == "TON"), key=lambda lot: lot.price_ton)
         self.by_model: dict[str, list[NFTListing]] = defaultdict(list)
         self.by_backdrop: dict[str, list[NFTListing]] = defaultdict(list)
@@ -74,6 +75,17 @@ class LotIndex:
             if other.nft_address != lot.nft_address:
                 return other.price_ton
         return None
+
+    def rarest(self, tiers: int = 2) -> set[str]:
+        """Редкости (строки «0.1%») самых редких `tiers` категорий коллекции по точному проценту
+        Telegram — для Rares (12.12, решение пользователя: две самые редкие категории, сами).
+        Крафтовые («Legendary»…) — не проценты, не в счёт."""
+        if tiers not in self._rarest:
+            pcts = {s: _pct_value(s) for s in {str(r).strip() for r in self.rarity.values()}}
+            pcts = {s: v for s, v in pcts.items() if v is not None}
+            top = sorted(set(pcts.values()))[:tiers]
+            self._rarest[tiers] = {s for s, v in pcts.items() if v in top}
+        return self._rarest[tiers]
 
     def model_count(self, model: str | None) -> int:
         return len(self.by_model.get(model or "", []))
@@ -101,6 +113,16 @@ class LotIndex:
             if worst is None or net < worst[2]:
                 worst = (market, ref, net)
         return worst
+
+
+def _pct_value(s: str) -> float | None:
+    """«0.5%» → 0.5; не процент (крафтовый уровень, мусор) — None."""
+    if not s.endswith("%"):
+        return None
+    try:
+        return float(s.rstrip("%").replace(",", "."))
+    except ValueError:
+        return None
 
 
 def _pct(v: str | int | float | None, default: str) -> Decimal:
@@ -171,7 +193,10 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
     if tool == "black":
         return idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "20%"))
     if tool == "rares":
-        if p.get("rarities") is not None:
+        if p.get("auto"):
+            # 12.12: две самые редкие категории коллекции — сервер находит их сам
+            rare = idx.rarity.get(lot.model or "") in idx.rarest(int(p["auto"]))
+        elif p.get("rarities") is not None:
             # 12.12: человек сам выбрал на круге коллекции, какие редкости считать редкими
             rare = idx.rarity.get(lot.model or "") in set(p["rarities"])
         else:                                   # слежки до 12.12: порог «≤ X %» или «крафтовые»

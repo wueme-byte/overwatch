@@ -186,23 +186,17 @@
 }
 @media (prefers-reduced-motion: reduce) { .eq-quiet-beam { animation: none; } }
 
-/* Круг редкости Rares (RarityRing.jsx, 12.12): центр — самый редкий процент, вокруг секторы;
-   выбранный сектор — залит цветом инструмента (--c) */
+/* Что поймает Rares (RarePreview.jsx, 12.12): в центре самая редкая категория, рядом вторая —
+   залиты цветом инструмента (--c); остальные модели — тусклый сектор. Только показ, не кнопки */
 .eq-rr { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.eq-rr svg g { cursor: pointer; }
-.eq-rr svg path { fill: rgba(255,255,255,.035); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1.5; transition: fill .15s, stroke .15s; }
+.eq-rr svg path { fill: rgba(255,255,255,.035); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1.5; }
 .eq-rr svg g.on path { fill: color-mix(in srgb, var(--c) 32%, transparent); stroke: var(--c); }
-.eq-rr svg text { text-anchor: middle; pointer-events: none; }
-.eq-rr svg .l { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: rgba(255,255,255,.75); }
+.eq-rr svg text { text-anchor: middle; }
+.eq-rr svg .l { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: rgba(255,255,255,.6); }
 .eq-rr svg .n { font-size: 10px; fill: rgba(255,255,255,.4); }
 .eq-rr svg g.on .l { fill: #fff; } .eq-rr svg g.on .n { fill: rgba(255,255,255,.8); }
-.eq-rr-tabs { align-self: flex-end; display: flex; gap: 6px; margin-top: -30px; }
-.eq-rr-tabs button {
-  height: 28px; padding: 0 10px; border-radius: 9px; cursor: pointer; font-size: 11px; font-weight: 700; font-family: inherit;
-  border: 1px solid rgba(255,255,255,.14); background: none; color: #fff;
-}
-.eq-rr-tabs button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); }
-.eq-rr-sum { font-size: 13px; color: rgba(255,255,255,.75); }
+.eq-rr-sum { font-size: 13px; line-height: 1.45; text-align: center; color: rgba(255,255,255,.75); }
+.eq-rr-sum b { color: #fff; }
 .eq-rr-empty {
   border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--c, #fff) 30%, transparent); padding: 16px;
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.55);
