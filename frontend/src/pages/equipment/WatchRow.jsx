@@ -42,7 +42,7 @@ export default function WatchRow({ w, onOpen, onToggle, onDelete }) {
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
       {asking && (
-        <ConfirmDelete title={`${tool.name} · ${w.collection}`} onCancel={() => setAsking(false)}
+        <ConfirmDelete tool={tool} collection={w.collection} onCancel={() => setAsking(false)}
           onConfirm={() => { setAsking(false); onDelete() }} />
       )}
     </div>
