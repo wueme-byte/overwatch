@@ -322,3 +322,25 @@ def test_cold_background_load_skips_the_queue(fake_redis, monkeypatch):
         await asyncio.wait_for(o._do_fetch("Lol Pops"), 1)
     asyncio.run(main())
     assert done == ["Lol Pops"]
+
+
+def test_copy_is_stored_once_and_compressed(make_listing, fake_redis):
+    """13.12.2026 (п.8): копия — один раз, сжатой, в запасном ключе; свежий ключ — метка.
+    Читается обратно та же выдача; копии старого вида (JSON как есть) тоже читаются."""
+    import orchestrator as orch
+    lots = [make_listing(uid=f"g:{i}", nft_address=str(i), name=f"Myth Mask #{i}", price_ton=Decimal(str(10 + i)),
+                         listing_url=f"https://getgems.io/nft/{i}") for i in range(300)]
+    o = NFTOrchestrator(fake_redis)
+    asyncio.run(o._store("Myth Masks", lots))
+    assert fake_redis.data["nft:listings:Myth Masks"] == "1"
+    packed = fake_redis.data["nft:listings:stale:Myth Masks"]
+    plain = json.dumps([vars(x) for x in lots], default=str)
+    assert packed.startswith(orch.COPY_MARK) and len(packed) * 3 < len(plain)
+    o2 = NFTOrchestrator(fake_redis)                     # другой процесс: памяти нет — читает из Redis
+    got, fresh = asyncio.run(o2._from_cache("Myth Masks"))
+    assert fresh and [(x.nft_address, x.price_ton, x.listing_url) for x in got] == [(x.nft_address, x.price_ton, x.listing_url) for x in lots]
+    # копия старого вида: JSON прямо в ключе
+    fake_redis.data["nft:listings:stale:Old"] = plain
+    fake_redis.data["nft:listings:ver:Old"] = "v1"
+    got, fresh = asyncio.run(NFTOrchestrator(fake_redis)._from_cache("Old"))
+    assert not fresh and len(got) == 300

@@ -1,5 +1,7 @@
+import base64
 import os
 import time
+import zlib
 import asyncio
 import json
 from collections import OrderedDict
@@ -204,7 +206,7 @@ class NFTOrchestrator:
         pipe.get(self._stale_key(collection_slug))
         pipe.get(self._ver_key(collection_slug))
         fresh, stale, ver = await pipe.execute()
-        raw = fresh or stale
+        raw = _copy_text(stale) or _copy_text(fresh)     # 13.12: копия — в запасном ключе (_store)
         if not raw:
             raise ValueError(f"{collection_slug}: после загрузки в Redis пусто")
         listings = [_deserialize_listing(item) for item in json.loads(raw)]
@@ -261,11 +263,15 @@ class NFTOrchestrator:
             self._mem.move_to_end(collection_slug)
             return mem[1], bool(fresh_alive)
 
-        # в памяти нет или там старая версия — разбираем из Redis (один раз)
-        raw = await self.redis.get(key) if fresh_alive else None
-        fresh = raw is not None
-        if raw is None:
-            raw = await self.redis.get(self._stale_key(collection_slug))
+        # в памяти нет или там старая версия — разбираем из Redis (один раз).
+        # 13.12.2026: копия лежит один раз, сжатой, в запасном ключе; свежий ключ — только метка
+        # «моложе CACHE_TTL» (_store). Копии старого вида (JSON прямо в свежем ключе) тоже читаются.
+        pipe = self.redis.pipeline()
+        pipe.get(self._stale_key(collection_slug))
+        pipe.get(key)
+        stale_raw, fresh_raw = await pipe.execute()
+        raw = _copy_text(stale_raw) or _copy_text(fresh_raw)
+        fresh = bool(fresh_alive)
         if not raw:
             return None, False
         listings = [_deserialize_listing(item) for item in json.loads(raw)]
@@ -374,8 +380,11 @@ class NFTOrchestrator:
         payload = json.dumps([vars(lot) for lot in deduped], default=str)
         ver = f"{time.time():.6f}"
         pipe = self.redis.pipeline()
-        pipe.setex(self._cache_key(collection_slug), CACHE_TTL, payload)
-        pipe.setex(self._stale_key(collection_slug), STALE_TTL, payload)
+        # 13.12.2026 (п.8 списка улучшений): копия — один раз и сжатой (Myth Masks 10.8 МБ → ~2 МБ);
+        # свежий ключ — только метка «копия моложе CACHE_TTL». Раньше одна и та же копия лежала
+        # дважды, и копии занимали 116 из 200 МБ Redis.
+        pipe.setex(self._cache_key(collection_slug), CACHE_TTL, "1")
+        pipe.setex(self._stale_key(collection_slug), STALE_TTL, _pack_copy(payload))
         pipe.setex(self._ver_key(collection_slug), STALE_TTL, ver)
         for key_fmt, compute in ((BACKDROP_FLOOR_KEY, backdrop_floors), (MODEL_FLOOR_KEY, model_floors)):
             k, fl = key_fmt.format(collection_slug), compute(deduped)
@@ -390,6 +399,22 @@ class NFTOrchestrator:
         # разбиралась из Redis (15 МБ, ~0.3 с) на каждый запрос (аудит, шаг 6, 09.12.2026).
         if collection_slug in self._mem:
             self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])
+
+
+COPY_MARK = "z1:"      # сжатая копия: «z1:» + base64(zlib(JSON)); клиент Redis работает с текстом
+
+
+def _pack_copy(payload: str) -> str:
+    return COPY_MARK + base64.b64encode(zlib.compress(payload.encode(), 6)).decode()
+
+
+def _copy_text(raw: str | None) -> str | None:
+    """JSON копии: сжатой (_pack_copy) или старого вида (JSON как есть); метка «1» и пусто — None."""
+    if not raw or raw == "1":
+        return None
+    if raw.startswith(COPY_MARK):
+        return zlib.decompress(base64.b64decode(raw[len(COPY_MARK):])).decode()
+    return raw
 
 
 def _enrich_fragment(gg_lots: list[NFTListing], frag_lots: list[NFTListing]) -> list[NFTListing]:
