@@ -28,7 +28,7 @@ import sqlite3
 import time
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
-MAX_PER_USER = 10
+MAX_PER_USER = 5      # слежек на человека (13.12.2026: меньше, но каждая — быстро и точно)
 FLOOR_KEEP = 86400    # историю флора храним сутки (самое длинное окно Floor drop)
 DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params

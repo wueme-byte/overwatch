@@ -3,7 +3,7 @@ import { saveFilters, setLast } from './savedSearch'
 
 // Слежки «Следить» (routes/watches.py на сервере). Кто это — по initData с подписью
 // Telegram, поэтому всё POST: initData идёт в теле. Ошибка несёт status (401 — не из Telegram,
-// 409 — уже 10 слежек).
+// 409 — уже 5 слежек).
 
 export const MARKETS = ['GetGems', 'MRKT', 'Portals', 'Fragment', 'Telegram']
 
@@ -28,7 +28,7 @@ async function post(path, body = {}) {
   return res.json()
 }
 
-/** { items: [слежки], max: 10 } */
+/** { items: [слежки], max: 5 } */
 export const listWatches = () => post('/watches/list')
 
 /** Сохранённый поиск: mode 'cheaper' | 'price' | 'any' (price — только для 'price').

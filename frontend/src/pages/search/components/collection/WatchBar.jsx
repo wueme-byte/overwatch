@@ -132,7 +132,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
       onChange((await listWatches()).items, close)
       setBusy(false)
     } catch (e) {
-      setError(e.status === 409 ? 'You already have 10 watches — remove one in Equipment' : e.message)
+      setError(e.status === 409 ? 'You already have 5 watches — remove one in Equipment' : e.message)
       setBusy(false)
     }
   }
@@ -226,7 +226,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
               font: '800 16px "Manrope Variable", Manrope, sans-serif',
             }}>{busy ? 'Saving…' : 'Start watching'}</button>
             <span style={{ textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.45)' }}>
-              Checked every 30 s · free · {count} / 10 watches
+              Checked every 30 s · free · {count} / 5 watches
             </span>
           </>
         )}

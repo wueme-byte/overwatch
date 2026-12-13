@@ -170,7 +170,7 @@ export default function Equipment() {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <b style={{ fontSize: 15, color: '#fff' }}>Up to 10 tools at once</b>
+              <b style={{ fontSize: 15, color: '#fff' }}>Up to 5 tools at once</b>
               <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
             </span>
           </button>

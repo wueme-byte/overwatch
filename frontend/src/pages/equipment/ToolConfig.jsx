@@ -50,7 +50,7 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
     try {
       await onDeploy(v)
     } catch (e) {
-      setError(e.status === 409 ? 'You already have 10 overwatches — remove one first' : (e.message || 'Something went wrong'))
+      setError(e.status === 409 ? 'You already have 5 overwatches — remove one first' : (e.message || 'Something went wrong'))
       setBusy(false)
     }
   }
