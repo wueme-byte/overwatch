@@ -23,7 +23,8 @@
 * series — линии флора коллекций за последние до 30 дней для графика у подарка:
   {коллекция: [[час, флор], ...]}, точка раз в SERIES_STEP.
 
-Коллекции из штабов — в WATCH_KEY: их держит тёплыми warm.py (обновляет раз в 20 минут),
+Коллекции из штабов — в SEEN_KEY (zset «коллекция<TAB>id» → когда открывал, с 13.12.2026):
+их держит тёплыми warm.py (обновляет раз в 20 минут; первыми — у кого больше людей за неделю),
 так что цены по фонам всегда готовы. Впервые увиденную коллекцию сразу ставим на загрузку.
 
 Ответ держим в Redis CACHE_TTL секунд: повторный вход не дёргает Telegram.
@@ -47,7 +48,7 @@ log = logging.getLogger("HQ")
 CACHE_TTL = 5 * 60
 SHORT_TTL = 30          # коллекцию видим впервые, она грузится — пересчитаем по фону скоро
 BLACK = "Black"     # единственный «дорогой» фон; все остальные — обычные
-WATCH_KEY = "hq:collections"   # коллекции из штабов — их подогревает warm.py
+SEEN_KEY = "hq:seen"   # коллекции из штабов (кто и когда открывал) — их подогревает warm.py
 PAGE = 100          # больше Bot API за раз не отдаёт
 MAX_PAGES = 10      # до 1000 подарков
 WEEK = 7 * 86400
@@ -182,7 +183,8 @@ async def get_hq(redis, user_id: int, orchestrator=None) -> dict:
         else:
             data["ton_usd"] = float(rate)
     if orchestrator and names:
-        await redis.sadd(WATCH_KEY, *names)
+        now_ts = time.time()
+        await redis.zadd(SEEN_KEY, {f"{n}\t{user_id}": now_ts for n in names})
         floors = await orchestrator.backdrop_floors(names)
         price_by_backdrop(data, floors)
         models = await orchestrator.model_floors(names)

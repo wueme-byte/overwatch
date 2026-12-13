@@ -652,6 +652,7 @@ async def migrate_from_redis() -> int:
 
 
 async def watch_loop() -> None:
+    net.gg_watch.set(True)   # запросы слежки к GetGems — свой класс, люди впереди (net.gg_slot)
     await asyncio.sleep(20)  # дать API подняться
     try:
         moved = await migrate_from_redis()

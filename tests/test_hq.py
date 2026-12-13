@@ -88,20 +88,20 @@ def test_hq_reads_ready_floors_and_prefetches_new(fake_redis, monkeypatch):
         return [unique("Plush Pepe", 1), unique("Homemade Cake", 2)]
     async def floor(redis):
         return {"Plush Pepes": 100.0, "Homemade Cakes": 4.0}
-    async def sadd(k, *v):
-        fake_redis.data.setdefault(k, set()).update(v)
+    async def zadd(k, mapping):
+        fake_redis.data.setdefault(k, {}).update(mapping)
     monkeypatch.setattr(hq, "fetch_gifts", gifts)
     monkeypatch.setattr(hq, "get_floor", floor)
     monkeypatch.setattr(hq.history, "first_floor_since", lambda *a: {})
     monkeypatch.setattr(hq.history, "floor_series", lambda *a: {})
-    fake_redis.sadd = sadd
+    fake_redis.zadd = zadd
     orch = FakeOrchestrator({"Plush Pepes": {"Black": 160.0}})
     data = asyncio.run(hq.get_hq(fake_redis, 7, orch))
     assert data["total_ton"] == 164.0                       # Pepe по Black, Cake — по флору
     pepe = next(g for g in data["gifts"] if g["collection"] == "Plush Pepes")
     assert pepe["model_floor"] == 120.0                     # та же модель на любом фоне
     assert orch.prefetched == ["Homemade Cakes"]            # новую коллекцию поставили на загрузку
-    assert fake_redis.data[hq.WATCH_KEY] == {"Plush Pepes", "Homemade Cakes"}
+    assert set(fake_redis.data[hq.SEEN_KEY]) == {"Plush Pepes\t7", "Homemade Cakes\t7"}   # кто и что открывал
     assert data["ton_usd"] is None                         # курса ещё нет — долларов не показываем
 
 

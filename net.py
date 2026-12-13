@@ -14,6 +14,12 @@
   помечается gg_background) тратит не больше GG_BG_CAP за окно, остальное — людям;
   после 429 фон ещё и замирает на GG_BG_PAUSE секунд.
   С 12.12.2026 счётчик общий для api и процесса слежки — в Redis (use_shared).
+  С 13.12.2026 три класса (каждый останавливается, когда всего за окно набралось столько):
+    фон (gg_background: полные загрузки, подогрев, флор)  — GG_BG_CAP    = 210;
+    слежка (gg_watch: первые страницы, проверки лотов)     — GG_WATCH_CAP = 280;
+    люди (всё остальное)                                    — GG_USER_CAP  = 380.
+  Значит, людям всегда остаётся не меньше 100 запросов за окно, а слежке — не меньше 70
+  сверх фона (Doc «Overwatch — скорость и лимиты», шаг 2).
 """
 import asyncio
 import contextvars
@@ -62,12 +68,16 @@ async def close() -> None:
 # --- общий учёт запросов к GetGems -------------------------------------------------------
 GG_WINDOW = 300      # окно лимита GetGems, с
 GG_USER_CAP = 380    # люди: почти весь лимит (небольшой запас на неточность нашего окна)
-GG_BG_CAP = 240      # фон останавливается здесь — ~140 запросов за 5 мин всегда остаются людям
+GG_WATCH_CAP = 280   # слежка останавливается здесь — 100 запросов за окно всегда остаются людям
+GG_BG_CAP = 210      # фон останавливается здесь — слежке сверх него остаётся 70
 GG_BG_PAUSE = 60     # после 429 фон молчит столько секунд
 
 # True — запрос делает фоновая задача. Ставится один раз в начале её цикла
 # (warm_loop, floor_loop) и сам переходит во все её вложенные задачи.
 gg_background: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_background", default=False)
+# True — запрос делает слежка (первая страница, проверка лота): ей важны секунды, но люди
+# важнее. Ставится в начале watch_loop. Фон (gg_background) сильнее: полная загрузка из слежки — фон.
+gg_watch: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_watch", default=False)
 
 _gg_sent: deque[float] = deque()   # моменты отправленных запросов за последнее окно
 _gg_bg_pause_until = 0.0
@@ -133,7 +143,7 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
 async def gg_slot() -> None:
     """Дождаться права на один запрос к GetGems (вызывать прямо перед запросом)."""
     bg = gg_background.get()
-    cap = GG_BG_CAP if bg else GG_USER_CAP
+    cap = GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
     while True:
         now = time.monotonic()
         while _gg_sent and now - _gg_sent[0] >= GG_WINDOW:

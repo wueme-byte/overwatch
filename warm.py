@@ -8,11 +8,18 @@
 списку поля is_new и new_rank, приложение берёт плашку NEW и порядок оттуда.
 Порядок в списке = порядок на экране.
 
-Ещё подогреваем коллекции, подарки из которых лежат в штабах (hq.WATCH_KEY, не больше
-MAX_HQ): при каждой загрузке считается флор по фонам, и штаб показывает цены сразу.
+Ещё подогреваем коллекции, подарки из которых лежат в штабах (Portfolio), не больше
+MAX_HQ: при каждой загрузке считается флор по фонам, и штаб показывает цены сразу.
+С 13.12.2026 (Doc «Overwatch — скорость и лимиты», шаг 2):
+* коллекцию со свежей копией (моложе CACHE_TTL) не качаем — её уже обновил кто-то другой
+  (слежка, человек). Раньше Myth Masks качали и подогрев, и слежка;
+* штабы — zset HQ_SEEN_KEY «коллекция<TAB>id человека» → когда он открывал Portfolio.
+  Берём коллекции, которые открывали за HQ_KEEP; первыми — у кого больше людей, потом
+  свежее. Старое удаляется. Раньше был общий set, который только рос, и 15 по алфавиту.
 """
 import asyncio
 import logging
+import time
 
 import net
 log = logging.getLogger("Warm")
@@ -20,18 +27,43 @@ log = logging.getLogger("Warm")
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
 WARM_COLLECTIONS = NEW_COLLECTIONS
 WARM_EVERY = 20 * 60
-HQ_WATCH_KEY = "hq:collections"   # = hq.WATCH_KEY (не импортируем hq, чтобы не тянуть Telegram)
+HQ_SEEN_KEY = "hq:seen"           # = hq.SEEN_KEY (не импортируем hq, чтобы не тянуть Telegram)
+HQ_OLD_KEY = "hq:collections"     # прежний общий set (до 13.12.2026) — переносится один раз
+HQ_KEEP = 7 * 86400               # Portfolio не открывали неделю — коллекцию не греем
 MAX_HQ = 15                       # потолок: лимит GetGems общий с поиском (штаб открыт всем —
                                   # коллекций много; остальные оцениваются по запасной копии)
 
 
+async def _migrate_old(redis) -> None:
+    """Прежний set коллекций штабов → в zset, как будто их открыли сейчас (один раз)."""
+    old = await redis.smembers(HQ_OLD_KEY)
+    if old:
+        now = time.time()
+        await redis.zadd(HQ_SEEN_KEY, {f"{n}\tlegacy": now for n in old})
+        await redis.delete(HQ_OLD_KEY)
+        log.info(f"штабы: {len(old)} коллекций перенесено в {HQ_SEEN_KEY}")
+
+
+def rank_hq(entries: list[tuple[str, float]]) -> list[str]:
+    """[(«коллекция<TAB>id», когда)] → коллекции: больше людей — раньше, при равенстве — свежее."""
+    people: dict[str, int] = {}
+    last: dict[str, float] = {}
+    for member, ts in entries:
+        name = member.split("\t", 1)[0]
+        people[name] = people.get(name, 0) + 1
+        last[name] = max(last.get(name, 0.0), ts)
+    return sorted(people, key=lambda n: (-people[n], -last[n], n))
+
+
 async def _hq_collections(redis) -> list[str]:
     try:
-        names = sorted(await redis.smembers(HQ_WATCH_KEY))
+        await _migrate_old(redis)
+        await redis.zremrangebyscore(HQ_SEEN_KEY, "-inf", time.time() - HQ_KEEP)
+        entries = await redis.zrange(HQ_SEEN_KEY, 0, -1, withscores=True)
     except Exception as e:
         log.warning(f"hq collections: {type(e).__name__}: {e!r}")
         return []
-    return [n for n in names if n not in WARM_COLLECTIONS][:MAX_HQ]
+    return [n for n in rank_hq(entries) if n not in WARM_COLLECTIONS][:MAX_HQ]
 
 
 async def warm_loop(orchestrator):
@@ -40,6 +72,8 @@ async def warm_loop(orchestrator):
     while True:
         for name in WARM_COLLECTIONS + await _hq_collections(orchestrator.redis):
             try:
+                if await orchestrator.is_fresh(name):
+                    continue                      # копию уже обновили слежка или человек
                 listings = await orchestrator.fetch_listings(name, force_refresh=True)
                 log.info(f"{name}: {len(listings)} лотов")
             except Exception as e:

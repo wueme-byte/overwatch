@@ -163,9 +163,13 @@ class NFTOrchestrator:
         return start_once(self._inflight, collection_slug, lambda: fetch(collection_slug),
                           log=log, what=f"Загрузка {collection_slug}")
 
+    async def is_fresh(self, collection_slug: str) -> bool:
+        """Есть ли свежая копия (моложе CACHE_TTL)."""
+        return bool(await self.redis.exists(self._cache_key(collection_slug)))
+
     async def ensure_fresh(self, collection_slug: str) -> None:
         """Свежая копия в Redis есть — сразу; нет — загрузить и дождаться (для apilink)."""
-        if not await self.redis.exists(self._cache_key(collection_slug)):
+        if not await self.is_fresh(collection_slug):
             await asyncio.shield(self._start_fetch(collection_slug))
 
     async def _fetch_elsewhere(self, collection_slug: str) -> list[NFTListing]:
