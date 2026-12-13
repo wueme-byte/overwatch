@@ -34,6 +34,10 @@ STALE_TTL = 6 * 3600
 # 12 → 6 (30.11): сервер 1 ГБ, API занимал ~350 МБ и уже уходил в swap.
 # Myth Masks ~17 800 лотов — самая крупная; остальные в разы меньше.
 MEM_MAX_COLLECTIONS = 6
+# Фоновых полных загрузок (подогрев, слежка) одновременно — не больше стольких (13.12.2026, шаг 5).
+# Раньше после перезапуска грузилось 8 коллекций разом: они делили потолок фона в лимите GetGems
+# и все ползли по 5+ минут; по очереди каждая готова за минуту-две. Загрузки людей — без очереди.
+BG_LOADS = 2
 # В2: Fragment ходит через медленный прокси; у Myth Masks 15 с не хватало (~1 раз из 6).
 FRAGMENT_TIMEOUT = 30.0
 # маркет Telegram: 3 страницы по 100 лотов с паузами 1.2 с — обычно 4–6 с
@@ -79,6 +83,7 @@ class NFTOrchestrator:
         self.redis = redis
         self._inflight: dict[str, asyncio.Task] = {}
         self._loading_since: dict[str, float] = {}   # когда началась идущая загрузка (loading())
+        self._bg_loads = asyncio.Semaphore(BG_LOADS)  # очередь фоновых полных загрузок
         # последний известный курс TON/USD — для общей сортировки, когда в выдачу
         # подмешиваются лоты не из кэша (маркет Telegram по фильтру)
         self.ton_price: Decimal = TON_PRICE_FALLBACK
@@ -312,6 +317,13 @@ class NFTOrchestrator:
         return result
 
     async def _do_fetch(self, collection_slug: str) -> list[NFTListing]:
+        """Полная загрузка. Фоновые (net.gg_background) — в очереди по BG_LOADS, люди — сразу."""
+        if not net.gg_background.get():
+            return await self._do_fetch_now(collection_slug)
+        async with self._bg_loads:
+            return await self._do_fetch_now(collection_slug)
+
+    async def _do_fetch_now(self, collection_slug: str) -> list[NFTListing]:
         started = time.time()      # для сверки с лентой событий (events.on_store)
         session = net.session()
         gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)

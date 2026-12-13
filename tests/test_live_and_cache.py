@@ -267,3 +267,32 @@ def test_lot_index_built_once_per_listing_version(make_listing):
     for i in range(live._INDEX_MAX + 3):                    # старые вытесняются, размер ограничен
         live.lot_index([make_listing(uid=f"x:{i}", nft_address=f"x{i}")])
     assert len(live._indexes) <= live._INDEX_MAX
+
+
+def test_background_full_loads_queue_two_at_a_time(fake_redis, monkeypatch):
+    """Шаг 5 (13.12.2026): фоновых полных загрузок разом не больше BG_LOADS, людские — без очереди."""
+    import net
+    import orchestrator as orch_mod
+    o = orch_mod.NFTOrchestrator(fake_redis)
+    running, peak = set(), {"bg": 0, "all": 0}
+
+    async def slow(slug):
+        running.add(slug)
+        peak["all"] = max(peak["all"], len(running))
+        if net.gg_background.get():
+            peak["bg"] = max(peak["bg"], sum(1 for s in running if s.startswith("bg")))
+        await asyncio.sleep(0.05)
+        running.discard(slug)
+        return []
+    monkeypatch.setattr(o, "_do_fetch_now", slow)
+
+    async def bg(slug):
+        net.gg_background.set(True)
+        return await o._do_fetch(slug)
+
+    async def main():
+        await asyncio.gather(*(asyncio.create_task(bg(f"bg{i}")) for i in range(6)),
+                             *(o._do_fetch(f"user{i}") for i in range(3)))
+    asyncio.run(main())
+    assert peak["bg"] == orch_mod.BG_LOADS            # фон — строго по очереди
+    assert peak["all"] >= orch_mod.BG_LOADS + 3       # люди не ждали фон
