@@ -40,6 +40,11 @@ class Settings:
     # Слежка в своём процессе (12.12.2026, шаг 8): WATCHER_SEPARATE=1 — API её не запускает,
     # работает контейнер watcher (watch_main.py). Не задано — слежка внутри API, как раньше.
     WATCHER_SEPARATE: bool = (os.getenv("WATCHER_SEPARATE") or "").strip() in ("1", "true", "yes")
+    # Откуда браузеру можно обращаться к API (13.12.2026, п.7 списка улучшений; было «*» — любой сайт).
+    # Через запятую; локальная разработка (localhost / 127.0.0.1 на любом порту) разрешена всегда.
+    CORS_ORIGINS: tuple[str, ...] = tuple(o.strip() for o in (os.getenv("CORS_ORIGINS")
+                                          or "https://overwatchgifts.help,https://www.overwatchgifts.help").split(",")
+                                          if o.strip())
     # Лента событий GetGems в теневом режиме (13.12.2026, events.py): читает и сверяет с полными
     # загрузками, ничего не меняет. Не задано — выключена.
     EVENTS_SHADOW: bool = (os.getenv("EVENTS_SHADOW") or "").strip() in ("1", "true", "yes")

@@ -106,10 +106,22 @@ app = FastAPI(title="Overwatch API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # 13.12.2026 (п.7 списка улучшений): только наше приложение и локальная разработка, а не любой сайт
+    allow_origins=list(settings.CORS_ORIGINS),
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def remember_client_ip(request, call_next):
+    """Адрес человека (nginx кладёт его в X-Real-IP) — для предела холодных загрузок (catalog)."""
+    token = catalog.client_ip.set(request.headers.get("x-real-ip") or (request.client.host if request.client else ""))
+    try:
+        return await call_next(request)
+    finally:
+        catalog.client_ip.reset(token)
 
 
 @app.get("/health")

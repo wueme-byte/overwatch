@@ -2,6 +2,7 @@
 и «лоты коллекции» для эндпоинтов — с ответами 404/500 вместо исключений."""
 import json
 import logging
+from contextvars import ContextVar
 
 from fastapi import HTTPException
 
@@ -11,6 +12,34 @@ from fetchers.getgems import fetch_gift_collections, split_twins
 from orchestrator import COLLECTIONS_CACHE_KEY
 
 log = logging.getLogger("api")
+
+# Холодная загрузка — коллекции, у которой ещё нет копии: самая дорогая по лимиту GetGems
+# (Myth Masks ~140 запросов). 13.12.2026 (п.7 списка улучшений): один адрес запускает не больше
+# COLD_PER_IP разных таких коллекций за COLD_WINDOW секунд. Человек столько не открывает, а скрипт,
+# перебирающий коллекции, упрётся в предел. Уже загруженные коллекции не ограничены.
+COLD_PER_IP = 10
+COLD_WINDOW = 300
+client_ip: ContextVar[str] = ContextVar("client_ip", default="")
+
+
+async def _cold_guard(name: str) -> None:
+    ip = client_ip.get()
+    if not ip or await orchestrator.has_copy(name):
+        return
+    key = f"cold:{ip}"
+    try:
+        pipe = redis.pipeline()
+        pipe.sadd(key, name)
+        pipe.expire(key, COLD_WINDOW, nx=True)
+        pipe.scard(key)
+        _, _, n = await pipe.execute()
+    except Exception as e:                 # Redis моргнул — не мешаем человеку
+        log.warning(f"предел холодных загрузок: {e!r}")
+        return
+    if n > COLD_PER_IP:
+        await redis.srem(key, name)
+        log.info(f"холодные загрузки: {ip} упёрся в предел ({COLD_PER_IP} за {COLD_WINDOW} с)")
+        raise HTTPException(status_code=429, detail="Too many new collections at once — try again in a minute")
 
 COLLECTIONS_CACHE_TTL = 86400  # 24 часа
 
@@ -34,6 +63,7 @@ async def listings_of(name: str) -> tuple[str, list]:
     Одно место вместо пяти одинаковых try/except в эндпоинтах (аудит, шаг 5).
     Текст ValueError (по-русски, с подробностями) клиенту не отдаём — только в лог."""
     name = await canon_collection(name)
+    await _cold_guard(name)
     try:
         return name, await orchestrator.fetch_listings(name)
     except ValueError as e:
