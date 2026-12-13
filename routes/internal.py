@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 import apilink
 import catalog
+import net
 from common import orchestrator
 from routes.listings import telegram_filtered
 
@@ -35,10 +36,16 @@ async def load(body: LoadRequest, x_internal_token: str | None = Header(None)):
     """Загрузить коллекцию, если свежей копии в Redis нет; ответ — когда она там."""
     _check(x_internal_token)
     name = await catalog.canon_collection(body.collection)
+    # Загрузка для слежки — фон: уступает лимит GetGems людям (net.gg_slot). Пометка ставится
+    # здесь, потому что из процесса watcher контекст (net.gg_background) сюда не доходит
+    # (13.12.2026: без неё слежки ночью съедали «людскую» часть лимита, коллекции открывались минутами).
+    token = net.gg_background.set(True)
     try:
         await orchestrator.ensure_fresh(name)
     except ValueError:
         raise HTTPException(status_code=404, detail="Unknown collection") from None
+    finally:
+        net.gg_background.reset(token)
     return {"ok": True}
 
 
