@@ -46,14 +46,15 @@ import aiohttp
 
 import alertcard
 import apilink
-import catalog
 import net
+import refresh
 import watches
 from alerts_text import t
 from common import orchestrator, redis
 from status import BEAT_KEY, rss_mb
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
+from jobs import start_once
 from live import hidden_set, is_hidden
 from models import NFTListing
 from watch_match import LotIndex, context, fits, matching, number_of
@@ -172,13 +173,16 @@ async def _first_page(name: str, col_addr: str) -> list[NFTListing]:
     return lots
 
 
+_sizes: dict[str, int] = {}             # коллекция → лотов GetGems в копии (цена перекачки, refresh.cost)
+_refreshing: dict[str, asyncio.Task] = {}   # идущие обновления копий по расписанию
+GG_SIDE = {"GetGems", "MRKT", "Portals"}    # эти лоты приходят из выдачи GetGems — их число и есть цена
+
+
 async def _lots(name: str) -> list[NFTListing]:
-    """Все известные лоты коллекции: полная выдача + свежая первая страница поверх."""
-    token = net.gg_background.set(True)      # обновление полной выдачи — фон, уступает людям
-    try:
-        name, full = await catalog.listings_of(name)
-    finally:
-        net.gg_background.reset(token)
+    """Все известные лоты коллекции: копия как есть (обновляет её расписание — _refresh_due) +
+    свежая первая страница поверх."""
+    full = await orchestrator.read_copy(name)
+    _sizes[name] = sum(1 for lot in full if lot.marketplace.value in GG_SIDE)
     col_addr = full[0].collection_address if full else ""
     by_addr = {lot.nft_address: lot for lot in full}
     if col_addr:
@@ -186,6 +190,30 @@ async def _lots(name: str) -> list[NFTListing]:
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in by_addr.values() if not (hidden and is_hidden(lot, hidden))]
+
+
+async def _refresh(name: str, every: float) -> None:
+    """Обновить копию, если она старше `every` (фон — уступает людям в лимите GetGems)."""
+    token = net.gg_background.set(True)
+    try:
+        if apilink.remote:
+            await apilink.load_collection(name, max_age=int(every))
+        else:
+            await orchestrator.ensure_fresh(name, every)
+    finally:
+        net.gg_background.reset(token)
+
+
+async def _refresh_due(by_col: dict[str, list[dict]]) -> None:
+    """Расписание обновлений копий (refresh.py): у каждой коллекции свой интервал по формуле."""
+    known = {n: g for n, g in by_col.items() if n in _sizes}
+    every = refresh.intervals({n: refresh.cost(_sizes[n]) for n in known},
+                              {n: refresh.weight([w.get("tool", "sniper") for w in g]) for n, g in known.items()})
+    for name, limit in every.items():
+        age = await orchestrator.copy_age(name)
+        if age is not None and age > limit:
+            start_once(_refreshing, name, lambda name=name, limit=limit: _refresh(name, limit),
+                       log=log, what=f"обновление копии {name}")
 
 
 async def _telegram(w: dict, col_addr: str) -> list[NFTListing]:
@@ -677,6 +705,10 @@ async def check_once() -> int:
     by_col: dict[str, list[dict]] = defaultdict(list)
     for w in running:
         by_col[w["collection"]].append(w)
+    try:
+        await _refresh_due(by_col)
+    except Exception as e:
+        log.warning(f"расписание обновлений: {type(e).__name__}: {e!r}")
     cache: dict = {}
     sem = asyncio.Semaphore(PARALLEL)
     # каким коллекциям пора: у каждой свой интервал (шаг 12 — быстрые инструменты)

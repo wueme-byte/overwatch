@@ -54,9 +54,10 @@ async def _post(path: str, body: dict, limit: float):
         return await resp.json()
 
 
-async def load_collection(name: str) -> None:
-    """Попросить API загрузить коллекцию (если свежей в Redis нет) и дождаться конца."""
-    await _post("/internal/load", {"collection": name}, LOAD_TIMEOUT)
+async def load_collection(name: str, max_age: int | None = None) -> None:
+    """Попросить API загрузить коллекцию (если свежей — моложе max_age — в Redis нет) и дождаться конца."""
+    body = {"collection": name} if max_age is None else {"collection": name, "max_age": max_age}
+    await _post("/internal/load", body, LOAD_TIMEOUT)
 
 
 async def telegram_filtered(collection: str, col_addr: str, models: list[str], backdrops: list[str]) -> list[NFTListing]:

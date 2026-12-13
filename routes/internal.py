@@ -22,6 +22,7 @@ def _check(value: str | None) -> None:
 
 class LoadRequest(BaseModel):
     collection: str = Field(max_length=200)
+    max_age: int | None = Field(None, ge=30, le=7200)   # с — расписание слежки (refresh.py); нет — CACHE_TTL
 
 
 class TelegramRequest(BaseModel):
@@ -41,7 +42,7 @@ async def load(body: LoadRequest, x_internal_token: str | None = Header(None)):
     # (13.12.2026: без неё слежки ночью съедали «людскую» часть лимита, коллекции открывались минутами).
     token = net.gg_background.set(True)
     try:
-        await orchestrator.ensure_fresh(name)
+        await orchestrator.ensure_fresh(name, body.max_age)
     except ValueError:
         raise HTTPException(status_code=404, detail="Unknown collection") from None
     finally:

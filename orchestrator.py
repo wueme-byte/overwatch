@@ -187,9 +187,15 @@ class NFTOrchestrator:
         """Есть ли свежая копия (моложе CACHE_TTL)."""
         return bool(await self.redis.exists(self._cache_key(collection_slug)))
 
-    async def ensure_fresh(self, collection_slug: str) -> None:
-        """Свежая копия в Redis есть — сразу; нет — загрузить и дождаться (для apilink)."""
-        if not await self.is_fresh(collection_slug):
+    async def ensure_fresh(self, collection_slug: str, max_age: float | None = None) -> None:
+        """Копия моложе max_age (не задан — свежая по CACHE_TTL) есть — сразу; нет — загрузить и
+        дождаться (для apilink; max_age задаёт расписание слежки, refresh.py)."""
+        if max_age is None:
+            stale = not await self.is_fresh(collection_slug)
+        else:
+            age = await self.copy_age(collection_slug)
+            stale = age is None or age > max_age
+        if stale:
             await asyncio.shield(self._start_fetch(collection_slug))
 
     async def _fetch_elsewhere(self, collection_slug: str) -> list[NFTListing]:
@@ -271,38 +277,38 @@ class NFTOrchestrator:
             await self.redis.setex(key, STALE_TTL, json.dumps([vars(lot) for lot in result], default=str))
         return result
 
-    async def fetch_listings(self, collection_slug: str, force_refresh: bool = False) -> list[NFTListing]:
+    async def _from_cache(self, collection_slug: str) -> tuple[list[NFTListing] | None, bool]:
+        """Копия из памяти или Redis, без загрузки: (лоты или None, свежая ли)."""
         key = self._cache_key(collection_slug)
+        # одним обращением к Redis: жив ли свежий кэш и какая версия данных
+        pipe = self.redis.pipeline()
+        pipe.exists(key)
+        pipe.get(self._ver_key(collection_slug))
+        fresh_alive, ver = await pipe.execute()
 
+        mem = self._mem.get(collection_slug)
+        if mem and ver and mem[0] == ver:
+            self._mem.move_to_end(collection_slug)
+            return mem[1], bool(fresh_alive)
+
+        # в памяти нет или там старая версия — разбираем из Redis (один раз)
+        raw = await self.redis.get(key) if fresh_alive else None
+        fresh = raw is not None
+        if raw is None:
+            raw = await self.redis.get(self._stale_key(collection_slug))
+        if not raw:
+            return None, False
+        listings = [_deserialize_listing(item) for item in json.loads(raw)]
+        if ver:
+            self._mem_put(collection_slug, ver, listings)
+        return listings, fresh
+
+    async def fetch_listings(self, collection_slug: str, force_refresh: bool = False) -> list[NFTListing]:
         if not force_refresh:
-            # одним обращением к Redis: жив ли свежий кэш и какая версия данных
-            pipe = self.redis.pipeline()
-            pipe.exists(key)
-            pipe.get(self._ver_key(collection_slug))
-            fresh_alive, ver = await pipe.execute()
-
-            mem = self._mem.get(collection_slug)
-            if mem and ver and mem[0] == ver:
-                self._mem.move_to_end(collection_slug)
-                if not fresh_alive:
-                    self._start_fetch(collection_slug)  # копия устарела — обновим в фоне
-                return mem[1]
-
-            # в памяти нет или там старая версия — разбираем из Redis (один раз)
-            cached = await self.redis.get(key) if fresh_alive else None
-            if cached:
-                listings = [_deserialize_listing(item) for item in json.loads(cached)]
-                if ver:
-                    self._mem_put(collection_slug, ver, listings)
-                return listings
-
-            # свежего нет — отдаём запасную копию, обновление идёт в фоне
-            stale = await self.redis.get(self._stale_key(collection_slug))
-            if stale:
-                self._start_fetch(collection_slug)
-                listings = [_deserialize_listing(item) for item in json.loads(stale)]
-                if ver:
-                    self._mem_put(collection_slug, ver, listings)
+            listings, fresh = await self._from_cache(collection_slug)
+            if listings is not None:
+                if not fresh:
+                    self._start_fetch(collection_slug)   # копия устарела — обновим в фоне
                 return listings
 
         # данных нет совсем (или force_refresh) — ждём загрузку;
@@ -310,6 +316,16 @@ class NFTOrchestrator:
         if collection_slug in self._inflight:
             log.debug(f"Waiting for inflight request: {collection_slug}")
         return await asyncio.shield(self._start_fetch(collection_slug))
+
+    async def read_copy(self, collection_slug: str) -> list[NFTListing]:
+        """Копия как есть, ничего не загружая (слежка сама решает, когда обновлять — refresh.py)."""
+        listings, _ = await self._from_cache(collection_slug)
+        return listings or []
+
+    async def copy_age(self, collection_slug: str) -> float | None:
+        """Сколько секунд назад записана копия; копии нет — None."""
+        ver = await self.redis.get(self._ver_key(collection_slug))
+        return time.time() - float(ver) if ver else None
 
     async def _resolve(self, gg: GetGemsClient, collection_slug: str) -> tuple[str, str]:
         """(адрес, имя) коллекции: передан адрес — берём его, иначе ищем по имени."""

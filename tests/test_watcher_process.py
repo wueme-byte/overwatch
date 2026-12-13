@@ -86,13 +86,15 @@ def test_internal_load_waits_for_fresh_copy(monkeypatch):
     async def canon(name):
         return "Myth Masks"
 
-    async def ensure(name):
-        loaded.append(name)
+    async def ensure(name, max_age=None):
+        loaded.append((name, max_age))
     monkeypatch.setattr(internal.catalog, "canon_collection", canon)
     monkeypatch.setattr(internal.orchestrator, "ensure_fresh", ensure)
     assert asyncio.run(internal.load(internal.LoadRequest(collection="myth masks"),
                                      x_internal_token=apilink.token())) == {"ok": True}
-    assert loaded == ["Myth Masks"]
+    assert asyncio.run(internal.load(internal.LoadRequest(collection="myth masks", max_age=90),
+                                     x_internal_token=apilink.token())) == {"ok": True}
+    assert loaded == [("Myth Masks", None), ("Myth Masks", 90)]     # расписание слежки (refresh.py)
 
 
 # ── загрузка в другом процессе ──────────────────────────────────────────
