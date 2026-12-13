@@ -39,6 +39,9 @@ class HashRedis:
     async def delete(self, k):
         self.d.pop(k, None)
 
+    async def exists(self, k):
+        return int(bool(self.d.get(k)))
+
     def pipeline(self):
         r, ops = self, []
 
@@ -107,6 +110,7 @@ def test_events_after_load_start_wait_for_next_load(make_listing):
 
 def test_usdt_and_unknown_collections_are_skipped():
     r = HashRedis()
+    r.d[events.GG_KEY.format("Myth Masks")] = {"a": "1"}          # база сверки есть
     assert asyncio.run(events.remember(r, ev("putUpForSale", "u", 1, 5, currency="USDT"), NAMES))
     assert events.PUT_KEY.format("Myth Masks") not in r.d or not r.d[events.PUT_KEY.format("Myth Masks")]
     assert not asyncio.run(events.remember(r, ev("putUpForSale", "z", 1, 5, col="EQother"), NAMES))
@@ -115,6 +119,7 @@ def test_usdt_and_unknown_collections_are_skipped():
 def test_poll_pages_dedupes_and_moves_the_mark(monkeypatch):
     r = HashRedis()
     r.d[events.LAST_KEY] = "500"                                  # прошлый опрос дошёл до 500 мс
+    r.d[events.GG_KEY.format("Myth Masks")] = {"a0": "1"}
     pages = [([ev("putUpForSale", f"a{i}", 1000 + i, 5) for i in range(100)], "c1"),
              ([ev("putUpForSale", "a99", 1099, 5), ev("sold", "b", 2000),
                ev("burn", "z", 2500, col="EQother")], None)]
@@ -129,3 +134,11 @@ def test_poll_pages_dedupes_and_moves_the_mark(monkeypatch):
     assert pages and r.d[events.LAST_KEY] == "2500"                                  # вторая страница по курсору
     assert n == 101                                               # повтор a99 не считан
     assert stats(r)["ev_unknown_collection"] == 1
+
+
+def test_no_baseline_no_memory():
+    """Коллекцию целиком не загружали — событие только считаем, не копим."""
+    r = HashRedis()
+    assert asyncio.run(events.remember(r, ev("putUpForSale", "n", 1, 8), NAMES))
+    assert events.PUT_KEY.format("Myth Masks") not in r.d
+    assert stats(r)["ev_no_baseline"] == 1

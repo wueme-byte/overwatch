@@ -85,6 +85,11 @@ async def remember(redis, ev: dict, names: dict[str, str]) -> bool:
     kind, addr, ts = td.get("type"), ev.get("address"), int(ev.get("timestamp") or 0)
     if not name or not addr:
         return False
+    if not await redis.exists(GG_KEY.format(name)):
+        # базы сверки нет (коллекцию целиком не загружали 6 часов) — сверять не с чем,
+        # а копить события 125 коллекций впустую не будем
+        await redis.hincrby(STATS_KEY, "ev_no_baseline", 1)
+        return True
     put, gone = PUT_KEY.format(name), GONE_KEY.format(name)
     pipe = redis.pipeline()
     if kind == "putUpForSale":
@@ -196,7 +201,8 @@ async def report(redis) -> str:
     seen = g("changes_seen", 0)
     lead = f"{g('lead_sum', 0) / seen / 60:.1f} мин" if seen else "—"
     events = sum(v for k, v in s.items() if k.startswith("ev_") and k != "ev_unknown_collection")
-    return (f"событий {events} (чужих коллекций {g('ev_unknown_collection', 0)}), сверок {g('loads', 0)} | "
+    return (f"событий {events} (без базы сверки {g('ev_no_baseline', 0)}, чужих коллекций "
+            f"{g('ev_unknown_collection', 0)}), сверок {g('loads', 0)} | "
             f"полнота: изменения {_pct(seen, g('changes', 0))} из {g('changes', 0)}, "
             f"пропажи {_pct(g('removals_seen', 0), g('removals', 0))} из {g('removals', 0)} | "
             f"точность {_pct(g('puts_confirmed', 0), g('puts_checked', 0))} из {g('puts_checked', 0)} | "
