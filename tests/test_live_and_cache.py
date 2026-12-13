@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from live import tme_slug, is_hidden
 from orchestrator import NFTOrchestrator
+import sources
 
 
 def test_tme_slug():
@@ -164,17 +165,17 @@ def test_fresh_cache_saved_under_collection_key(monkeypatch, make_listing, fake_
     async def search(self, q):
         return ("EQcol", "Myth Masks")
 
-    async def gg_lots(self, gg, col_addr, name):
+    async def gg_lots(self, ctx):
         return [make_listing(uid="g:a1", nft_address="a1", name="Myth Mask #1"),
                 make_listing(uid="g:a2", nft_address="a2", name="Myth Mask #2")]
 
     async def price(session):
         return Decimal("3")
     monkeypatch.setattr(orch.GetGemsClient, "search_collection", search)
-    monkeypatch.setattr(orch.NFTOrchestrator, "_getgems_with_twins", gg_lots)
+    monkeypatch.setattr(sources.GetGemsSource, "fetch", gg_lots)
     monkeypatch.setattr(orch, "_fetch_ton_price", price)
-    monkeypatch.setattr(orch, "get_fragment_cookies", lambda: None)
-    monkeypatch.setattr(orch.telegram_market, "enabled", False, raising=False)
+    monkeypatch.setattr(sources, "get_fragment_cookies", lambda: None)
+    monkeypatch.setattr(sources.telegram_market, "enabled", False, raising=False)
 
     asyncio.run(NFTOrchestrator(fake_redis)._do_fetch("Myth Masks"))
     assert "nft:listings:Myth Masks" in fake_redis.data

@@ -10,11 +10,11 @@ import badgifts
 import events
 import net
 from jobs import start_once
-from fetchers import GetGemsClient, FragmentClient
-from fetchers.telegram import telegram_market
+import sources
+from fetchers import GetGemsClient
 from filters import backdrop_floors, model_floors
 from models import NFTListing, Marketplace
-from config.settings import settings, get_fragment_cookies
+from config.settings import settings
 import logging
 log = logging.getLogger("Orchestrator")
 
@@ -39,10 +39,7 @@ MEM_MAX_COLLECTIONS = 6
 # Раньше после перезапуска грузилось 8 коллекций разом: они делили потолок фона в лимите GetGems
 # и все ползли по 5+ минут; по очереди каждая готова за минуту-две. Загрузки людей — без очереди.
 BG_LOADS = 2
-# В2: Fragment ходит через медленный прокси; у Myth Masks 15 с не хватало (~1 раз из 6).
-FRAGMENT_TIMEOUT = 30.0
-# маркет Telegram: 3 страницы по 100 лотов с паузами 1.2 с — обычно 4–6 с
-TELEGRAM_TIMEOUT = 25.0
+# пределы времени Fragment и Telegram — у их источников (sources.py)
 
 
 TON_PRICE_TTL = 5 * 60   # курс спрашиваем не чаще раза в 5 минут: бесплатный CoinGecko режет
@@ -236,34 +233,6 @@ class NFTOrchestrator:
             log.warning(f"Не удалось определить имя коллекции: {e}")
             return ""
 
-    async def _getgems_with_twins(self, gg: GetGemsClient, col_addr: str, display_name: str) -> list[NFTListing]:
-        """Лоты GetGems по коллекции плюс лоты её двойников (см. split_twins).
-
-        Сбой основной коллекции пробрасывается, сбой двойника только логируется.
-        """
-        try:
-            twins = await gg.twin_addresses(col_addr)
-        except Exception as e:
-            log.warning(f"Не удалось получить двойников {col_addr[:10]}...: {e}")
-            twins = []
-
-        results = await asyncio.gather(
-            gg.get_listings(col_addr, display_name),
-            *(gg.get_listings(t, display_name, report_address=col_addr) for t in twins),
-            return_exceptions=True,
-        )
-        if isinstance(results[0], Exception):
-            raise results[0]
-
-        listings = list(results[0])
-        for twin, res in zip(twins, results[1:], strict=True):
-            if isinstance(res, Exception):
-                log.warning(f"Двойник {twin[:10]}... не загрузился: {res}")
-            else:
-                log.debug(f"Двойник {twin[:10]}...: +{len(res)} лотов")
-                listings.extend(res)
-        return listings
-
     async def _with_last_good(self, short: str, source: str, slug: str, display_name: str,
                               result, asked: bool):
         """Удачный ответ источника запоминаем; при ошибке подставляем прошлый удачный."""
@@ -353,45 +322,38 @@ class NFTOrchestrator:
         col_addr, col_name = await self._resolve(gg, collection_slug)
         display_name = col_name or col_addr[:10] + "..."
 
-        # источники загружаются параллельно; ответ каждого — по его имени
-        sources = {
-            "GetGems": self._getgems_with_twins(gg, col_addr, display_name),
-            "ton": self._current_ton_price(session),
-        }
-        frag_cookies = get_fragment_cookies()
-        if not frag_cookies:
-            log.info("Fragment cookies not configured — skipping Fragment")
-        elif not col_name:
-            # без имени Fragment вернёт чужие подарки — лучше пропустить источник
-            log.warning(f"Имя коллекции {col_addr[:10]}... не определено — Fragment пропущен")
-        else:
-            sources["Fragment"] = asyncio.wait_for(
-                FragmentClient(frag_cookies).get_listings(col_addr, col_name), timeout=FRAGMENT_TIMEOUT)
-        # внутренний маркет Telegram (отдельный маркет, свой сборщик — fetchers/telegram.py)
-        if telegram_market.enabled and col_name:
-            sources["Telegram"] = asyncio.wait_for(
-                telegram_market.get_listings(col_addr, col_name), timeout=TELEGRAM_TIMEOUT)
-        got = dict(zip(sources, await asyncio.gather(*sources.values(), return_exceptions=True), strict=True))
+        # источники — из реестра (sources.py, 13.12.2026): каждый маркет — свой источник;
+        # загружаются параллельно, ответ каждого — по его имени
+        ctx = sources.FetchCtx(gg, col_addr, col_name or "", display_name, collection_slug)
+        active = [s for s in sources.SOURCES if s.enabled(ctx)]
+        jobs = {s.name: s.run(ctx) for s in active}
+        jobs["ton"] = self._current_ton_price(session)
+        got = dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True), strict=True))
 
         ton_price = got["ton"] if isinstance(got["ton"], Decimal) else self.ton_price
         log.debug(f"Курс TON: ${ton_price}")
 
-        # В2: последний удачный ответ Fragment и Telegram храним отдельно. Если источник
-        # не ответил (таймаут, прокси, FLOOD_WAIT), берём его прошлый ответ — иначе его
-        # лоты пропадали из выдачи до следующего обновления. Проданные из этой копии
-        # всё равно уберёт живой опрос.
-        frag = await self._with_last_good("frag", "Fragment", collection_slug, display_name,
-                                          got.get("Fragment", []), "Fragment" in sources)
-        tg = await self._with_last_good("tg", "Telegram", collection_slug, display_name,
-                                        got.get("Telegram", []), "Telegram" in sources)
-        gg_lots = got["GetGems"]
-        if not isinstance(gg_lots, Exception) and not isinstance(frag, Exception):
-            frag = _enrich_fragment(gg_lots, frag)
+        # В2: последний удачный ответ источника с keep_last_good (Fragment, Telegram) храним
+        # отдельно. Не ответил (таймаут, прокси, FLOOD_WAIT) — берём его прошлый ответ, иначе его
+        # лоты пропадали из выдачи до следующего обновления. Проданные из этой копии всё равно
+        # уберёт живой опрос. Источник, который не спрашивали, — пустой список.
+        results: dict[str, list[NFTListing] | Exception] = {}
+        for s in sources.SOURCES:
+            asked = s.name in jobs
+            res = got[s.name] if asked else []
+            if s.keep_last_good:
+                res = await self._with_last_good(s.keep_last_good, s.name, collection_slug, display_name,
+                                                 res, asked)
+            results[s.name] = res
+        gg_lots = results[sources.PRIMARY.name]
+        frag = results.get("Fragment")
+        if frag is not None and not isinstance(gg_lots, Exception) and not isinstance(frag, Exception):
+            results["Fragment"] = _enrich_fragment(gg_lots, frag)
 
         all_listings: list[NFTListing] = []
-        for source, result in (("GetGems", gg_lots), ("Fragment", frag), ("Telegram", tg)):
+        for name, result in results.items():
             if isinstance(result, Exception):
-                log.warning(f"Fetcher error [{source}] ({display_name}): "
+                log.warning(f"Fetcher error [{name}] ({display_name}): "
                             f"{type(result).__name__}: {result!r}")
             else:
                 all_listings.extend(result)
@@ -450,7 +412,7 @@ def _one_card_per_gift(listings: list[NFTListing], ton_price: Decimal) -> list[N
     контракт в блокчейне, и GetGems видит тот же лот как свой). Приоритет: Fragment,
     затем Telegram, затем дешевле.
     """
-    rank = {Marketplace.FRAGMENT: 0, Marketplace.TELEGRAM: 1}
+    rank = sources.priority_of        # Fragment 0, Telegram 1, остальные 9 (sources.py)
     seen: dict[str, NFTListing] = {}
     for listing in listings:
         card = listing.name if "#" in (listing.name or "") else listing.nft_address
@@ -458,7 +420,7 @@ def _one_card_per_gift(listings: list[NFTListing], ton_price: Decimal) -> list[N
         if cur is None:
             seen[card] = listing
             continue
-        a, b = rank.get(listing.marketplace, 9), rank.get(cur.marketplace, 9)
+        a, b = rank(listing.marketplace), rank(cur.marketplace)
         if a < b or (a == b and _usd_sort_key(listing, ton_price) < _usd_sort_key(cur, ton_price)):
             seen[card] = listing
     return sorted(seen.values(), key=lambda x: _usd_sort_key(x, ton_price))

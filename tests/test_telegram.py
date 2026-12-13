@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 
 from fetchers.telegram import _to_listing, _gift_title_candidates, _norm
 from models import Marketplace
+import sources
 
 
 def _attr(kind, name):
@@ -63,11 +64,11 @@ def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redi
     async def price(*a, **k): return D("3")
     async def name(*a, **k): return "Myth Masks"
     monkeypatch.setattr(o, "_resolve_collection_name", name)
-    monkeypatch.setattr(o, "_getgems_with_twins", gg_fetch)
+    monkeypatch.setattr(sources.GetGemsSource, "fetch", gg_fetch)
     monkeypatch.setattr(orchestrator, "_fetch_ton_price", price)
-    monkeypatch.setattr(orchestrator, "get_fragment_cookies", lambda: None)
-    monkeypatch.setattr(orchestrator.telegram_market, "enabled", True)
-    monkeypatch.setattr(orchestrator.telegram_market, "get_listings", tg_fetch)
+    monkeypatch.setattr(sources, "get_fragment_cookies", lambda: None)
+    monkeypatch.setattr(sources.telegram_market, "enabled", True)
+    monkeypatch.setattr(sources.telegram_market, "get_listings", tg_fetch)
     out = asyncio.run(o._do_fetch("EQ" + "x" * 46))
     names = [(lot.name, lot.marketplace) for lot in out]
     assert names == [("Myth Mask #1", Marketplace.GETGEMS), ("Myth Mask #43880", Marketplace.TELEGRAM)]

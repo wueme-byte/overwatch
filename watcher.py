@@ -51,6 +51,7 @@ import badgifts
 import events
 import net
 import refresh
+import sources
 import watches
 from alerts_text import t
 from common import orchestrator, redis
@@ -76,7 +77,7 @@ LOT_COOLDOWN = 600                # …и прошло 10 минут с прош
 MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну слежку
 MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
 VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
-VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
+VERIFIED = sources.checked_markets()   # их лоты проверяем перед отправкой (GetGems, MRKT, Portals — sources.py)
 CUR = alertcard.CUR               # как называем монету в сообщениях (13.12: GRAM — просьба владельца)
 MODEL_LEAD_PCT = 1                # Sniper: флор модели — главная причина, только если дешевле него хотя бы на 1 %
 TG_FRESH = 300                    # с — лот маркета Telegram пишем, только если ответ маркета не старше (13.12)
@@ -662,13 +663,14 @@ def _verify_slot(now: float) -> bool:
 
 
 async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
-    """Лоты GetGems/MRKT/Portals перед отправкой проверяем по /nft/<адрес>.
+    """Лоты маркетов, которые умеют проверку (sources.checker_for: сейчас GetGems, MRKT, Portals —
+    через /nft GetGems), перед отправкой проверяем.
     → (можно писать, не прошли — продан/подорожал, не успели — лимит проверок за проход).
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
-    from firstpage import _sale_price
     ok, failed, later = [], [], []
     for lot in lots:
-        if lot.marketplace.value not in VERIFIED:
+        checker = sources.checker_for(lot.marketplace)    # кто умеет проверить лот этого маркета
+        if checker is None:
             # Telegram — без /nft, поэтому только из свежего ответа маркета (в копии лот бывает
             # старше часа и давно продан); Fragment — без проверки
             if lot.marketplace is Marketplace.TELEGRAM and time.time() - lot.fetched_at > TG_FRESH:
@@ -682,7 +684,7 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
                 later.append(lot)
                 continue
             try:
-                cache[addr] = await _sale_price(net.session(), addr)
+                cache[addr] = await checker.check(lot)
             except Exception as e:
                 log.info(f"проверка лота {addr[:10]}…: {type(e).__name__}")
                 later.append(lot)
