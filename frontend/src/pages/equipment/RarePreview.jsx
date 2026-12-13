@@ -19,8 +19,8 @@ function arc(a0, a1) {
 
 // две самые редкие категории и все остальные модели — с процентами по точному значению
 function rareTiers(rarity) {
-  // 13.12: «редкие» — только 1 % и реже, как на сервере (watch_match.RARE_MAX_PCT)
-  const values = [...new Set(Object.values(rarity).map(pct).filter(v => Number.isFinite(v) && v <= 1))].sort((a, b) => a - b)
+  // 13.12: «редкие» — только реже 3 %, как на сервере (watch_match.RARE_MAX_PCT)
+  const values = [...new Set(Object.values(rarity).map(pct).filter(v => Number.isFinite(v) && v < 3))].sort((a, b) => a - b)
   const names = v => Object.keys(rarity).filter(n => pct(rarity[n]) === v)
   const [first, second] = values
   return {
@@ -75,7 +75,7 @@ export default function RarePreview({ collection, onChange, color }) {
   if (!mine) return <div className="eq-rr-empty" style={{ '--c': color }}><span>Loading the models…</span></div>
 
   const { first, second, rest } = rareTiers(loaded.rarity)
-  if (!first) return <div className="eq-rr-empty" style={{ '--c': color }}><span>No models rarer than 1% in this collection.</span></div>
+  if (!first) return <div className="eq-rr-empty" style={{ '--c': color }}><span>No models rarer than 3% in this collection.</span></div>
 
   const total = (second?.names.length || 0) + rest || 1
   const secondSpan = second ? Math.max((second.names.length / total) * Math.PI * 2, 0.9) : 0

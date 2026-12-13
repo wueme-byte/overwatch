@@ -96,7 +96,9 @@ export default function ToolPicker({ tools, on, selected, onSelect, onClose, onC
   return (
     <div className="eq-picker" role="dialog" aria-label="Pick a tool">
       <button className="eq-picker-bg" aria-label="Close" onClick={onClose} />
-      <button className="eq-picker-x" aria-label="Close" onClick={onClose}>×</button>
+      {/* 13.12: ниже (под кнопками Telegram) и в цвете выбранного инструмента */}
+      <button className="eq-picker-x" aria-label="Close" onClick={onClose}
+        style={{ '--c': t?.color || '#ffb547' }}>×</button>
       <div className="eq-picker-body">
         {t
           ? <InfoCard t={t} isOn={on.has(t.id)} lang={lang} setLang={setLang} onConfigure={onConfigure} onTurnOff={onTurnOff} />

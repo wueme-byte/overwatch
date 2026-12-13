@@ -69,13 +69,14 @@
 .eq-picker { position: fixed; inset: 0; z-index: 50; animation: eqFade .22s ease; }
 .eq-picker-bg { position: absolute; inset: 0; border: 0; background: rgba(4,3,8,.86); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .eq-picker-x {
-  position: absolute; right: 16px; top: calc(16px + var(--tg-top, 0px)); z-index: 2; width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: 700 18px 'Manrope Variable', Manrope, sans-serif; cursor: pointer;
+  position: absolute; right: 16px; top: calc(56px + var(--tg-top, 0px)); z-index: 2; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent);
+  color: var(--c); font: 700 18px 'Manrope Variable', Manrope, sans-serif; cursor: pointer; transition: color .25s, border-color .25s, background .25s;
 }
 .eq-picker-body {
   /* поля по 20px внутри прокрутки — чтобы свечение карточки и выбранного квадрата не обрезалось */
   position: absolute; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom));
-  max-height: calc(100% - 64px - var(--tg-top, 0px)); overflow-y: auto; box-sizing: border-box;
+  max-height: calc(100% - 104px - var(--tg-top, 0px)); overflow-y: auto; box-sizing: border-box;   /* под крестиком (13.12: он ниже) */
   display: flex; flex-direction: column; gap: 12px; padding: 24px 20px 20px;
 }
 .eq-picker-hint { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #ffb547; }

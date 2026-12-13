@@ -420,8 +420,9 @@ def test_rares_and_numbers_tools(make_listing):
     assert idx3.rarest(2) == {"0.1%", "0.5%"} and idx3.rarest(1) == {"0.1%"}
     auto = {**rw, "params": {"auto": 2, "over": 30}}
     assert [x.nft_address for x in matching(auto, idx3)[0]] == ["r1"]
-    # 13.12: реже 1 % — иначе не «редкая» (Intelligence Cups: 16.7 % и 33.3 %)
+    # 13.12: реже 3 % — иначе не «редкая» (Intelligence Cups: 16.7 % и 33.3 %); 2 % — уже редкая
     assert LotIndex(lots, {"Gold": "16.7%", "Silver": "33.3%"}).rarest(2) == set()
+    assert LotIndex(lots, {"A": "2%", "B": "2.5%", "C": "3%", "D": "5%"}).rarest(2) == {"2%", "2.5%"}
     # 13.12: редкая модель, которая стоит как обычные (Lol Pops), — не находка
     flat = [lot(make_listing, "a", "7"), lot(make_listing, "b", "7"), lot(make_listing, "c", "7"),
             lot(make_listing, "i1", "7", model="Icicle"), lot(make_listing, "i2", "7.2", model="Icicle")]

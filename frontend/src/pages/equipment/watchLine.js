@@ -14,7 +14,7 @@ export function watchLine(w) {
     return `${listText(w.models || [], 'any model')} · ${w.params?.under ?? 10}%+ under its model floor`
   }
   if (w.tool === 'black') return `${w.backdrops.join(', ')} · ${w.params?.under ?? 15}%+ under other blacks`
-  if (w.tool === 'rares' && w.params?.auto) return `rarest tiers ≤ 1% · ≤ floor +${w.params?.over ?? 30}%`
+  if (w.tool === 'rares' && w.params?.auto) return `rarest tiers < 3% · ≤ floor +${w.params?.over ?? 30}%`
   if (w.tool === 'rares' && w.params?.rarities) {
     const r = w.params.rarities
     return `${r.length <= 3 ? r.join(', ') : `${r.length} rarities`} · ≤ floor +${w.params?.over ?? 30}%`

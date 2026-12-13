@@ -3,6 +3,7 @@ import { fetchCollections } from '../../api/collections'
 import useSheetDrag from '../../hooks/useSheetDrag'
 import RarePreview from './RarePreview'
 import ModelPicker from './ModelPicker'
+import Emblem from './Emblem'
 import CollectionPicker from './CollectionPicker'
 import { TOOL_INFO } from './toolInfo'
 
@@ -80,7 +81,8 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
       <div ref={sheetRef} className="eq-sheet" style={{ '--c': c }}>
         <i aria-hidden="true" style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,.2)' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+          {/* 13.12: живая эмблема, как на плитке инструмента (был старый значок из tools.js) */}
+          <Emblem t={t} size={28} live />
           <b style={{ fontSize: 20 }}>{t.name}</b>
           <span style={{ marginLeft: 'auto', font: `700 10px ${MONO}`, letterSpacing: '.12em', color: c }}>CONFIG</span>
         </div>

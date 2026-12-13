@@ -14,7 +14,7 @@ LotIndex — лоты одной коллекции, разложенные од
            Чёрных в продаже должно быть хотя бы BLACK_MIN_LOTS, иначе сравнивать не с чем.
   rares  — Rares: модель из двух самых редких категорий коллекции по проценту (params.auto = 2,
            12.12; у старых слежек — params.rarities или порог params.rarity_max / crafted),
-           и только 1 % и реже (RARE_MAX_PCT); лот не дороже флора коллекции на params.over %
+           и только реже 3 % (RARE_MAX_PCT; 13.12: было 1 % — коллекции, где самая редкая категория 2 %, оставались без Rares); лот не дороже флора коллекции на params.over %
            И дешевле других лотов своей модели хотя бы на RARE_UNDER (13.12.2026: в Lol Pops,
            Snoop Cigars редкие модели стоят как флор — без этого условия инструмент слал сотни
            лотов без всякой выгоды). Редкость — Redis nft:rarity:<коллекция>.
@@ -47,7 +47,7 @@ TOP_N = 300           # у слежки смотрим столько самых
 # подарки там в основном лежат на кошельках, флор слишком тонкий; покупать там можно.
 SELL_NET = {"GetGems": Decimal("0.98"), "MRKT": 1 / Decimal("1.02"),
             "Portals": Decimal("0.98"), "Telegram": Decimal("0.90")}
-RARE_MAX_PCT = 1.0    # Rares: «редкая» модель — 1 % и реже (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
+RARE_MAX_PCT = 3.0    # Rares: «редкая» модель — реже 3 % (решение владельца 13.12; было 1 %) (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
                       # 36 моделей из 50; у Intelligence Cups — 16.7 % и 33.3 %)
 RARE_UNDER = Decimal("0.20")    # Rares: дешевле других лотов своей модели хотя бы на 20 %
 MODEL_MIN_LOTS = 3    # Under model: столько лотов модели в продаже нужно, чтобы её флор что-то значил
@@ -95,7 +95,7 @@ class LotIndex:
         Крафтовые («Legendary»…) — не проценты, не в счёт; категории реже RARE_MAX_PCT — тоже."""
         if tiers not in self._rarest:
             pcts = {s: _pct_value(s) for s in {str(r).strip() for r in self.rarity.values()}}
-            pcts = {s: v for s, v in pcts.items() if v is not None and v <= RARE_MAX_PCT}
+            pcts = {s: v for s, v in pcts.items() if v is not None and v < RARE_MAX_PCT}
             top = sorted(set(pcts.values()))[:tiers]
             self._rarest[tiers] = {s for s, v in pcts.items() if v in top}
         return self._rarest[tiers]
