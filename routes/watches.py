@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 import catalog
-import watcher
+import watch_lots   # 13.12: не весь модуль слежки — только то, откуда она берёт лоты
 import watches
 from config.settings import settings
 from alerts_text import lang_of
@@ -174,7 +174,7 @@ async def create_watch(body: NewWatch):
             price = round(body.price, 4)
         else:
             try:
-                cheapest = await asyncio.wait_for(watcher.cheapest_now(name, models, backdrops, markets), CHEAPEST_WAIT)
+                cheapest = await asyncio.wait_for(watch_lots.cheapest_now(name, models, backdrops, markets), CHEAPEST_WAIT)
             except TimeoutError:
                 raise HTTPException(status_code=503, detail="This collection is still loading — try again in a minute") from None
             price = float(cheapest) if isinstance(cheapest, Decimal) else None

@@ -1,15 +1,17 @@
 """Фирменная карточка уведомления (alertcard.py) и отправка ею (watcher._send), 13.12.2026."""
 import asyncio
 import io
+from collections import OrderedDict
 from decimal import Decimal
 
 from PIL import Image
 
 import alertcard
+import alert_send
 import watcher
 from models import Marketplace
 from tests.test_watches import W, lot
-from watch_match import LotIndex
+from watch_match import LotIndex, context
 
 
 def _img(data: bytes) -> Image.Image:
@@ -58,8 +60,8 @@ def _capture(monkeypatch, photo_reply=None):
 
     async def no_image(url):
         return None
-    monkeypatch.setattr(watcher, "_bot_photo", bot_photo)
-    monkeypatch.setattr(watcher, "_bot", bot)
+    monkeypatch.setattr(alert_send, "_bot_photo", bot_photo)
+    monkeypatch.setattr(alert_send, "_bot", bot)
     monkeypatch.setattr(alertcard, "gift_image", no_image)
     return sent
 
@@ -189,7 +191,7 @@ def test_rares_summary_explains_itself(make_listing):
 def test_same_card_is_drawn_once_and_resent_by_file_id(make_listing, monkeypatch):
     """Шаг 6: одинаковую карточку (тот же лот и цифры) рисуем и загружаем один раз, дальше — по file_id."""
     renders, uploads, by_id = [], [], []
-    monkeypatch.setattr(watcher, "_card_ids", watcher.OrderedDict())
+    monkeypatch.setattr(alert_send, "_card_ids", OrderedDict())
 
     async def no_image(url):
         return None
@@ -208,12 +210,12 @@ def test_same_card_is_drawn_once_and_resent_by_file_id(make_listing, monkeypatch
         return {"ok": True}
     monkeypatch.setattr(alertcard, "gift_image", no_image)
     monkeypatch.setattr(alertcard, "render_lot", render)
-    monkeypatch.setattr(watcher, "_bot_photo", bot_photo)
-    monkeypatch.setattr(watcher, "_bot", bot)
+    monkeypatch.setattr(alert_send, "_bot_photo", bot_photo)
+    monkeypatch.setattr(alert_send, "_bot", bot)
 
     async def no_wait(chat_id):
         return None
-    monkeypatch.setattr(watcher, "_pace", no_wait)
+    monkeypatch.setattr(alert_send, "_pace", no_wait)
     a = lot(make_listing, "a", "9.0")
     for uid in (1, 2, 3):
         assert asyncio.run(watcher._send({**W(user_id=uid, tool="model"), "lang": "ru"}, [a]))
@@ -229,9 +231,9 @@ def test_one_chat_gets_at_most_one_message_per_second(monkeypatch):
 
     async def fake_sleep(s):
         slept.append(s)
-    monkeypatch.setattr(watcher.asyncio, "sleep", fake_sleep)
-    monkeypatch.setattr(watcher, "_chat_last", {})
-    monkeypatch.setattr(watcher, "CHAT_GAP", 1.0)
+    monkeypatch.setattr(alert_send.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(alert_send, "_chat_last", {})
+    monkeypatch.setattr(alert_send, "CHAT_GAP", 1.0)
 
     async def main():
         await watcher._pace(7)          # первому — сразу
@@ -287,13 +289,13 @@ def test_sniper_card_and_text_lead_with_the_same(make_listing):
     a = lot(make_listing, "a", "545.94")
     idx = LotIndex([a, lot(make_listing, "b", "609.96"), lot(make_listing, "c", "620")])
     w = {**W(mode="cheaper", price=546.73), "lang": "ru"}
-    big, what = watcher._headline(w, a, watcher.context(w, a, idx))
+    big, what = watcher._headline(w, a, context(w, a, idx))
     assert big == "−10.5%" and what == "от флора модели 609.96 GRAM"
     quote = watcher._caption(w, [a], idx).split("<blockquote>")[1]
     assert quote.index("от флора модели") < quote.index("Дешевле 546.73")
     # скидка к цене слежки больше, чем к модели, — она и первая
     w2 = {**W(mode="cheaper", price=700.0), "lang": "ru"}
-    assert watcher._headline(w2, a, watcher.context(w2, a, idx))[1] == "дешевле 700 GRAM"
+    assert watcher._headline(w2, a, context(w2, a, idx))[1] == "дешевле 700 GRAM"
 
 
 def test_sniper_model_floor_leads_only_when_cheaper(make_listing):
@@ -301,4 +303,4 @@ def test_sniper_model_floor_leads_only_when_cheaper(make_listing):
     a = lot(make_listing, "a", "609.96")
     idx = LotIndex([a, lot(make_listing, "b", "610"), lot(make_listing, "c", "650")])
     w = {**W(mode="cheaper", price=700.0), "lang": "ru"}
-    assert watcher._headline(w, a, watcher.context(w, a, idx))[1] == "дешевле 700 GRAM"
+    assert watcher._headline(w, a, context(w, a, idx))[1] == "дешевле 700 GRAM"

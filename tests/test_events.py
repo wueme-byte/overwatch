@@ -168,7 +168,8 @@ def _overlay(monkeypatch, make_listing, copy, puts=None, gones=None, details=Non
         return (details or {}).get(addr)
 
     monkeypatch.setattr(events, "pending", pending)
-    monkeypatch.setattr(watcher, "_lot_details", lot_details)
+    import watch_lots
+    monkeypatch.setattr(watch_lots, "_lot_details", lot_details)
     by_addr = {lot.nft_address: lot for lot in copy}
     asyncio.run(watcher._apply_events("Myth Masks", "COL", by_addr))
     return by_addr, asked

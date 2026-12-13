@@ -1,0 +1,142 @@
+"""Отправка уведомлений в Telegram (13.12.2026: вынесено из watcher.py, п.2 списка улучшений):
+Bot API, одна карточка на всех (кэш file_id), пауза между сообщениями одному человеку.
+"""
+import asyncio
+import json
+import logging
+import time
+from collections import OrderedDict
+
+import aiohttp
+
+import alertcard
+import net
+from config.settings import settings
+from models import NFTListing
+from watch_match import LotIndex
+from alert_compose import CardSpec, _buttons, _caption, _card_spec
+
+log = logging.getLogger("Watch")
+
+MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну слежку
+MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
+TG_API = "https://api.telegram.org/bot{token}/{method}"
+
+
+async def _bot(method: str, payload: dict) -> dict:
+    url = TG_API.format(token=settings.BOT_TOKEN, method=method)
+    async with net.session().post(url, json=payload) as resp:
+        return await resp.json(content_type=None)
+
+
+async def _bot_photo(payload: dict, image: bytes) -> dict:
+    """sendPhoto с картинкой из памяти (карточка alertcard): multipart, поля — как у _bot."""
+    form = aiohttp.FormData()
+    for k, v in payload.items():
+        form.add_field(k, json.dumps(v) if isinstance(v, (dict, list)) else str(v))
+    form.add_field("photo", image, filename="overwatch.jpg", content_type="image/jpeg")
+    url = TG_API.format(token=settings.BOT_TOKEN, method="sendPhoto")
+    async with net.session().post(url, data=form, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+        return await resp.json(content_type=None)
+
+
+
+
+# Одна карточка на всех (шаг 6, 13.12.2026): одинаковую картинку (тот же лот, те же цифры, тот же
+# язык) рисуем и загружаем в Telegram один раз, дальше шлём по её file_id — мгновенно и без загрузки.
+# Важно, когда за одним лотом следит много людей.
+_card_ids: "OrderedDict[str, str]" = OrderedDict()   # ключ карточки → file_id в Telegram
+CARD_IDS_MAX = 500
+
+
+async def _render(spec: CardSpec) -> bytes:
+    images = await asyncio.gather(*(alertcard.gift_image(u) for u in spec.urls))
+    for c, img in zip(spec.card.lots, images, strict=True):
+        c.image = img
+    render = alertcard.render_lot if spec.kind == "lot" else alertcard.render_summary
+    return await asyncio.to_thread(render, spec.card)
+
+
+def _remember_card(key: str, r: dict) -> None:
+    """Запомнить file_id карточки из ответа sendPhoto (берём самый крупный размер)."""
+    photos = ((r.get("result") or {}).get("photo") or [])
+    if photos:
+        _card_ids[key] = photos[-1]["file_id"]
+        _card_ids.move_to_end(key)
+        while len(_card_ids) > CARD_IDS_MAX:
+            _card_ids.popitem(last=False)
+
+
+async def _send_card(payload: dict, spec: CardSpec) -> dict:
+    """Карточка: уже загружали такую — по file_id; нет — рисуем, загружаем и запоминаем.
+    Не вышло нарисовать — {"ok": False, "error_code": 400}: отправим по-старому."""
+    fid = _card_ids.get(spec.key)
+    if fid:
+        r = await _bot("sendPhoto", {**payload, "photo": fid})
+        if r.get("ok") or r.get("error_code") != 400:
+            return r
+        _card_ids.pop(spec.key, None)          # Telegram забыл картинку — загрузим заново
+    try:
+        image = await _render(spec)
+    except Exception as e:
+        log.warning(f"карточка: {type(e).__name__}: {e!r}")
+        return {"ok": False, "error_code": 400, "description": "card not rendered"}
+    r = await _bot_photo(payload, image)
+    if r.get("ok"):
+        _remember_card(spec.key, r)
+    return r
+
+
+async def _send_plain(payload: dict, single: NFTListing | None, caption: str) -> dict:
+    """Без карточки — как до 13.12: фото лота по ссылке или просто текст."""
+    if single and single.image_url:
+        r = await _bot("sendPhoto", {**payload, "photo": single.image_url, "caption": caption})
+        if r.get("ok") or r.get("error_code") != 400:
+            return r
+    return await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
+
+
+CHAT_GAP = 1.0                     # с — одному человеку не чаще (правило Telegram: ~1 сообщение в секунду в чат)
+_chat_last: dict[int, float] = {}  # человек → когда ему последний раз писали (monotonic)
+
+
+async def _pace(chat_id: int) -> None:
+    """Подождать, если этому человеку только что писали (шаг 6: ровная отправка)."""
+    wait = CHAT_GAP - (time.monotonic() - _chat_last.get(chat_id, -CHAT_GAP))
+    if wait > 0:
+        await asyncio.sleep(wait)
+    _chat_last[chat_id] = time.monotonic()
+
+
+async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
+                checked: bool = False) -> bool:
+    """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
+    (человек заблокировал бота)."""
+    single = lots[0] if len(lots) == 1 else None
+    payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
+    caption = _caption(w, lots, idx, checked)
+    try:
+        spec = _card_spec(w, lots, idx)
+    except Exception as e:
+        log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
+        spec = None
+    await _pace(w["user_id"])
+    for attempt in range(2):
+        if spec:
+            r = await _send_card({**payload, "caption": caption}, spec)
+            if not r.get("ok") and r.get("error_code") == 400:      # карточку не взял — по-старому
+                log.warning(f"карточка слежки {w['id']} не принята: {r.get('description')}")
+                spec = None
+                r = await _send_plain(payload, single, caption)
+        else:
+            r = await _send_plain(payload, single, caption)
+        if r.get("ok"):
+            return True
+        if r.get("error_code") == 403:
+            return False
+        if r.get("error_code") == 429 and attempt == 0:
+            await asyncio.sleep(min(int((r.get("parameters") or {}).get("retry_after", 5)), 30))
+            continue
+        log.warning(f"сообщение слежки {w['id']}: {r.get('error_code')} {r.get('description')}")
+        return True
+    return True

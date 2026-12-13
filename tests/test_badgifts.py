@@ -3,6 +3,7 @@ import asyncio
 from decimal import Decimal
 
 import badgifts
+import watch_lots
 import watcher
 
 
@@ -23,8 +24,8 @@ def test_watcher_never_sees_broken_gift(monkeypatch, make_listing):
     async def nothing_hidden(redis):
         return set()
 
-    monkeypatch.setattr(watcher.orchestrator, "read_copy", copy)
-    monkeypatch.setattr(watcher, "hidden_set", nothing_hidden)
-    monkeypatch.setattr(watcher.settings, "EVENTS_LIVE", False)
-    monkeypatch.setattr(watcher, "_first_page", lambda *a: asyncio.sleep(0, result=[]))
+    monkeypatch.setattr(watch_lots.orchestrator, "read_copy", copy)
+    monkeypatch.setattr(watch_lots, "hidden_set", nothing_hidden)
+    monkeypatch.setattr(watch_lots.settings, "EVENTS_LIVE", False)
+    monkeypatch.setattr(watch_lots, "_first_page", lambda *a: asyncio.sleep(0, result=[]))
     assert [lot.name for lot in asyncio.run(watcher._lots("Myth Masks"))] == ["Myth Mask #2826"]

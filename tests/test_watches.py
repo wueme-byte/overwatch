@@ -6,6 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 import catalog
+import alert_send
+import floor_drop
 import watcher
 import watches
 from alerts_text import lang_of, t
@@ -275,7 +277,7 @@ def api(db, monkeypatch):
     async def cheapest(*a):
         return Decimal("11.80")
     monkeypatch.setattr(catalog, "collections_list", cols)
-    monkeypatch.setattr(route.watcher, "cheapest_now", cheapest)
+    monkeypatch.setattr(route.watch_lots, "cheapest_now", cheapest)
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 0)
 
 
@@ -323,7 +325,7 @@ def test_api_cheaper_uses_price_from_app(api, monkeypatch):
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
     async def boom(*a):
         raise AssertionError("не должен искать сам")
-    monkeypatch.setattr(route.watcher, "cheapest_now", boom)
+    monkeypatch.setattr(route.watch_lots, "cheapest_now", boom)
     w = asyncio.run(route.create_watch(route.NewWatch(mode="cheaper", price=546.73, collection="Myth Masks", markets=["GetGems"])))
     assert w["price"] == 546.73
 
@@ -334,7 +336,7 @@ def test_api_cheaper_does_not_hang(api, monkeypatch):
     monkeypatch.setattr(route, "CHEAPEST_WAIT", 0.05)
     async def slow(*a):
         await asyncio.sleep(5)
-    monkeypatch.setattr(route.watcher, "cheapest_now", slow)
+    monkeypatch.setattr(route.watch_lots, "cheapest_now", slow)
     with pytest.raises(HTTPException) as e:
         asyncio.run(route.create_watch(route.NewWatch(mode="cheaper", collection="Myth Masks", markets=["GetGems"])))
     assert e.value.status_code == 503 and watches.of_user(7) == []
@@ -360,7 +362,7 @@ def test_weekly_report_once_on_sunday(db, monkeypatch):
     async def fake_bot(method, payload):
         sent.append(payload["text"])
         return {"ok": True}
-    monkeypatch.setattr(watcher, "_bot", fake_bot)
+    monkeypatch.setattr(alert_send, "_bot", fake_bot)
     from datetime import datetime
     sunday_noon = datetime(2026, 12, 13, 13, 0, tzinfo=watcher.KYIV).timestamp()   # воскресенье, 13:00
     monday = sunday_noon + 86400
@@ -457,14 +459,14 @@ def test_floor_break_event():
 
 def test_floor_history_survives_restart(db, monkeypatch):
     """12.12: история флора — в базе; после перезапуска Floor drop видит падение сразу."""
-    monkeypatch.setattr(watcher, "_floors", {})
+    monkeypatch.setattr(floor_drop, "_floors", {})
     for ts, f in ((1000, "10"), (1030, "9.9"), (1100, "10.2"), (2300, "9.6"), (3400, "9.0")):
         if watcher._note_floor("Plush Pepes", Decimal(f), ts):
             watches.floor_add("Plush Pepes", float(f), ts)
     assert len(watches.floors_since(0)["Plush Pepes"]) == 4            # 1030 — раньше минуты, пропущен
-    monkeypatch.setattr(watcher, "_floors", {})                         # «перезапуск»: память пуста
+    monkeypatch.setattr(floor_drop, "_floors", {})                         # «перезапуск»: память пуста
     assert watcher.load_floors(now=3400) == 1
-    assert watcher.dip_event(watcher._floors["Plush Pepes"], 3600, 10, 3400) == (Decimal("10.2"), Decimal("9"))
+    assert watcher.dip_event(floor_drop._floors["Plush Pepes"], 3600, 10, 3400) == (Decimal("10.2"), Decimal("9"))
     watches.prune(now=1100 + watches.FLOOR_KEEP + 1)                    # старше суток — удаляется
     assert [ts for ts, _ in watches.floors_since(0)["Plush Pepes"]] == [2300, 3400]
 

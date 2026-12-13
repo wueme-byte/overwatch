@@ -3,6 +3,7 @@ import asyncio
 import math
 
 import refresh
+import watch_lots
 import watcher
 
 
@@ -31,8 +32,8 @@ def test_deep_tools_get_fresher_copies():
 
 
 def test_watcher_asks_refresh_only_when_older_than_its_interval(monkeypatch):
-    monkeypatch.setattr(watcher, "_sizes", {"Old": 500, "Young": 500})
-    monkeypatch.setattr(watcher, "_refreshing", {})
+    monkeypatch.setattr(watch_lots, "_sizes", {"Old": 500, "Young": 500})
+    monkeypatch.setattr(watch_lots, "_refreshing", {})
     ages = {"Old": 10_000.0, "Young": 5.0}
 
     async def age(name):
@@ -42,7 +43,7 @@ def test_watcher_asks_refresh_only_when_older_than_its_interval(monkeypatch):
     async def fake_refresh(name, every):
         asked.append(name)
     monkeypatch.setattr(watcher.orchestrator, "copy_age", age)
-    monkeypatch.setattr(watcher, "_refresh", fake_refresh)
+    monkeypatch.setattr(watch_lots, "_refresh", fake_refresh)
 
     async def main():
         await watcher._refresh_due({"Old": [{"tool": "rares"}], "Young": [{"tool": "rares"}]})

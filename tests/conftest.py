@@ -83,6 +83,6 @@ def no_real_http(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_chat_pause(monkeypatch):
-    """Пауза между сообщениями одному человеку (watcher.CHAT_GAP) в тестах не нужна — тест паузы включает её сам."""
-    import watcher
-    monkeypatch.setattr(watcher, "CHAT_GAP", 0.0)
+    """Пауза между сообщениями одному человеку (alert_send.CHAT_GAP) в тестах не нужна — тест паузы включает её сам."""
+    import alert_send
+    monkeypatch.setattr(alert_send, "CHAT_GAP", 0.0)
