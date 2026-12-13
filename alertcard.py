@@ -20,8 +20,11 @@
 import io
 import json
 import logging
+import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 import aiohttp
 from PIL import Image, ImageDraw, ImageFont
@@ -33,9 +36,16 @@ log = logging.getLogger("AlertCard")
 FONTS = Path(__file__).parent / "assets" / "fonts"
 S = 1080                      # сторона карточки, px
 M = 54                        # поля
+CUR = "GRAM"          # монета в сообщениях и на карточках (13.12.2026, владелец: везде GRAM вместо TON)
+CUR_LOGO = Path(__file__).parent / "assets" / "gram.png"   # логотип монеты рядом с «GRAM» (нет файла — только слово)
+_cur_logo: dict[int, Image.Image | None] = {}
 CARD_LANGS = {"en", "ru", "tr"}
 GIFT_TIMEOUT = 6              # с — ждать картинку подарка
 GIFT_MAX_BYTES = 3_000_000
+ALT = "alt:"                  # заглушка «своей картинки у лота нет — найти» (alt_ref: «alt:<подарок>|<модель>»)
+MODEL_PNG = "https://cdn.changes.tg/gifts/models/{gift}/png/{model}.png"   # модель 1024 px, фон прозрачный
+_tme_urls: OrderedDict[str, str | None] = OrderedDict()   # имя подарка → og:image со страницы t.me
+TME_URLS_MAX = 2000
 
 # id → (имя на карточке, цвет, значок в подписи). Цвета — как у плиток в приложении
 # (frontend/src/pages/equipment/tools.js), чтобы инструмент узнавался и там, и тут.
@@ -43,7 +53,7 @@ TOOLS = {
     "sniper":  ("SNIPER", "#34e07a", "🎯"),
     "model":   ("UNDER MODEL", "#38bdf8", "📐"),
     "arb":     ("ARBITRAGE", "#facc15", "⚖️"),
-    "rares":   ("RARES", "#e879f9", "💎"),
+    "rares":   ("RARES", "#e879f9", "✨"),   # 13.12: 💎 теперь у цены
     "black":   ("BLACK HUNTER", "#e8efe9", "🖤"),
     "dip":     ("FLOOR DROP", "#f87171", "📉"),
     "numbers": ("NUMBERS", "#fb923c", "🔢"),
@@ -218,11 +228,33 @@ def _gift(img, d, gift: Image.Image | None, x, y, size, color, radius=40):
     d.rounded_rectangle((x - 2, y - 2, x + size + 2, y + size + 2), radius + 2, outline=(*color, 140), width=3)
 
 
-def _price_row(d, price: str, market: str, y: int):
+def _logo(h: int) -> Image.Image | None:
+    """Логотип монеты высотой h (кэш по размеру); файла нет — None."""
+    if h not in _cur_logo:
+        try:
+            src = Image.open(CUR_LOGO).convert("RGBA")
+            _cur_logo[h] = src.resize((round(src.width * h / src.height), h), Image.LANCZOS)
+        except (OSError, ValueError):
+            _cur_logo[h] = None
+    return _cur_logo[h]
+
+
+def _currency(img, d, x: float, y: float, size: int, fill) -> None:
+    """Логотип монеты и «GRAM» (13.12.2026: логотип рядом со словом — просьба владельца)."""
+    f = chakra(size)
+    logo = _logo(round(size * 0.9))
+    if logo is not None:
+        top = round(y + (f.getbbox(CUR)[1] + f.getbbox(CUR)[3]) / 2 - logo.height / 2)
+        img.paste(logo, (round(x), top), logo)
+        x += logo.width + size * 0.2
+    d.text((x, y), CUR, font=f, fill=fill)
+
+
+def _price_row(img, d, price: str, market: str, y: int):
     fp = _fit(d, price, (150, 130, 110, 96), S - 2 * M - 360)
     d.text((M, y), price, font=fp, fill=(255, 255, 255))
     px = M + d.textlength(price, font=fp) + 24
-    d.text((px, y + fp.size - 70), "TON", font=chakra(54), fill=(255, 255, 255, 140))
+    _currency(img, d, px, y + fp.size - 70, 54, (255, 255, 255, 140))
     mk = market.upper()
     fm = mono(34)
     _spaced(d, (S - M - _spaced_len(d, mk, fm, 6), y + fp.size - 52), mk, fm, (255, 255, 255, 160), 6)
@@ -275,7 +307,7 @@ def render_lot(card: Card) -> bytes:
     gx, gy, gs = S - M - 500, 176, 500
     _gift(img, d, lot.image, gx, gy, gs, color)
     _left_column(d, lot, lot.number, M, gx - M - 30)
-    _price_row(d, lot.price, lot.market, 720)
+    _price_row(img, d, lot.price, lot.market, 720)
     _badge(d, card, color)
     return _out(img)
 
@@ -304,8 +336,8 @@ def render_summary(card: Card) -> bytes:
                stroke_width=3, stroke_fill=(0, 0, 0, 170))
         fp = _fit(d, lot.price, (54, 48, 42), S // 2 - M - 100)
         d.text((x, y + tile + 10), lot.price, font=fp, fill=(255, 255, 255))
-        d.text((x + d.textlength(lot.price, font=fp) + 10, y + tile + 10 + fp.size - 30), "TON",
-               font=chakra(26), fill=(255, 255, 255, 140))
+        _currency(img, d, x + d.textlength(lot.price, font=fp) + 10, y + tile + 10 + fp.size - 30, 26,
+                  (255, 255, 255, 140))
         if lot.note:
             note = _wrap(d, lot.note, manrope(26, 650), S // 2 - M - 20, max_lines=1)[0]
             d.text((x, y + tile + 72), note, font=manrope(26, 650), fill=(255, 255, 255, 180))
@@ -334,15 +366,52 @@ def render_dip(card: Card, was: str, now: str, points: list[float]) -> bytes:
         d.polygon([*pts, (x1, y1), (x0, y1)], fill=(*color, 40))
         d.line(pts, fill=color, width=5, joint="curve")
         d.ellipse((pts[-1][0] - 10, pts[-1][1] - 10, pts[-1][0] + 10, pts[-1][1] + 10), fill=color)
-    _price_row(d, lot.price, lot.market, 720)
+    _price_row(img, d, lot.price, lot.market, 720)
     _badge(d, card, color)
     return _out(img)
 
 
 # ── картинка подарка ────────────────────────────────────────────────────
 
+def alt_ref(name: str | None, model: str | None) -> str | None:
+    """У лота своей картинки нет (маркет Telegram; 13.12.2026: у Floor drop была пустая рамка,
+    Fragment серверу отвечает 403). Найдём: картинка модели (cdn.changes.tg, крупная), не вышло —
+    превью со страницы t.me/nft (160 px). Без номера — None."""
+    return f"{ALT}{name}|{model or ''}" if name and "#" in name else None
+
+
+async def _tme_image_url(name: str) -> str | None:
+    """og:image со страницы t.me/nft/<подарок>; запоминаем — одна страница на подарок."""
+    if name in _tme_urls:
+        return _tme_urls[name]
+    from giftnames import tme_slug
+    url = None
+    try:
+        async with net.session().get(f"https://t.me/nft/{tme_slug(name)}", headers=net.BROWSER_UA,
+                                     timeout=aiohttp.ClientTimeout(total=GIFT_TIMEOUT)) as r:
+            if r.status == 200:
+                m = re.search(r'og:image"\s+content="(https://[^"]+)"', await r.text())
+                url = m.group(1) if m else None
+    except Exception as e:
+        log.warning(f"страница t.me {name}: {type(e).__name__}")
+        return None                      # сбой сети — не запоминаем, спросим в следующий раз
+    _tme_urls[name] = url
+    while len(_tme_urls) > TME_URLS_MAX:
+        _tme_urls.popitem(last=False)
+    return url
+
+
 async def gift_image(url: str | None) -> Image.Image | None:
-    """Картинка подарка с CDN маркета; не вышло — None (карточка нарисует пустую рамку)."""
+    """Картинка подарка с CDN маркета (или со страницы t.me — tme_ref); не вышло — None
+    (карточка нарисует пустую рамку)."""
+    if url and url.startswith(ALT):
+        name, _, model = url[len(ALT):].partition("|")
+        if model:
+            gift = name.split(" #")[0]
+            img = await gift_image(MODEL_PNG.format(gift=quote(gift), model=quote(model)))
+            if img is not None:
+                return img
+        url = await _tme_image_url(name)
     if not url or not url.startswith("https://"):
         return None
     try:
@@ -361,7 +430,7 @@ async def gift_image(url: str | None) -> Image.Image | None:
                     return None
         img = Image.open(io.BytesIO(bytes(data)))
         img.load()
-        return img
+        return img.convert("RGBA") if img.mode == "P" else img   # картинка модели: палитра с прозрачностью
     except Exception as e:
         log.warning(f"картинка подарка {url[:60]}…: {type(e).__name__}: {e!r}")
         return None

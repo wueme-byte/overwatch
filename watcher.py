@@ -77,6 +77,8 @@ MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну �
 MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
 VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
 VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
+CUR = alertcard.CUR               # как называем монету в сообщениях (13.12: GRAM — просьба владельца)
+MODEL_LEAD_PCT = 1                # Sniper: флор модели — главная причина, только если дешевле него хотя бы на 1 %
 TG_FRESH = 300                    # с — лот маркета Telegram пишем, только если ответ маркета не старше (13.12)
 PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 25           # с на одну коллекцию — медленная не держит остальных (её загрузка
@@ -380,6 +382,17 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
     return t(lang, "new_listing")
 
 
+def _model_leads(w: dict, lot: NFTListing, ctx: dict) -> bool:
+    """Sniper: скидка к флору модели больше, чем к цене слежки, — она и главная (13.12.2026: на
+    карточке было «−0.1% дешевле 546.73», а в тексте ниже «−10.5% от флора модели» — разное)."""
+    if w.get("tool", "sniper") != "sniper" or "vs_model" not in ctx or ctx["vs_model"][0] > -MODEL_LEAD_PCT:
+        return False                            # почти как флор модели («−0.0%») — не выгода, не главное
+    if w.get("mode") == "cheaper" and w.get("price"):
+        was = Decimal(str(w["price"]))
+        return ctx["vs_model"][0] < (lot.price_ton - was) / was * 100
+    return True
+
+
 def _why(w: dict, ctx: dict) -> str:
     """Строка «почему это интересно» (шаг 7): у поиска — флор модели и сколько таких в продаже,
     у Model floor — сколько таких в продаже (флор уже в условии)."""
@@ -427,10 +440,13 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         bg = lot.attributes.get("Backdrop")
         model = (alertcard.model_emoji(w["collection"], lot.model) + f"<b>{html.escape(lot.model)}</b>"
                  if lot.model else f"<b>{html.escape(lot.name)}</b>")
-        reasons = [x for x in (_condition(w, lot, ctx), _why(w, ctx)) if x]
+        reasons = [_condition(w, lot, ctx), _why(w, ctx)]
+        if _model_leads(w, lot, ctx):
+            reasons.reverse()                       # главная причина — первой, как на карточке
+        reasons = [x for x in reasons if x]
         blocks = [head,
                   model + (f" · {html.escape(bg)}" if bg else "") + (f"\n{html.escape(lot.name)}" if lot.model else ""),
-                  f"💰 <b>{_num(lot.price_ton)} TON</b> · {lot.marketplace.value}"]
+                  f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
         if checked:
@@ -447,7 +463,7 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         n = number_of(lot)
         what = html.escape(lot.model or lot.name) + (f" {html.escape(str(r))}" if r else "") + (f" · #{n}" if n else "")
         rows.append(f"{alertcard.model_emoji(w['collection'], lot.model)}{what}"
-                    f" — <b>{_num(lot.price_ton)} TON</b> · {lot.marketplace.value}")
+                    f" — <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}")
     blocks.append("<blockquote>" + "\n".join(rows) + "</blockquote>"
                   + (f"\n{t(lang, 'more', n=len(lots) - 5)}" if len(lots) > 5 else ""))
     return "\n\n".join(blocks)
@@ -474,6 +490,9 @@ def _headline(w: dict, lot: NFTListing, ctx: dict) -> tuple[str, str]:
         n = number_of(lot)
         p = Decimal(str((w.get("params") or {}).get("max_price") or 0))
         return (f"#{n}" if n else "#"), t(lang, "card_number", p=_num(p))
+    if _model_leads(w, lot, ctx):
+        pct, floor = ctx["vs_model"]
+        return _pct(pct), t(lang, "card_model", floor=_num(floor))
     if tool == "sniper" and w.get("mode") == "cheaper" and w.get("price"):
         was = Decimal(str(w["price"]))
         return _pct((lot.price_ton - was) / was * 100), t(lang, "card_cheaper", was=_num(was))
@@ -532,7 +551,7 @@ def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> CardSpe
         title = t(w.get("lang"), "card_new_many", n=len(lots)) if words else ""
         kind, card = "summary", alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "",
                                                cards, total=len(lots), title=title)
-    urls = [lot.image_url for lot in shown]
+    urls = [lot.image_url or alertcard.alt_ref(lot.name, lot.model) for lot in shown]   # у лотов Telegram своей нет
     key = hashlib.sha1(repr((kind, card, urls)).encode()).hexdigest()
     return CardSpec(key, kind, card, urls)
 
@@ -779,7 +798,7 @@ async def _dip_card(w: dict, name: str, idx: LotIndex, peak: Decimal, cur: Decim
         if not idx.lots:
             return None
         lot = idx.lots[0]
-        image = await alertcard.gift_image(lot.image_url)
+        image = await alertcard.gift_image(lot.image_url or alertcard.alt_ref(lot.name, lot.model))
         points = [float(f) for ts, f in _floors.get(name, []) if now - ts <= window]
         words = (w.get("lang") or "en") in alertcard.CARD_LANGS
         what = t(w.get("lang"), "card_dip", window=t(w.get("lang"), f"w{window}")) if words else ""

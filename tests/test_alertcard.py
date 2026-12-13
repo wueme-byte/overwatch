@@ -7,6 +7,7 @@ from PIL import Image
 
 import alertcard
 import watcher
+from models import Marketplace
 from tests.test_watches import W, lot
 from watch_match import LotIndex
 
@@ -101,12 +102,12 @@ def test_headlines_per_tool(make_listing):
 
     def ru(**kw):
         return {**W(**kw), "lang": "ru"}
-    assert watcher._headline(ru(mode="cheaper", price=10.0), a, {}) == ("−10.0%", "дешевле 10 TON")
+    assert watcher._headline(ru(mode="cheaper", price=10.0), a, {}) == ("−10.0%", "дешевле 10 GRAM")
     assert watcher._headline(ru(tool="model"), a, {"vs_model": (Decimal("-19"), Decimal("29.5"))}) \
-        == ("−19.0%", "от флора модели 29.5 TON")
+        == ("−19.0%", "от флора модели 29.5 GRAM")
     assert watcher._headline(ru(tool="arb"), a, {"arb": ("Portals", Decimal("12"), Decimal("11.6"))}) \
         == ("+11.6%", "продажа на Portals, после комиссий")
-    assert watcher._headline(ru(tool="numbers", params={"max_price": 200}), a, {})[1] == "ваш максимум 200 TON"
+    assert watcher._headline(ru(tool="numbers", params={"max_price": 200}), a, {})[1] == "не выше заданной цены — 200 GRAM"
     assert watcher._headline(ru(), a, {}) == ("NEW", "новый лот")
 
 
@@ -151,7 +152,7 @@ def test_model_emoji_before_the_model(make_listing, monkeypatch):
     a = lot(make_listing, "a", "9.0")                          # модель Pink Crush, фон Black
     cap = watcher._caption({**W(), "lang": "en"}, [a])
     assert '<tg-emoji emoji-id="555">🎁</tg-emoji> <b>Pink Crush</b> · Black\nMyth Mask #a' in cap
-    assert "💰 <b>9 TON</b> · Portals" in cap and "<blockquote>" in cap
+    assert "💎 <b>9 GRAM</b> · Portals" in cap and "<blockquote>" in cap
     many = watcher._caption({**W(), "lang": "en"}, [a, lot(make_listing, "b", "9.5", model="Other")])
     assert '<blockquote><tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush — ' in many and "\nOther — " in many
     assert alertcard.model_emoji("Myth Masks", None) == ""
@@ -178,7 +179,7 @@ def test_rares_summary_explains_itself(make_listing):
     cap = watcher._caption({**W(tool="rares"), "lang": "ru"}, [a, b], idx=idx)
     assert "Новых лотов: 2" in cap
     assert "🔹 Самые редкие модели: Uncle Sam 0.5%, Stan Lee 0.6%" in cap
-    assert "Stan Lee 0.6% · #1 — <b>9 TON</b>" in cap
+    assert "Stan Lee 0.6% · #1 — <b>9 GRAM</b>" in cap
     assert watcher._criterion({**W(tool="rares"), "lang": "ru"}, idx) == "самые редкие: Uncle Sam 0.5%, Stan Lee 0.6%"
     _img(alertcard.render_summary(alertcard.Card("rares", "", "самые редкие: Uncle Sam 0.5%", [
         _lot(None, note="Stan Lee · 0.6%"), _lot(None, note="Uncle Sam · 0.5%")], total=59,
@@ -238,3 +239,66 @@ def test_one_chat_gets_at_most_one_message_per_second(monkeypatch):
         await watcher._pace(7)          # тому же — подождать до секунды
     asyncio.run(main())
     assert len(slept) == 1 and 0 < slept[0] <= watcher.CHAT_GAP
+
+
+def test_telegram_lot_gets_a_picture(make_listing, monkeypatch):
+    """13.12: у лотов маркета Telegram своей картинки нет — картинка модели, иначе превью с t.me
+    (у Floor drop была пустая рамка)."""
+    assert alertcard.alt_ref("Electric Skull #5125", "Clockwork") == "alt:Electric Skull #5125|Clockwork"
+    assert alertcard.alt_ref("Electric Skull", "Clockwork") is None and alertcard.alt_ref(None, None) is None
+    a = make_listing(name="Electric Skull #5125", image_url=None, model="Clockwork", marketplace=Marketplace.TELEGRAM)
+    assert watcher._card_spec({**W(), "lang": "ru"}, [a], LotIndex([a])).urls == ["alt:Electric Skull #5125|Clockwork"]
+    tried, pages = [], []
+    real = alertcard.gift_image
+
+    async def fake(url):
+        if url.startswith("https://cdn.changes.tg"):
+            tried.append(url)
+            return None                                   # модели нет — идём на t.me
+        return await real(url)
+
+    async def page(name):
+        pages.append(name)
+        return None
+    monkeypatch.setattr(alertcard, "gift_image", fake)
+    monkeypatch.setattr(alertcard, "_tme_image_url", page)
+    assert asyncio.run(real("alt:Electric Skull #5125|Clockwork")) is None
+    assert tried == ["https://cdn.changes.tg/gifts/models/Electric%20Skull/png/Clockwork.png"]
+    assert pages == ["Electric Skull #5125"]
+
+
+def test_currency_logo_next_to_gram(tmp_path, monkeypatch):
+    """13.12: логотип монеты рядом с «GRAM»; файла нет — только слово, карточка рисуется."""
+    logo = tmp_path / "gram.png"
+    Image.new("RGBA", (64, 64), (0, 136, 204, 255)).save(logo)
+    card = alertcard.Card("sniper", "NEW", "новый лот", [alertcard.Lot("Myth Masks", "#1", "Pink Crush", "Black", "12.5", "MRKT", None)])
+    monkeypatch.setattr(alertcard, "_cur_logo", {})
+    monkeypatch.setattr(alertcard, "CUR_LOGO", tmp_path / "missing.png")
+    without = _img(alertcard.render_lot(card))
+    monkeypatch.setattr(alertcard, "_cur_logo", {})
+    monkeypatch.setattr(alertcard, "CUR_LOGO", logo)
+    with_logo = _img(alertcard.render_lot(card))
+    assert without.size == with_logo.size == (1080, 1080)
+    assert list(without.getdata()) != list(with_logo.getdata())     # логотип нарисован
+
+
+def test_sniper_card_and_text_lead_with_the_same(make_listing):
+    """13.12: карточка «−0.1% дешевле 546.73», а текст «−10.5% от флора модели» — теперь оба с большей выгоды."""
+    a = lot(make_listing, "a", "545.94")
+    idx = LotIndex([a, lot(make_listing, "b", "609.96"), lot(make_listing, "c", "620")])
+    w = {**W(mode="cheaper", price=546.73), "lang": "ru"}
+    big, what = watcher._headline(w, a, watcher.context(w, a, idx))
+    assert big == "−10.5%" and what == "от флора модели 609.96 GRAM"
+    quote = watcher._caption(w, [a], idx).split("<blockquote>")[1]
+    assert quote.index("от флора модели") < quote.index("Дешевле 546.73")
+    # скидка к цене слежки больше, чем к модели, — она и первая
+    w2 = {**W(mode="cheaper", price=700.0), "lang": "ru"}
+    assert watcher._headline(w2, a, watcher.context(w2, a, idx))[1] == "дешевле 700 GRAM"
+
+
+def test_sniper_model_floor_leads_only_when_cheaper(make_listing):
+    """13.12: «−0.0% от флора модели 610» на карточке — не выгода; главной остаётся цена слежки."""
+    a = lot(make_listing, "a", "609.96")
+    idx = LotIndex([a, lot(make_listing, "b", "610"), lot(make_listing, "c", "650")])
+    w = {**W(mode="cheaper", price=700.0), "lang": "ru"}
+    assert watcher._headline(w, a, watcher.context(w, a, idx))[1] == "дешевле 700 GRAM"

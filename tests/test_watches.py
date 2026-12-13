@@ -529,7 +529,7 @@ def test_new_rares_and_black_messages(make_listing):
     assert "редкость 0.5%" in cap and "−45.0% от флора модели 100" in cap.replace("-", "−")
     assert "+29.1% от флора коллекции 42.6" in cap
     big, what = watcher._headline(rw, k, context(rw, k, idx))
-    assert big == "−45.0%" and what == "редкость 0.5% · от флора модели 100 TON"
+    assert big == "−45.0%" and what == "редкость 0.5% · от флора модели 100 GRAM"
     blacks = [lot(make_listing, n, p, bg="Black") for n, p in (("x", "28"), ("y", "33.1"), ("z", "34"), ("q", "40"))]
     bidx = LotIndex(blacks)
     bw = {**W(tool="black", mode="tool", backdrops=[], params={"under": 15}), "lang": "ru"}
