@@ -35,8 +35,9 @@ import asyncio
 import html
 import json
 import logging
+import hashlib
 import time
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -412,27 +413,77 @@ def _criterion(w: dict, idx: LotIndex | None) -> str:
     return t(lang, f"card_crit_{tool}") if tool in ("sniper", "model", "arb", "black") else ""
 
 
-async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> bytes | None:
-    """Фирменная карточка (alertcard). Любая ошибка — None: сообщение уйдёт по-старому."""
-    try:
-        shown = lots[:4]
-        images = await asyncio.gather(*(alertcard.gift_image(lot.image_url) for lot in shown))
-        cards = [_card_lot(w, lot, img) for lot, img in zip(shown, images, strict=True)]
-        words = (w.get("lang") or "en") in alertcard.CARD_LANGS
-        if len(lots) == 1:
-            big, what = _headline(w, lots[0], context(w, lots[0], idx) if idx else {})
-            card = alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards)
-            return await asyncio.to_thread(alertcard.render_lot, card)
+# Одна карточка на всех (шаг 6, 13.12.2026): одинаковую картинку (тот же лот, те же цифры, тот же
+# язык) рисуем и загружаем в Telegram один раз, дальше шлём по её file_id — мгновенно и без загрузки.
+# Важно, когда за одним лотом следит много людей.
+_card_ids: "OrderedDict[str, str]" = OrderedDict()   # ключ карточки → file_id в Telegram
+CARD_IDS_MAX = 500
+
+
+@dataclass
+class CardSpec:
+    key: str                  # одинаковый ключ — одинаковая картинка
+    kind: str                 # "lot" | "summary"
+    card: alertcard.Card      # без картинок подарков (их качаем, только если рисуем)
+    urls: list
+
+
+def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> CardSpec:
+    """Что будет на карточке — без рисования и без скачивания картинок."""
+    shown = lots[:4]
+    cards = [_card_lot(w, lot, None) for lot in shown]
+    words = (w.get("lang") or "en") in alertcard.CARD_LANGS
+    if len(lots) == 1:
+        big, what = _headline(w, lots[0], context(w, lots[0], idx) if idx else {})
+        kind, card = "lot", alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards)
+    else:
         for lot, c in zip(shown, cards, strict=True):
             r = idx.rarity.get(lot.model or "") if idx else None
             c.note = f"{lot.model} · {r}" if lot.model and r else (lot.model or "")
         title = t(w.get("lang"), "card_new_many", n=len(lots)) if words else ""
-        card = alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "", cards,
-                              total=len(lots), title=title)
-        return await asyncio.to_thread(alertcard.render_summary, card)
+        kind, card = "summary", alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "",
+                                               cards, total=len(lots), title=title)
+    urls = [lot.image_url for lot in shown]
+    key = hashlib.sha1(repr((kind, card, urls)).encode()).hexdigest()
+    return CardSpec(key, kind, card, urls)
+
+
+async def _render(spec: CardSpec) -> bytes:
+    images = await asyncio.gather(*(alertcard.gift_image(u) for u in spec.urls))
+    for c, img in zip(spec.card.lots, images, strict=True):
+        c.image = img
+    render = alertcard.render_lot if spec.kind == "lot" else alertcard.render_summary
+    return await asyncio.to_thread(render, spec.card)
+
+
+def _remember_card(key: str, r: dict) -> None:
+    """Запомнить file_id карточки из ответа sendPhoto (берём самый крупный размер)."""
+    photos = ((r.get("result") or {}).get("photo") or [])
+    if photos:
+        _card_ids[key] = photos[-1]["file_id"]
+        _card_ids.move_to_end(key)
+        while len(_card_ids) > CARD_IDS_MAX:
+            _card_ids.popitem(last=False)
+
+
+async def _send_card(payload: dict, spec: CardSpec) -> dict:
+    """Карточка: уже загружали такую — по file_id; нет — рисуем, загружаем и запоминаем.
+    Не вышло нарисовать — {"ok": False, "error_code": 400}: отправим по-старому."""
+    fid = _card_ids.get(spec.key)
+    if fid:
+        r = await _bot("sendPhoto", {**payload, "photo": fid})
+        if r.get("ok") or r.get("error_code") != 400:
+            return r
+        _card_ids.pop(spec.key, None)          # Telegram забыл картинку — загрузим заново
+    try:
+        image = await _render(spec)
     except Exception as e:
-        log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
-        return None
+        log.warning(f"карточка: {type(e).__name__}: {e!r}")
+        return {"ok": False, "error_code": 400, "description": "card not rendered"}
+    r = await _bot_photo(payload, image)
+    if r.get("ok"):
+        _remember_card(spec.key, r)
+    return r
 
 
 async def _send_plain(payload: dict, single: NFTListing | None, caption: str) -> dict:
@@ -444,6 +495,18 @@ async def _send_plain(payload: dict, single: NFTListing | None, caption: str) ->
     return await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
 
 
+CHAT_GAP = 1.0                     # с — одному человеку не чаще (правило Telegram: ~1 сообщение в секунду в чат)
+_chat_last: dict[int, float] = {}  # человек → когда ему последний раз писали (monotonic)
+
+
+async def _pace(chat_id: int) -> None:
+    """Подождать, если этому человеку только что писали (шаг 6: ровная отправка)."""
+    wait = CHAT_GAP - (time.monotonic() - _chat_last.get(chat_id, -CHAT_GAP))
+    if wait > 0:
+        await asyncio.sleep(wait)
+    _chat_last[chat_id] = time.monotonic()
+
+
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
                 checked: bool = False) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
@@ -451,13 +514,18 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
     caption = _caption(w, lots, idx, checked)
-    card = await _card(w, lots, idx)
+    try:
+        spec = _card_spec(w, lots, idx)
+    except Exception as e:
+        log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
+        spec = None
+    await _pace(w["user_id"])
     for attempt in range(2):
-        if card:
-            r = await _bot_photo({**payload, "caption": caption}, card)
+        if spec:
+            r = await _send_card({**payload, "caption": caption}, spec)
             if not r.get("ok") and r.get("error_code") == 400:      # карточку не взял — по-старому
                 log.warning(f"карточка слежки {w['id']} не принята: {r.get('description')}")
-                card = None
+                spec = None
                 r = await _send_plain(payload, single, caption)
         else:
             r = await _send_plain(payload, single, caption)
@@ -651,6 +719,7 @@ async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
             f"<blockquote>{t(lang, 'dip_line', was=_num(peak), now=_num(cur))}</blockquote>")
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, None)}
     card = await _dip_card(w, name, idx, peak, cur, pct, window, now)
+    await _pace(w["user_id"])
     r = await _bot_photo({**payload, "caption": text}, card) if card else {"ok": False, "error_code": 400}
     if not r.get("ok") and r.get("error_code") == 400:          # без карточки — текстом, как раньше
         r = await _bot("sendMessage", {**payload, "text": text})

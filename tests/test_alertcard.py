@@ -184,3 +184,58 @@ def test_rares_summary_explains_itself(make_listing):
     _img(alertcard.render_summary(alertcard.Card("rares", "", "самые редкие: Uncle Sam 0.5%", [
         _lot(None, note="Stan Lee · 0.6%"), _lot(None, note="Uncle Sam · 0.5%")], total=59,
         title="Сейчас в продаже · 59")))
+
+
+def test_same_card_is_drawn_once_and_resent_by_file_id(make_listing, monkeypatch):
+    """Шаг 6: одинаковую карточку (тот же лот и цифры) рисуем и загружаем один раз, дальше — по file_id."""
+    renders, uploads, by_id = [], [], []
+    monkeypatch.setattr(watcher, "_card_ids", watcher.OrderedDict())
+
+    async def no_image(url):
+        return None
+    real_render = alertcard.render_lot
+
+    def render(card):
+        renders.append(1)
+        return real_render(card)
+
+    async def bot_photo(payload, image):
+        uploads.append(payload["chat_id"])
+        return {"ok": True, "result": {"photo": [{"file_id": "small"}, {"file_id": "BIG"}]}}
+
+    async def bot(method, payload):
+        by_id.append((payload["chat_id"], payload["photo"]))
+        return {"ok": True}
+    monkeypatch.setattr(alertcard, "gift_image", no_image)
+    monkeypatch.setattr(alertcard, "render_lot", render)
+    monkeypatch.setattr(watcher, "_bot_photo", bot_photo)
+    monkeypatch.setattr(watcher, "_bot", bot)
+
+    async def no_wait(chat_id):
+        return None
+    monkeypatch.setattr(watcher, "_pace", no_wait)
+    a = lot(make_listing, "a", "9.0")
+    for uid in (1, 2, 3):
+        assert asyncio.run(watcher._send({**W(user_id=uid, tool="model"), "lang": "ru"}, [a]))
+    assert len(renders) == 1 and uploads == [1]
+    assert by_id == [(2, "BIG"), (3, "BIG")]
+    # другой язык карточки — другая картинка
+    assert asyncio.run(watcher._send({**W(user_id=4, tool="model"), "lang": "en"}, [a]))
+    assert len(renders) == 2
+
+
+def test_one_chat_gets_at_most_one_message_per_second(monkeypatch):
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+    monkeypatch.setattr(watcher.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(watcher, "_chat_last", {})
+    monkeypatch.setattr(watcher, "CHAT_GAP", 1.0)
+
+    async def main():
+        await watcher._pace(7)          # первому — сразу
+        await watcher._pace(8)          # другому человеку — тоже сразу
+        await watcher._pace(7)          # тому же — подождать до секунды
+    asyncio.run(main())
+    assert len(slept) == 1 and 0 < slept[0] <= watcher.CHAT_GAP

@@ -79,3 +79,10 @@ def no_real_http(monkeypatch):
     чтобы не открывать настоящую сессию и не оставлять её незакрытой."""
     import net
     monkeypatch.setattr(net, "session", lambda: object())
+
+
+@pytest.fixture(autouse=True)
+def no_chat_pause(monkeypatch):
+    """Пауза между сообщениями одному человеку (watcher.CHAT_GAP) в тестах не нужна — тест паузы включает её сам."""
+    import watcher
+    monkeypatch.setattr(watcher, "CHAT_GAP", 0.0)
