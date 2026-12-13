@@ -7,7 +7,6 @@ from PIL import Image
 
 import alertcard
 import watcher
-from models import Marketplace
 from tests.test_watches import W, lot
 from watch_match import LotIndex
 
