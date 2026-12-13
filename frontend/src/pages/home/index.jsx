@@ -9,6 +9,7 @@ import { SearchVisual, ThemesVisual } from './components/CardVisuals'
 import EquipmentVisual from './components/EquipmentVisual'
 import { SearchIcon, TerminalIcon, ThemeIcon } from './components/HomeIcons'
 import { fetchHq } from '../../api/hq'
+import { isAdmin } from '../../api/access'
 
 /* ── data ───────────────────────────────────────────────── */
 const cards = [
@@ -178,6 +179,18 @@ export default function Home() {
     <div style={{ background: '#080808', minHeight: 'var(--tg-viewport-stable-height, 100vh)', display: 'flex', flexDirection: 'column', position: 'relative', overflowX: 'hidden', visibility: hidden ? 'hidden' : undefined }}>
 
         <NetworkLines/>
+
+        {/* экран состояния сервера — кнопку видит только владелец (api/access.js → isAdmin) */}
+        {isAdmin() && (
+          <button onClick={() => navigate('/status')} aria-label="Состояние сервера" style={{
+            position: 'absolute', top: 'calc(var(--tg-top) + 10px)', right: 10, zIndex: 5,
+            width: 44, height: 44, display: 'grid', placeItems: 'center', background: 'none', border: 0, padding: 0, cursor: 'pointer',
+          }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" style={{ opacity: 0.75 }}>
+              <circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r="0.6" fill="#a78bfa" />
+            </svg>
+          </button>
+        )}
 
         {/* ── ambient orbs ── */}
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>

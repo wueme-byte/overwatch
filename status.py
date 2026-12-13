@@ -1,0 +1,117 @@
+"""Экран состояния сервера — только для владельца (13.12.2026, вариант «Пульт»).
+
+Одним ответом всё, по чему видно, почему что-то тормозит или опаздывает:
+  * budget   — запросы к GetGems за окно 5 минут по классам (net.gg_usage): фон / слежка /
+               люди, пороги классов, сколько 429 за час;
+  * watches  — включённые слежки: инструмент, коллекция, возраст полной копии (когда её
+               последний раз записали) и когда слежка последний раз проверила коллекцию;
+  * loading  — какие коллекции грузятся прямо сейчас и сколько секунд;
+  * events   — лента событий GetGems (events.py): отставание и итоги сверки;
+  * system   — память api и watcher, память сервера, маркет Telegram;
+  * warnings — короткие предупреждения, если что-то из этого не в норме.
+
+Пороги предупреждений — здесь, константами. Сбор только читает Redis и память процесса:
+к GetGems и Telegram экран не ходит.
+"""
+import asyncio
+import time
+
+import events
+import net
+import watches
+
+BEAT_KEY = "watch:beat"      # пишет watcher._heartbeat: at, rss, col:<имя>
+COPY_WARN = 10 * 60          # с — полная копия слежки старше: уведомления опаздывают
+CHECK_WARN = 60              # с — слежка не проверяла коллекцию дольше
+EVENTS_LAG_WARN = 120        # с — лента событий отстала
+PEOPLE_MIN = 100             # людям за окно должно оставаться не меньше
+
+
+def rss_mb() -> int:
+    """Память этого процесса, МБ (Linux)."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return 0
+
+
+def _host_mem() -> tuple[int, int]:
+    """(всего, доступно) МБ памяти сервера."""
+    vals = {}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                vals[k] = int(v.split()[0]) // 1024
+    except OSError:
+        pass
+    return vals.get("MemTotal", 0), vals.get("MemAvailable", 0)
+
+
+async def collect(redis, orchestrator) -> dict:
+    now = time.time()
+    usage = await net.gg_usage(redis)
+    used = sum(usage.values())
+    e429 = await redis.zcount(net.GG_429_KEY, now - 3600, "+inf")
+
+    running = await asyncio.to_thread(watches.running, now)
+    cols = sorted({w["collection"] for w in running})
+    pipe = redis.pipeline()
+    for c in cols:
+        pipe.get(orchestrator._ver_key(c))
+    vers = dict(zip(cols, await pipe.execute(), strict=True))
+    beat = await redis.hgetall(BEAT_KEY)
+    rows = []
+    for w in sorted(running, key=lambda w: w["id"]):
+        c = w["collection"]
+        ver, chk = vers.get(c), beat.get(f"col:{c}")
+        rows.append({"id": w["id"], "tool": w.get("tool") or "sniper", "collection": c,
+                     "copy_age": round(now - float(ver)) if ver else None,
+                     "checked_age": round(now - float(chk)) if chk else None})
+
+    ev_stats = {k: int(v) for k, v in (await redis.hgetall(events.STATS_KEY)).items()}
+    last = await redis.get(events.LAST_KEY)
+    ev = {"lag": round(now - int(last) / 1000) if last else None,
+          "events": sum(v for k, v in ev_stats.items() if k.startswith("ev_") and k != "ev_unknown_collection"),
+          "loads": ev_stats.get("loads", 0),
+          "changes": ev_stats.get("changes", 0), "changes_seen": ev_stats.get("changes_seen", 0),
+          "puts_checked": ev_stats.get("puts_checked", 0), "puts_confirmed": ev_stats.get("puts_confirmed", 0),
+          "lead_sum": ev_stats.get("lead_sum", 0)}
+
+    from fetchers.telegram import telegram_market   # здесь: процессу слежки (rss_mb) Telegram не нужен
+    total, avail = _host_mem()
+    system = {"api_mb": rss_mb(), "watcher_mb": int(beat.get("rss") or 0),
+              "watcher_beat_age": round(now - float(beat["at"])) if beat.get("at") else None,
+              "host_total_mb": total, "host_used_mb": total - avail,
+              "telegram": telegram_market.enabled}
+
+    warnings = []
+    for r in rows:
+        if r["copy_age"] is not None and r["copy_age"] > COPY_WARN:
+            warnings.append(f"{r['tool']} · {r['collection']}: копия {r['copy_age'] // 60} мин — уведомления опаздывают")
+        if r["checked_age"] is None or r["checked_age"] > CHECK_WARN:
+            warnings.append(f"{r['tool']} · {r['collection']}: слежка давно не проверяла")
+    if e429:
+        warnings.append(f"GetGems ответил 429 за час: {e429}")
+    if net.GG_USER_CAP - used < PEOPLE_MIN:
+        warnings.append(f"людям свободно только {net.GG_USER_CAP - used} запросов")
+    if ev["lag"] is not None and ev["lag"] > EVENTS_LAG_WARN:
+        warnings.append(f"лента событий отстала на {ev['lag']} с")
+    if system["watcher_beat_age"] is None or system["watcher_beat_age"] > CHECK_WARN:
+        warnings.append("процесс слежки молчит")
+
+    return {
+        "at": round(now),
+        "budget": {"window": net.GG_WINDOW, "limit": 400, "used": used, **usage,
+                   "caps": {"bg": net.GG_BG_CAP, "watch": net.GG_WATCH_CAP, "user": net.GG_USER_CAP},
+                   "people_free": max(0, net.GG_USER_CAP - used), "e429_hour": e429},
+        "watches": rows,
+        "loading": [{"collection": c, "secs": round(t)} for c, t in sorted(orchestrator.loading().items(), key=lambda x: -x[1])],
+        "events": ev,
+        "system": system,
+        "warnings": warnings,
+    }

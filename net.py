@@ -87,7 +87,8 @@ _gg_bg_pause_until = 0.0
 # GetGems ходят два процесса, а лимит один на ключ. Включается use_shared(redis) при старте
 # процесса; без него (тесты, скрипты) — счётчик в памяти, как раньше. Redis не ответил —
 # тоже память: лучше на минуту потерять точность, чем остановить запросы.
-GG_KEY = "gg:sent"            # zset: момент запроса (time.time) → он же оценка
+GG_KEY = "gg:sent"            # zset: «класс:момент:случайное» → момент запроса (time.time)
+GG_429_KEY = "gg:429"         # zset: моменты ответов 429 за последний час (экран состояния)
 GG_PAUSE_KEY = "gg:bgpause"   # есть ключ — фон молчит (ставит gg_429, живёт GG_BG_PAUSE с)
 _shared = None                # клиент Redis или None
 _shared_warned = False
@@ -126,13 +127,29 @@ def _fallback(e: Exception) -> None:
         logging.getLogger("net").warning(f"счётчик GetGems в Redis недоступен, считаю в памяти: {e!r}")
 
 
+def _klass() -> str:
+    """Класс запроса для учёта: b — фон, w — слежка, u — люди."""
+    return "b" if gg_background.get() else "w" if gg_watch.get() else "u"
+
+
+async def gg_usage(redis) -> dict[str, int]:
+    """Сколько запросов к GetGems за окно у каждого класса (для экрана состояния)."""
+    now = time.time()
+    members = await redis.zrangebyscore(GG_KEY, now - GG_WINDOW, "+inf")
+    out = {"bg": 0, "watch": 0, "user": 0}
+    names = {"b": "bg", "w": "watch", "u": "user"}
+    for m in members:
+        out[names.get(m.split(":", 1)[0], "bg")] += 1   # без класса (до 13.12) — считаем фоном
+    return out
+
+
 async def _shared_wait(bg: bool, cap: int) -> float | None:
     """Занять место в общем счётчике: 0 — занято, > 0 — ждать столько секунд, None — Redis недоступен."""
     global _shared_warned
     now = time.time()
     try:
         r = await _shared.eval(_GG_LUA, 2, GG_KEY, GG_PAUSE_KEY, now, GG_WINDOW, cap,
-                               "1" if bg else "0", f"{now:.6f}:{random.random():.6f}")
+                               "1" if bg else "0", f"{_klass()}:{now:.6f}:{random.random():.6f}")
     except Exception as e:
         _fallback(e)
         return None
@@ -178,7 +195,11 @@ def gg_429() -> None:
 
 async def _set_pause() -> None:
     try:
+        now = time.time()
         await _shared.set(GG_PAUSE_KEY, "1", ex=GG_BG_PAUSE)
+        await _shared.zadd(GG_429_KEY, {f"{now:.6f}": now})
+        await _shared.zremrangebyscore(GG_429_KEY, "-inf", now - 3600)
+        await _shared.expire(GG_429_KEY, 3600)
     except Exception as e:
         _fallback(e)
 

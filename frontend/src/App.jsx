@@ -12,6 +12,8 @@ import StartParam from './components/StartParam'
 
 // Штаб (бета) грузится отдельным файлом: остальным пользователям он не нужен
 const Hq = lazy(() => import('./pages/hq'))
+// Экран состояния сервера — только владельцу (кнопка «i» на главной), тоже отдельным файлом
+const Status = lazy(() => import('./pages/status'))
 
 function isDesktop() {
   if (new URLSearchParams(window.location.search).has('dev')) return false
@@ -47,6 +49,7 @@ export default function App() {
           <Route path="/search" element={<Search />} />
           <Route path="/equipment" element={<Equipment />} />
           <Route path="/themes" element={<Themes />} />
+          <Route path="/status" element={<Suspense fallback={null}><Status /></Suspense>} />
           <Route path="*" element={<ToHome />} />
         </Routes>
       </ErrorBoundary>

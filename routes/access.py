@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from config.settings import settings
+from routes.status import is_admin
 from stats import verify_init_data
 
 router = APIRouter()
@@ -20,9 +21,11 @@ class AccessRequest(BaseModel):
 
 @router.post("/access")
 async def access(body: AccessRequest):
+    # admin — показать владельцу кнопку экрана состояния (routes/status.py, 13.12.2026)
+    admin = is_admin(body.init_data)
     if not settings.MAINTENANCE:
-        return {"open": True}
+        return {"open": True, "admin": admin}
     user = verify_init_data(body.init_data, settings.BOT_TOKEN) if body.init_data else None
     if not user and settings.HQ_DEV_USER:          # локальная разработка без Telegram
         user = {"id": settings.HQ_DEV_USER}
-    return {"open": bool(user and user["id"] in settings.MAINTENANCE_USERS), "maintenance": True}
+    return {"open": bool(user and user["id"] in settings.MAINTENANCE_USERS), "maintenance": True, "admin": admin}

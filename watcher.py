@@ -48,6 +48,7 @@ import net
 import watches
 from alerts_text import t
 from common import redis
+from status import BEAT_KEY, rss_mb
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
 from live import hidden_set, is_hidden
@@ -517,6 +518,17 @@ async def _finish(plan: Plan, batches: list[list[NFTListing]], now: float) -> No
         await asyncio.to_thread(watches.note_cheapest, w["id"], float(plan.cheapest), now)
 
 
+
+async def _heartbeat(checked: list[str]) -> None:
+    """Для экрана состояния (status.py): когда слежка последний раз проверила каждую коллекцию."""
+    now = f"{time.time():.0f}"
+    try:
+        await redis.hset(BEAT_KEY, mapping={"at": now, "rss": rss_mb(), **{f"col:{n}": now for n in checked}})
+        await redis.expire(BEAT_KEY, 86400)
+    except Exception as e:
+        log.warning(f"сердцебиение: {e!r}")
+
+
 async def check_once() -> int:
     """Один проход по всем слежкам. Возвращает, сколько сообщений отправлено."""
     now = time.time()
@@ -533,15 +545,20 @@ async def check_once() -> int:
     for n in due:
         _checked[n] = mono
 
+    checked_ok: list[str] = []
+
     async def one(name: str, group: list[dict]) -> list[Plan]:
         async with sem:
             try:
-                return await asyncio.wait_for(_collection(name, group, cache, now), COLLECTION_TIMEOUT)
+                plans = await asyncio.wait_for(_collection(name, group, cache, now), COLLECTION_TIMEOUT)
+                checked_ok.append(name)
+                return plans
             except Exception as e:
                 log.warning(f"{name}: {type(e).__name__}: {e!r}")
                 return []
 
     plans = [p for ps in await asyncio.gather(*(one(n, g) for n, g in due.items())) for p in ps]
+    await _heartbeat(checked_ok)
 
     # очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки
     plans.sort(key=lambda p: (len(p.ok) > MAX_SINGLE, len(p.ok)))

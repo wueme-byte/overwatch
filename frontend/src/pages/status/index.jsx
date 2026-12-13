@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import '@fontsource/chakra-petch/latin-700.css'
+import '@fontsource/jetbrains-mono/latin-500.css'
+import '@fontsource/jetbrains-mono/latin-700.css'
+import '@fontsource/jetbrains-mono/cyrillic-500.css'
+import '@fontsource/jetbrains-mono/cyrillic-700.css'
+import { fetchStatus } from '../../api/status'
+import { TOOLS } from '../equipment/tools'
+import useLockPage from '../../hooks/useLockPage'
+import './status.css'
+
+// Экран состояния сервера — «Пульт» (макет 13.12.2026). Видит только владелец: кнопка «i»
+// на главной есть только у него, а сервер (routes/status.py) проверяет подпись Telegram.
+// Обновляется сам раз в EVERY мс. Подписи по-русски: экран только для владельца.
+const EVERY = 5000
+const COPY_OK = 5 * 60, COPY_WARN = 10 * 60          // возраст полной копии: зелёный / жёлтый / красный
+const TOOL = Object.fromEntries(TOOLS.map(t => [t.id, t]))
+
+const ago = s => s == null ? '—' : s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин` : `${Math.floor(s / 3600)} ч`
+const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '—'
+const plural = n => n % 10 === 1 && n % 100 !== 11 ? 'предупреждение'
+  : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'предупреждения' : 'предупреждений'
+const level = age => age == null ? 'bad' : age <= COPY_OK ? 'ok' : age <= COPY_WARN ? 'warn' : 'bad'
+
+export default function Status() {
+  useLockPage()
+  const navigate = useNavigate()
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    let alive = true, timer
+    const load = () => fetchStatus()
+      .then(d => { if (alive) { setData(d); setError(null) } })
+      .catch(e => { if (alive) setError(e.status === 403 ? 'Только для владельца' : 'Сервер не ответил') })
+      .finally(() => { if (alive) timer = setTimeout(load, EVERY) })
+    load()
+    return () => { alive = false; clearTimeout(timer) }
+  }, [])
+
+  const time = data ? new Date(data.at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''
+
+  return (
+    <div className="st-page">
+      <div className="st-head">
+        <button className="st-back" aria-label="Назад" onClick={() => navigate('/')}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div className="st-title">SERVER</div>
+        <div className={`st-live ${error ? 'off' : ''}`}><span />{error ? 'НЕТ СВЯЗИ' : `LIVE · ${time}`}</div>
+      </div>
+
+      {error && !data && <div className="st-card st-msg">{error}</div>}
+      {data && <Body d={data} />}
+    </div>
+  )
+}
+
+function Body({ d }) {
+  const b = d.budget, L = b.limit
+  const x = v => `${(100 * v / L).toFixed(1)}%`
+  const ev = d.events
+  return (
+    <div className="st-body">
+      {d.warnings.length > 0 && (
+        <div className="st-warn">
+          <b>! {d.warnings.length} {plural(d.warnings.length)}</b>
+          {d.warnings.map(w => <div key={w}>{w}</div>)}
+        </div>
+      )}
+
+      <section className="st-card st-budget">
+        <div className="st-row">
+          <span className="st-label">ЛИМИТ GETGEMS · 5 МИН</span>
+          <span className={`st-mono ${b.e429_hour ? 'bad' : 'dim'}`}>429: {b.e429_hour} за час</span>
+        </div>
+        <div className="st-big">
+          <b>{b.used}</b><span>/ {L}</span>
+          <em className={b.people_free < 100 ? 'bad' : 'ok'}>людям свободно {b.people_free}</em>
+        </div>
+        <div className="st-bar">
+          <i className="bg" style={{ left: 0, width: x(b.bg) }} />
+          <i className="watch" style={{ left: x(b.bg), width: x(b.watch) }} />
+          <i className="user" style={{ left: x(b.bg + b.watch), width: x(b.user) }} />
+          {Object.values(b.caps).map(c => <u key={c} style={{ left: x(c) }} />)}
+        </div>
+        <div className="st-ticks">{Object.values(b.caps).map(c => <span key={c} style={{ left: x(c) }}>{c}</span>)}</div>
+        <div className="st-legend">
+          <span><i className="bg" />фон {b.bg}</span>
+          <span><i className="watch" />слежка {b.watch}</span>
+          <span><i className="user" />люди {b.user}</span>
+        </div>
+      </section>
+
+      <section className="st-card">
+        <div className="st-row">
+          <span className="st-label">СЛЕЖКИ · {d.watches.length}</span>
+          <span className="st-mono dim">копия · проверка</span>
+        </div>
+        {d.watches.length === 0 && <div className="st-mono dim">включённых слежек нет</div>}
+        {d.watches.map(w => {
+          const t = TOOL[w.tool] || { name: w.tool, color: '#a78bfa' }
+          const lv = level(w.copy_age)
+          const fresh = w.copy_age == null ? 4 : Math.max(4, 100 - 100 * w.copy_age / (2 * COPY_WARN))
+          return (
+            <div className="st-watch" key={w.id}>
+              <span className="st-tool" style={{ color: t.color }}>{t.name.toUpperCase()}</span>
+              <span className="st-col">
+                <span>{w.collection}</span>
+                <i><i className={lv} style={{ width: `${fresh}%` }} /></i>
+              </span>
+              <span className={`st-mono ${lv === 'ok' ? 'dim' : lv}`}>{ago(w.copy_age)} · {ago(w.checked_age)}</span>
+            </div>
+          )
+        })}
+      </section>
+
+      <div className="st-pair">
+        <section className="st-card st-small">
+          <span className="st-label">ГРУЗИТСЯ</span>
+          {d.loading.length === 0 ? <span className="st-mono dim">ничего</span> : d.loading.slice(0, 3).map(l => (
+            <span key={l.collection} className="st-line">{l.collection} <em className="st-mono dim">{ago(l.secs)}</em></span>
+          ))}
+        </section>
+        <section className="st-card st-small">
+          <span className="st-label">ЛЕНТА · ПРОБА</span>
+          <span className="st-line">{ev.events} событий</span>
+          <span className="st-mono dim">отстаёт {ago(ev.lag)} · сверок {ev.loads}</span>
+          {ev.changes ? (
+            <span className="st-mono ok">полнота {pct(ev.changes_seen, ev.changes)} · точность {pct(ev.puts_confirmed, ev.puts_checked)}</span>
+          ) : <span className="st-mono warn">полнота: ждём данных</span>}
+        </section>
+      </div>
+
+      <div className="st-foot st-mono dim">
+        <span>api {d.system.api_mb} МБ</span>
+        <span>watcher {d.system.watcher_mb} МБ</span>
+        <span>сервер {d.system.host_used_mb}/{d.system.host_total_mb}</span>
+        <span>Telegram {d.system.telegram ? '✓' : '✕'}</span>
+      </div>
+    </div>
+  )
+}

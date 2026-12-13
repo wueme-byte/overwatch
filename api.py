@@ -29,7 +29,7 @@ from floor import floor_loop
 from logsetup import setup_logging
 from rarity import load_seed
 from config.settings import settings
-from routes import access, info, internal, listings, portfolio, themes, visits, watches
+from routes import access, info, internal, listings, portfolio, status, themes, visits, watches
 from supply import load_supply_seed, supply_loop
 from events import events_loop
 from warm import warm_loop
@@ -120,5 +120,5 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes, watches, access, internal):
+for section in (listings, info, portfolio, visits, themes, watches, access, internal, status):
     app.include_router(section.router)

@@ -78,6 +78,7 @@ class NFTOrchestrator:
     def __init__(self, redis: Redis):
         self.redis = redis
         self._inflight: dict[str, asyncio.Task] = {}
+        self._loading_since: dict[str, float] = {}   # когда началась идущая загрузка (loading())
         # последний известный курс TON/USD — для общей сортировки, когда в выдачу
         # подмешиваются лоты не из кэша (маркет Telegram по фильтру)
         self.ton_price: Decimal = TON_PRICE_FALLBACK
@@ -160,9 +161,18 @@ class NFTOrchestrator:
 
     def _start_fetch(self, collection_slug: str) -> asyncio.Task:
         """Запускает загрузку коллекции, если она ещё не идёт; возвращает задачу."""
+        if collection_slug not in self._inflight:
+            self._loading_since[collection_slug] = time.time()
         fetch = self._fetch_elsewhere if self.load_elsewhere else self._do_fetch
         return start_once(self._inflight, collection_slug, lambda: fetch(collection_slug),
                           log=log, what=f"Загрузка {collection_slug}")
+
+    def loading(self) -> dict[str, float]:
+        """Какие коллекции грузятся сейчас и сколько секунд (экран состояния)."""
+        now = time.time()
+        for slug in [s for s in self._loading_since if s not in self._inflight]:
+            del self._loading_since[slug]
+        return {s: now - t for s, t in self._loading_since.items()}
 
     async def is_fresh(self, collection_slug: str) -> bool:
         """Есть ли свежая копия (моложе CACHE_TTL)."""

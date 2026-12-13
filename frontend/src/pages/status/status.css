@@ -1,0 +1,70 @@
+/* Экран состояния сервера — «Пульт» (pages/status, 13.12.2026). Цвета и рубленые углы — как в Equipment. */
+.st-page {
+  position: fixed; inset: 0; overflow-y: auto; overscroll-behavior: contain; color: #fff;
+  background: radial-gradient(120% 60% at 50% 0%, #191326 0%, #0b0b10 60%);
+  font-family: 'Manrope Variable', Manrope, sans-serif;
+  padding: calc(var(--tg-top) + 12px) 16px calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 12px;
+}
+.st-mono { font: 700 10.5px 'JetBrains Mono', ui-monospace, monospace; }
+.st-page .dim { color: rgba(255,255,255,.5); }
+.st-page .ok { color: #4ade80; }
+.st-page .warn { color: #ffb547; }
+.st-page .bad { color: #f87171; }
+
+.st-head { display: flex; align-items: center; gap: 10px; }
+.st-back { width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: #a78bfa; padding: 0; cursor: pointer; }
+.st-title { font: 700 20px 'Chakra Petch', sans-serif; letter-spacing: .12em; }
+.st-live { margin-left: auto; display: flex; align-items: center; gap: 6px; font: 700 11px 'JetBrains Mono', monospace; color: #4ade80; }
+.st-live span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.st-live.off { color: #f87171; }
+
+.st-body { display: flex; flex-direction: column; gap: 12px; }
+.st-card { padding: 12px 14px; background: #0d0a14; border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 8px; }
+.st-msg { font-size: 14px; color: rgba(255,255,255,.7); }
+.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.st-label { font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .12em; color: #a78bfa; }
+
+.st-warn {
+  padding: 10px 12px; border: 1px solid rgba(255,181,71,.5); background: rgba(255,181,71,.07);
+  font: 500 11.5px/1.5 'JetBrains Mono', monospace; color: rgba(255,255,255,.8);
+}
+.st-warn b { display: block; color: #ffb547; }
+
+.st-budget {
+  padding: 14px; gap: 10px; border-color: rgba(167,139,250,.35);
+  background: linear-gradient(160deg, #191326, #0d0a14 75%);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+.st-big { display: flex; align-items: baseline; gap: 8px; }
+.st-big b { font: 700 44px/1 'Chakra Petch', sans-serif; }
+.st-big span { font: 700 16px 'Chakra Petch', sans-serif; color: rgba(255,255,255,.45); }
+.st-big em { margin-left: auto; font-style: normal; font-weight: 600; font-size: 13px; }
+.st-bar { position: relative; height: 18px; background: rgba(255,255,255,.06); }
+.st-bar i { position: absolute; top: 0; bottom: 0; transition: width .4s, left .4s; }
+.st-bar u { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(255,255,255,.55); }
+.st-ticks { position: relative; height: 12px; font: 500 9.5px 'JetBrains Mono', monospace; color: rgba(255,255,255,.5); }
+.st-ticks span { position: absolute; transform: translateX(-50%); }
+.st-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-weight: 600; font-size: 12px; }
+.st-legend span { display: flex; align-items: center; gap: 6px; }
+.st-legend i { width: 10px; height: 10px; }
+.st-page .bg { background: #7c3aed; }
+.st-page .watch { background: #4ade80; }
+.st-page .user { background: #fff; }
+
+.st-watch { display: grid; grid-template-columns: 96px minmax(0, 1fr) 86px; align-items: center; gap: 8px; min-height: 26px; }
+.st-tool { font: 700 10.5px 'JetBrains Mono', monospace; letter-spacing: .04em; }
+.st-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-col > span { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-col > i { display: block; height: 3px; background: rgba(255,255,255,.08); }
+.st-col > i > i { display: block; height: 3px; transition: width .4s; }
+.st-col i.ok { background: #4ade80; }
+.st-col i.warn { background: #ffb547; }
+.st-col i.bad { background: #f87171; }
+.st-watch > .st-mono { text-align: right; }
+
+.st-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.st-small { gap: 6px; }
+.st-line { font-weight: 600; font-size: 13px; }
+.st-line em { font-style: normal; }
+.st-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
