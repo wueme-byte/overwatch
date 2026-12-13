@@ -142,3 +142,68 @@ def test_no_baseline_no_memory():
     assert asyncio.run(events.remember(r, ev("putUpForSale", "n", 1, 8), NAMES))
     assert events.PUT_KEY.format("Myth Masks") not in r.d
     assert stats(r)["ev_no_baseline"] == 1
+
+
+# ── шаг 3: лента поверх копии в слежке (watcher._apply_events) ─────────────────
+
+def test_pending_reads_unchecked_events():
+    r = HashRedis()
+    r.d["ev:put:Myth Masks"] = {"A": "12.5|1000"}
+    r.d["ev:gone:Myth Masks"] = {"B": "sold|2000", "C": "broken"}
+    puts, gones = asyncio.run(events.pending(r, "Myth Masks"))
+    assert puts == {"A": (Decimal("12.5"), 1000)}
+    assert gones == {"B": ("sold", 2000)}
+
+
+def _overlay(monkeypatch, make_listing, copy, puts=None, gones=None, details=None):
+    import watcher
+
+    async def pending(redis, name):
+        return puts or {}, gones or {}
+
+    asked = []
+
+    async def lot_details(addr, name, col_addr):
+        asked.append(addr)
+        return (details or {}).get(addr)
+
+    monkeypatch.setattr(events, "pending", pending)
+    monkeypatch.setattr(watcher, "_lot_details", lot_details)
+    by_addr = {lot.nft_address: lot for lot in copy}
+    asyncio.run(watcher._apply_events("Myth Masks", "COL", by_addr))
+    return by_addr, asked
+
+
+def _l(make_listing, addr, price, market=Marketplace.GETGEMS, num=None):
+    return make_listing(uid=f"x:{addr}", nft_address=addr, name=f"Myth Mask #{num or addr}",
+                        price_ton=Decimal(price), marketplace=market, model="Pink Crush")
+
+
+def test_overlay_removes_sold_and_cancelled(monkeypatch, make_listing):
+    copy = [_l(make_listing, "1", 10), _l(make_listing, "2", 11),
+            _l(make_listing, "3", 12, Marketplace.MRKT), _l(make_listing, "4", 13, Marketplace.MRKT)]
+    got, _ = _overlay(monkeypatch, make_listing, copy,
+                      gones={"1": ("sold", 1), "2": ("cancelSale", 1), "3": ("cancelSale", 1), "4": ("burn", 1)})
+    assert set(got) == {"3"}          # снятие с GetGems не трогает лот MRKT; продажа и сжигание — трогают
+
+
+def test_overlay_new_price_and_new_lot(monkeypatch, make_listing):
+    copy = [_l(make_listing, "1", 10)]
+    fresh = _l(make_listing, "9", 1, Marketplace.MRKT)          # /nft: модель есть, цена и маркет — из ленты
+    got, asked = _overlay(monkeypatch, make_listing, copy,
+                          puts={"1": (Decimal("8"), 5000), "9": (Decimal("7"), 6000), "8": (Decimal("5"), 6000)},
+                          details={"9": fresh})
+    assert got["1"].price_ton == Decimal("8") and got["1"].price_nano == 8 * 10**9
+    new = got["9"]
+    assert new.price_ton == Decimal("7") and new.marketplace is Marketplace.GETGEMS
+    assert new.listing_url.endswith("/9") and new.model == "Pink Crush" and new.fetched_at == 6
+    assert "8" not in got             # подробностей не дали (лимит) — подождёт следующего прохода
+    assert asked == ["9", "8"]        # лоты из копии не дозапрашиваем
+
+
+def test_overlay_one_card_per_gift(monkeypatch, make_listing):
+    copy = [_l(make_listing, "F1", 5, Marketplace.FRAGMENT, num=77), _l(make_listing, "F2", 20, Marketplace.FRAGMENT, num=78)]
+    details = {"G1": _l(make_listing, "G1", 1, num=77), "G2": _l(make_listing, "G2", 1, num=78)}
+    got, _ = _overlay(monkeypatch, make_listing, copy,
+                      puts={"G1": (Decimal("9"), 1), "G2": (Decimal("9"), 1)}, details=details)
+    assert set(got) == {"F1", "G2"}   # #77 дешевле на Fragment — остаётся он; #78 на GetGems дешевле — карточка GetGems

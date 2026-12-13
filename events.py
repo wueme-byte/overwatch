@@ -17,6 +17,12 @@ EVENTS_EVERY секунд — ~20 запросов за 5 минут на всё
 
 Включается EVENTS_SHADOW=1 в .env (settings.EVENTS_SHADOW); работает в процессе api.
 
+Шаг 3 (13.12.2026), по итогам тени: точность 99.7 %, полнота ~60 % изменений и ~78 % пропаж,
+лента раньше полной загрузки в среднем на ~37 мин. Заменить загрузки лента не может, но как
+быстрый сигнал годится: при EVENTS_LIVE=1 слежка накладывает несверенные события (pending)
+поверх копии — новый лот / новая цена / снятие видны ей через секунды, а не после перекачки.
+Остальное, как и раньше, приносят полные загрузки по расписанию (refresh.py).
+
 Redis:
   ev:last          — мс последнего обработанного события (продолжить после перезапуска)
   ev:put:<имя>     — hash адрес → «цена|мс»: выставления из ленты, ещё не сверенные
@@ -191,6 +197,27 @@ async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> 
         pipe.hset(gg, mapping={a: str(p) for a, p in now_map.items()})
         pipe.expire(gg, MEMO_TTL)
     await pipe.execute()
+
+
+async def pending(redis, name: str) -> tuple[dict[str, tuple[Decimal, int]], dict[str, tuple[str, int]]]:
+    """События коллекции, которых ещё нет в копии (новее начала её последней полной загрузки —
+    старые on_store убирает): (выставления адрес → (цена TON, мс), снятия адрес → (тип, мс)).
+    Для слежки (watcher._apply_events, шаг 3)."""
+    pipe = redis.pipeline()
+    pipe.hgetall(PUT_KEY.format(name))
+    pipe.hgetall(GONE_KEY.format(name))
+    puts_raw, gones_raw = await pipe.execute()
+    puts = {}
+    for addr, v in puts_raw.items():
+        price, _, ts = v.partition("|")
+        if _dec(price) is not None and ts.isdigit():
+            puts[addr] = (_dec(price), int(ts))
+    gones = {}
+    for addr, v in gones_raw.items():
+        kind, _, ts = v.partition("|")
+        if ts.isdigit():
+            gones[addr] = (kind, int(ts))
+    return puts, gones
 
 
 def _pct(a: int, b: int) -> str:

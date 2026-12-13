@@ -43,6 +43,9 @@ class Settings:
     # Лента событий GetGems в теневом режиме (13.12.2026, events.py): читает и сверяет с полными
     # загрузками, ничего не меняет. Не задано — выключена.
     EVENTS_SHADOW: bool = (os.getenv("EVENTS_SHADOW") or "").strip() in ("1", "true", "yes")
+    # Лента — быстрый сигнал слежке (13.12.2026, шаг 3): события, которых ещё нет в копии,
+    # слежка накладывает поверх неё (watcher._apply_events). Нужна и EVENTS_SHADOW (она читает ленту).
+    EVENTS_LIVE: bool = (os.getenv("EVENTS_LIVE") or "").strip() in ("1", "true", "yes")
 
 
 settings = Settings()

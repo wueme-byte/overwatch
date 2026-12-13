@@ -47,6 +47,7 @@ import aiohttp
 
 import alertcard
 import apilink
+import events
 import net
 import refresh
 import watches
@@ -57,7 +58,7 @@ from config.settings import settings
 from fetchers.getgems import GetGemsClient
 from jobs import start_once
 from live import hidden_set, is_hidden
-from models import NFTListing
+from models import Marketplace, NFTListing
 from watch_match import LotIndex, context, fits, matching, number_of
 
 log = logging.getLogger("Watch")
@@ -91,6 +92,10 @@ _fp_last: dict[str, float] = {}      # коллекция → когда бра�
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 _checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли
 _verified_at: list[float] = []       # когда делали проверки лотов (последняя минута)
+DETAILS_PER_MIN = 10                 # новых лотов из ленты дозапрашиваем (/nft: модель, фон, картинка) в минуту
+DETAILS_MAX = 3000                   # их помним (адрес → лот без цены; цену даёт событие)
+_details_at: list[float] = []
+_details: OrderedDict[str, NFTListing | None] = OrderedDict()
 _floors: dict[str, list[tuple[float, Decimal]]] = {}   # коллекция → [(время, флор)] за сутки (Floor drop; копия — в базе, floor_points)
 
 
@@ -186,11 +191,90 @@ async def _lots(name: str) -> list[NFTListing]:
     _sizes[name] = sum(1 for lot in full if lot.marketplace.value in GG_SIDE)
     col_addr = full[0].collection_address if full else ""
     by_addr = {lot.nft_address: lot for lot in full}
+    if col_addr and settings.EVENTS_LIVE:
+        try:
+            await _apply_events(name, col_addr, by_addr)
+        except Exception as e:                       # лента — только ускорение: без неё как раньше
+            log.warning(f"лента {name}: {type(e).__name__}: {e!r}")
     if col_addr:
         for lot in await _first_page(name, col_addr):
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in by_addr.values() if not (hidden and is_hidden(lot, hidden))]
+
+
+def _details_slot(now: float) -> bool:
+    while _details_at and now - _details_at[0] > 60:
+        _details_at.pop(0)
+    if len(_details_at) >= DETAILS_PER_MIN:
+        return False
+    _details_at.append(now)
+    return True
+
+
+async def _lot_details(addr: str, name: str, col_addr: str) -> NFTListing | None:
+    """Лот, которого нет в копии: модель, фон, картинку берём одним запросом /nft/<адрес>.
+    None — не разобрать / лимит запросов на эту минуту (тогда спросим в следующий проход)."""
+    if addr in _details:
+        return _details[addr]
+    if not _details_slot(time.monotonic()):
+        return None
+    await net.gg_slot()
+    async with net.session().get(f"{net.GETGEMS_API}/nft/{addr}", headers=net.gg_headers(),
+                                 timeout=aiohttp.ClientTimeout(total=10)) as resp:
+        if resp.status == 429:
+            net.gg_429()
+        resp.raise_for_status()
+        item = (await resp.json()).get("response") or {}
+    if not item.get("address"):
+        return None
+    # нужны только модель, фон, картинка: продажа в ответе /nft может ещё не появиться (или быть
+    # лотом MRKT) — цену и маркет всё равно ставит событие (_apply_events)
+    item = {**item, "sale": {"fullPrice": "1", "currency": "TON"}}
+    lots: list[NFTListing] = []
+    GetGemsClient(net.session(), settings.GETGEMS_API_KEY)._parse_items([item], name, col_addr, lots, set())
+    lot = lots[0] if lots else None
+    _details[addr] = lot
+    while len(_details) > DETAILS_MAX:
+        _details.popitem(last=False)
+    return lot
+
+
+async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]) -> None:
+    """Лента событий поверх копии (шаг 3): то, что случилось после начала её последней загрузки.
+    Снятие / продажа / сжигание — лот убираем; выставление и новая цена — лот GetGems по цене
+    из ленты. Ошибётся лента (0.3 %) — лот GetGems перед сообщением всё равно проверяется (_verify),
+    а следующая полная загрузка всё выправит."""
+    puts, gones = await events.pending(redis, name)
+    for addr, (kind, _) in gones.items():
+        lot = by_addr.get(addr)
+        # снятие с GetGems не трогает лот того же подарка на MRKT/Portals; продажа и сжигание — трогают
+        if lot and (kind != "cancelSale" or lot.marketplace is Marketplace.GETGEMS):
+            del by_addr[addr]
+    if not puts:
+        return
+    by_name = {lot.name: addr for addr, lot in by_addr.items() if "#" in (lot.name or "")}
+    for addr, (price, ts) in puts.items():
+        base = by_addr.get(addr)
+        if base is None:
+            try:
+                base = await _lot_details(addr, name, col_addr)
+            except Exception as e:
+                log.info(f"лот из ленты {addr[:10]}…: {type(e).__name__}")
+                continue
+            if base is None:
+                continue
+        if base.marketplace is Marketplace.GETGEMS and base.price_ton == price:
+            continue
+        other = by_name.get(base.name)
+        if other and other != addr and other in by_addr:
+            if by_addr[other].currency == "TON" and by_addr[other].price_ton <= price:
+                continue                              # тот же подарок уже есть дешевле на другом маркете
+            del by_addr[other]                        # одна карточка на подарок, как в копии
+        by_name[base.name] = addr
+        by_addr[addr] = replace(base, uid=f"getgems:{addr}", price_ton=price, price_nano=int(price * 10**9),
+                                price_usd=None, currency="TON", marketplace=Marketplace.GETGEMS,
+                                listing_url=f"https://getgems.io/nft/{addr}", fetched_at=ts / 1000)
 
 
 async def _refresh(name: str, every: float) -> None:
