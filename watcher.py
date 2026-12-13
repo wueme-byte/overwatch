@@ -47,6 +47,7 @@ import aiohttp
 
 import alertcard
 import apilink
+import badgifts
 import events
 import net
 import refresh
@@ -200,7 +201,7 @@ async def _lots(name: str) -> list[NFTListing]:
         for lot in await _first_page(name, col_addr):
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
-    return [lot for lot in by_addr.values() if not (hidden and is_hidden(lot, hidden))]
+    return [lot for lot in badgifts.clean(list(by_addr.values())) if not (hidden and is_hidden(lot, hidden))]
 
 
 def _details_slot(now: float) -> bool:

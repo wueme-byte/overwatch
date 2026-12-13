@@ -6,6 +6,7 @@ from collections import OrderedDict
 import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
+import badgifts
 import events
 import net
 from jobs import start_once
@@ -395,7 +396,7 @@ class NFTOrchestrator:
             else:
                 all_listings.extend(result)
 
-        deduped = _one_card_per_gift(all_listings, ton_price)
+        deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
         await self._store(collection_slug, deduped)
         if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
             try:

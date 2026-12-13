@@ -9,6 +9,7 @@ from contextlib import suppress
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
+import badgifts
 import catalog
 from common import listing_dict, orchestrator, redis
 from fetchers.telegram import telegram_market
@@ -33,7 +34,7 @@ async def telegram_filtered(collection: str, col_addr: str, models: list[str], b
     with suppress(Exception):
         cached = await redis.get(key)
         if cached is not None:
-            return [_deserialize_listing(i) for i in json.loads(cached)]
+            return badgifts.clean([_deserialize_listing(i) for i in json.loads(cached)])
     try:
         res = await asyncio.wait_for(telegram_market.get_filtered(col_addr, collection, models, backdrops), timeout=15)
     except Exception as e:
@@ -41,7 +42,7 @@ async def telegram_filtered(collection: str, col_addr: str, models: list[str], b
         return []
     with suppress(Exception):
         await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(lot) for lot in res], default=str))
-    return res
+    return badgifts.clean(res)
 
 
 # Видимые лоты и варианты фильтров коллекции — один раз на версию данных и набор
