@@ -151,9 +151,10 @@ def test_model_emoji_before_the_model(make_listing, monkeypatch):
     monkeypatch.setattr(alertcard, "MODEL_EMOJI", {"Myth Masks": {"Pink Crush": "555"}})
     a = lot(make_listing, "a", "9.0")                          # модель Pink Crush, фон Black
     cap = watcher._caption({**W(), "lang": "en"}, [a])
-    assert '· <tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush · Black' in cap
+    assert '<tg-emoji emoji-id="555">🎁</tg-emoji> <b>Pink Crush</b> · Black\nMyth Mask #a' in cap
+    assert "💰 <b>9 TON</b> · Portals" in cap and "<blockquote>" in cap
     many = watcher._caption({**W(), "lang": "en"}, [a, lot(make_listing, "b", "9.5", model="Other")])
-    assert '• <tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush — ' in many and "• Other — " in many
+    assert '<blockquote><tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush — ' in many and "\nOther — " in many
     assert alertcard.model_emoji("Myth Masks", None) == ""
 
 
@@ -186,7 +187,7 @@ def test_rares_summary_explains_itself(make_listing):
                    {"Stan Lee": "0.6%", "Uncle Sam": "0.5%", "Common": "2%"})
     cap = watcher._caption({**W(tool="rares"), "lang": "ru"}, [a, b], first=True, idx=idx)
     assert "Слежка включена" in cap
-    assert "Самые редкие модели: Uncle Sam 0.5%, Stan Lee 0.6%" in cap
+    assert "🔹 Самые редкие модели: Uncle Sam 0.5%, Stan Lee 0.6%" in cap
     assert "Stan Lee 0.6% · #1 — <b>9 TON</b>" in cap
     assert watcher._criterion({**W(tool="rares"), "lang": "ru"}, idx) == "самые редкие: Uncle Sam 0.5%, Stan Lee 0.6%"
     _img(alertcard.render_summary(alertcard.Card("rares", "", "самые редкие: Uncle Sam 0.5%", [

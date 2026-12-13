@@ -298,6 +298,9 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
 
 def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
              checked: bool = False) -> str:
+    """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
+    шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
+    Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
     lang = w.get("lang")
     name, _, icon = alertcard.tool_of(w.get("tool"))
     head = f"{icon} <b>{name} · {alertcard.collection_emoji(w['collection'])}{html.escape(w['collection'])}</b>"
@@ -305,36 +308,39 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
         lot = lots[0]
         ctx = context(w, lot, idx) if idx else {}
         bg = lot.attributes.get("Backdrop")
-        model = alertcard.model_emoji(w["collection"], lot.model) + html.escape(lot.model) if lot.model else ""
-        what = " · ".join(x for x in (model, html.escape(bg) if bg else "") if x)
-        lines = [head, f"<b>{html.escape(lot.name)}</b>{' · ' + what if what else ''}",
-                 f"<b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}",
-                 _condition(w, lot, ctx)]
-        why = _why(w, ctx)
-        if why:
-            lines.append(why)
-        if checked:
-            lines.append(f"<i>{t(lang, 'checked')}</i>")
-        if first:
-            lines.append(t(lang, "first_one"))
-        return "\n".join(lines)
+        model = (alertcard.model_emoji(w["collection"], lot.model) + f"<b>{html.escape(lot.model)}</b>"
+                 if lot.model else f"<b>{html.escape(lot.name)}</b>")
+        reasons = [x for x in (_condition(w, lot, ctx), _why(w, ctx)) if x]
+        blocks = [head,
+                  model + (f" · {html.escape(bg)}" if bg else "") + (f"\n{html.escape(lot.name)}" if lot.model else ""),
+                  f"💰 <b>{_num(lot.price_ton)} TON</b> · {lot.marketplace.value}"]
+        if reasons:
+            blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
+        notes = ([f"✓ {t(lang, 'checked')}"] if checked else []) + ([t(lang, "first_one")] if first else [])
+        if notes:
+            blocks.append("<i>" + "\n".join(notes) + "</i>")
+        return "\n\n".join(blocks)
     title = t(lang, "first_many", n=len(lots)) if first else t(lang, "new_many", n=len(lots))
-    lines = [f"{head}\n<b>{title}</b>"]
+    blocks = [f"{head}\n<b>{title}</b>"]
+    intro = []
     if first:
-        lines.append(f"<i>{t(lang, 'first_note')}</i>")
+        intro.append(f"<i>{t(lang, 'first_note')}</i>")
     if w.get("tool") == "rares" and idx:
         rarest = _rarest_models(idx)
         if rarest:
-            lines.append(f"{t(lang, 'rarest')}: {html.escape(rarest)}")
+            intro.append(f"🔹 {t(lang, 'rarest')}: {html.escape(rarest)}")
+    if intro:
+        blocks.append("\n".join(intro))
+    rows = []
     for lot in lots[:5]:
         r = idx.rarity.get(lot.model or "") if idx else None
         n = number_of(lot)
         what = html.escape(lot.model or lot.name) + (f" {html.escape(str(r))}" if r else "") + (f" · #{n}" if n else "")
-        lines.append(f"• {alertcard.model_emoji(w['collection'], lot.model)}{what}"
-                     f" — <b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}")
-    if len(lots) > 5:
-        lines.append(t(lang, "more", n=len(lots) - 5))
-    return "\n".join(lines)
+        rows.append(f"{alertcard.model_emoji(w['collection'], lot.model)}{what}"
+                    f" — <b>{_num(lot.price_ton)} TON</b> · {lot.marketplace.value}")
+    blocks.append("<blockquote>" + "\n".join(rows) + "</blockquote>"
+                  + (f"\n{t(lang, 'more', n=len(lots) - 5)}" if len(lots) > 5 else ""))
+    return "\n\n".join(blocks)
 
 
 def _pct(x) -> str:
@@ -624,9 +630,9 @@ async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
     lang = w.get("lang")
     pct = (peak - cur) / peak * 100
     tname, _, icon = alertcard.tool_of("dip")
-    text = (f"{icon} <b>{tname} · {alertcard.collection_emoji(name)}{html.escape(name)}</b>\n"
-            f"<b>{t(lang, 'dip_title', pct=f'{pct:.1f}', window=t(lang, f'w{window}'))}</b>\n"
-            + t(lang, "dip_line", was=_num(peak), now=_num(cur)))
+    text = (f"{icon} <b>{tname} · {alertcard.collection_emoji(name)}{html.escape(name)}</b>\n\n"
+            f"📉 <b>{t(lang, 'dip_title', pct=f'{pct:.1f}', window=t(lang, f'w{window}'))}</b>\n"
+            f"<blockquote>{t(lang, 'dip_line', was=_num(peak), now=_num(cur))}</blockquote>")
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, None)}
     card = await _dip_card(w, name, idx, peak, cur, pct, window, now)
     r = await _bot_photo({**payload, "caption": text}, card) if card else {"ok": False, "error_code": 400}
