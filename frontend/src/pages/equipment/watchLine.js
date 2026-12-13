@@ -11,7 +11,7 @@ const listText = (arr, any) => !arr.length ? any
 
 export function watchLine(w) {
   if (w.tool === 'model') {
-    return `any model · ${w.params?.under ?? 10}%+ under its model floor`
+    return `${listText(w.models || [], 'any model')} · ${w.params?.under ?? 10}%+ under its model floor`
   }
   if (w.tool === 'black') return `${w.backdrops.join(', ')} · ${w.params?.under ?? 15}%+ under other blacks`
   if (w.tool === 'rares' && w.params?.auto) return `rarest tiers ≤ 1% · ≤ floor +${w.params?.over ?? 30}%`

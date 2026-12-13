@@ -5,6 +5,7 @@ import { trackVisit } from '../../../api/visit'
 import { useRarity } from '../../../hooks/useRarity'
 import { useModelSprite } from '../../../hooks/useModelSprite'
 import ListingCard from './ListingCard'
+import { makeModelIcons } from '../../../lib/modelIcons'
 import { useLiveList } from './useLiveList'
 import ModelsSheet from './ModelsSheet'
 import ModelRadar from './collection/ModelRadar'
@@ -90,15 +91,7 @@ export default function CollectionListings({ col, onBack }) {
   const sprite = useModelSprite(col.name)
   // один и тот же объект, пока не сменились картинки, — иначе каждая карточка
   // перерисовывалась бы на любое изменение списка (ListingCard в memo)
-  const modelIcons = useMemo(() => {
-    const modelImageUrl = name => col.address && name
-      ? `https://ddejfvww7sqtk.cloudfront.net/images/attrs/${col.address}/${btoa(unescape(encodeURIComponent(name)))}.webp`
-      : null
-    const modelImageFallback = name => giftBase && name
-      ? `https://cdn.changes.tg/gifts/models/${encodeURIComponent(giftBase)}/png/${encodeURIComponent(name)}.png`
-      : null
-    return { sprite, sources: name => [modelImageUrl(name), modelImageFallback(name)].filter(Boolean) }
-  }, [sprite, col.address, giftBase])
+  const modelIcons = useMemo(() => makeModelIcons(col.address, giftBase, sprite), [sprite, col.address, giftBase])
 
   // загрузка страницы списка при смене коллекции / страницы / фильтров / «Try again»
   useEffect(() => {

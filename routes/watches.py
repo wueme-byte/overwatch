@@ -145,6 +145,8 @@ async def create_watch(body: NewWatch):
         if body.tool == "black":
             backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
             models = []
+        elif body.tool == "model":
+            backdrops = []                      # 13.12: модели — как в Search; пусто — все модели
         else:
             models, backdrops = [], []
         markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)

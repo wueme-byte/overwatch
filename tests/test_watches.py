@@ -545,3 +545,11 @@ def test_stale_telegram_lot_waits(make_listing):
                           "fetched_at": _t.time() - 3600})
     ok, failed, later = asyncio.run(watcher._verify(W(), [fresh, old], LotIndex([fresh, old]), {}))
     assert [x.nft_address for x in ok] == ["f"] and [x.nft_address for x in later] == ["o"] and not failed
+
+
+def test_api_under_model_keeps_models(api, monkeypatch):
+    """13.12: в Under model можно выбрать модели (как в Search); пусто — все модели."""
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model", models=["Pink Crush"],
+                                                      backdrops=["Black"], params={"under": "20%"})))
+    assert w["models"] == ["Pink Crush"] and w["backdrops"] == [] and w["params"] == {"under": 20}

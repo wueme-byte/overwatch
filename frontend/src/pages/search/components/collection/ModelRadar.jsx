@@ -80,7 +80,8 @@ const modelsLabel = n => `${n} model${n > 1 ? 's' : ''}`
 
 // текст кнопки внизу: ничего не выбрано — все лоты; выбран и цвет — просто «применить»
 // (сколько лотов с цветом, радар не знает); иначе — сколько лотов у выбранных моделей
-function ctaText(count, lots, colorActive) {
+function ctaText(count, lots, colorActive, pick) {
+  if (pick) return count ? `Apply · ${modelsLabel(count)}` : 'All models'   // настройки инструмента: лоты не показываем
   if (!count) return 'Show all lots'
   if (colorActive) return `Apply · ${modelsLabel(count)}`
   return `Show ${fmtNum(lots)} lots · ${modelsLabel(count)}`
@@ -92,7 +93,7 @@ function hoverHint(selected, available) {
   return available ? 'TAP TO ADD' : ''
 }
 
-export default function ModelRadar({ title, models, rarity, selected, icons, colorActive, blacks = [], blackSelected = [], onApply, onClose }) {
+export default function ModelRadar({ title, models, rarity, selected, icons, colorActive, blacks = [], blackSelected = [], onApply, onClose, pick = false }) {
   const info = useMemo(() => Object.fromEntries(models.map(m => [m.name, m])), [models])
   const allNames = useMemo(() => [...new Set([...Object.keys(rarity), ...models.map(m => m.name)])]
     .filter(n => n && !n.startsWith('__')), [rarity, models])
@@ -195,7 +196,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   const pickedList = [...picked]
   const lots = pickedList.reduce((a, n) => a + (info[n]?.count || 0), 0)
   const showBlack = pickedList.length > 0 && blacks.length > 0
-  const cta = ctaText(pickedList.length, lots, colorActive || (showBlack && blackPick.size > 0))
+  const cta = ctaText(pickedList.length, lots, colorActive || (showBlack && blackPick.size > 0), pick)
 
   const hv = hoverPoint ? hoverPoint.name : null
   const hvInfo = hv ? info[hv] : null

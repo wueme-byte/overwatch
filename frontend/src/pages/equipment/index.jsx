@@ -79,7 +79,7 @@ export default function Equipment() {
       // настоящая слежка на сервере; ошибку покажет шторка (ToolConfig)
       await createWatch({
         tool: id, collection: values.collection, markets: values.markets || MARKETS,
-        backdrops: values.backdrops || [], params: values,
+        backdrops: values.backdrops || [], models: values.models || [], params: values,
       })
       await reloadWatches()
     } else {

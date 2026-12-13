@@ -15,6 +15,10 @@
 // Серверной части пока нет ни у кого, кроме Sniper (это и есть «Overwatch this search»):
 // остальные сохраняют настройки и включаются, когда для них появится наблюдатель.
 
+// пример в подсказке «i» меняется под выбранный процент (13.12): pc('20%') → 0.2, ex(12.4, -0.2) → 9.9
+const pc = v => (parseFloat(String(v).replace(',', '.')) || 0) / 100
+const ex = (base, k) => Number((base * (1 + k)).toFixed(1))
+
 const MARKETS = ['GetGems', 'MRKT', 'Portals', 'Fragment', 'Telegram']
 const markets = { key: 'markets', label: 'Markets', type: 'multi', options: MARKETS, value: MARKETS }
 
@@ -32,7 +36,9 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'under', label: 'Min below model floor', type: 'chips', options: ['10%', '20%', '30%'], value: '10%', info: 'Others from 12.4 TON → at 10% you get 11.2 or less.' },
+      // 13.12: те же модели, что в Search; ничего не выбрано — все модели
+      { key: 'models', label: 'Models', type: 'models', of: 'collection', info: 'Only these models. None picked — every model.' },
+      { key: 'under', label: 'Min below model floor', type: 'chips', options: ['10%', '20%', '30%'], value: '10%', info: v => `Others from 12.4 TON → at ${v} you get ${ex(12.4, -pc(v))} or less.` },
       markets,
     ],
   },
@@ -44,13 +50,13 @@ export const TOOL_INFO = {
     // одна коллекция на слежку: «все коллекции» съели бы лимит GetGems (12.12)
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'gap', label: 'Min profit after flip', type: 'chips', options: ['5%', '8%', '12%'], value: '8%', labels: { '5%': '+5%', '8%': '+8%', '12%': '+12%' }, info: 'Buy for 10, sells elsewhere from 11.5 → +12%.' },
-      { key: 'minPrice', label: 'Only lots from', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any', labels: { Any: 'Any price' }, info: '+8% of a 3 TON gift is just 0.24 — skip those.' },
+      { key: 'gap', label: 'Min profit after flip', type: 'chips', options: ['5%', '8%', '12%'], value: '8%', labels: { '5%': '+5%', '8%': '+8%', '12%': '+12%' }, info: v => `Buy for 10 TON → pinged if it resells for ${ex(10, pc(v))}+ after fees.` },
+      { key: 'minPrice', label: 'Only lots from', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any', labels: { Any: 'Any price' }, info: v => (v === 'Any' ? 'Every lot, even 1 TON ones — +8% there is pennies.' : `Lots from ${v} only — +8% there is ${(parseFloat(v) * 0.08).toFixed(1)} TON or more.`) },
       { ...markets, label: 'Buy on' },
     ],
   },
   rares: {
-    about: 'Pings you when a rare model (1% and rarer) is listed near the collection floor — well below other lots of the same model.',
+    about: 'Pings you when a rare model is listed near the collection floor — well below other lots of the same model.',
     steps: ['We find the two rarest tiers of the collection', 'One of their models is listed near the floor, under its own model', 'The bot sends its rarity, price and the gap'],
     example: ['Electric Skull #2210 · Clockwork 0.5%', '55.0 TON · model floor 100 (−45%)'],
     server: true,
@@ -59,7 +65,7 @@ export const TOOL_INFO = {
       // 12.12: две самые редкие категории коллекции — сервер берёт сами, здесь только показ (RarePreview)
       { key: 'rarest', label: 'What it catches', type: 'rarest', of: 'collection' },
       // 13.12: +10 % почти никогда не срабатывал — минимум +20 %
-      { key: 'over', label: 'Close to floor, max', type: 'chips', options: ['20%', '40%', '60%'], value: '40%', labels: { '20%': '+20%', '40%': '+40%', '60%': '+60%' }, info: 'Floor 42 TON → at +40% rares up to 59 TON.' },
+      { key: 'over', label: 'Close to floor, max', type: 'chips', options: ['20%', '40%', '60%'], value: '40%', labels: { '20%': '+20%', '40%': '+40%', '60%': '+60%' }, info: v => `Floor 42 TON → at +${v} rares up to ${ex(42, pc(v))} TON.` },
       markets,
     ],
   },
@@ -72,7 +78,7 @@ export const TOOL_INFO = {
       { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'backdrops', label: 'Backdrops', type: 'multi', options: ['Black', 'Onyx Black'], value: ['Black', 'Onyx Black'] },
       // 13.12: дешевле других чёрных (было «близко к флору коллекции» — чёрные стоят в разы дороже, не срабатывало)
-      { key: 'under', label: 'Min below other blacks', type: 'chips', options: ['10%', '15%', '25%'], value: '15%', info: 'Other Onyx Black from 33 → at 15% you get 28 or less.' },
+      { key: 'under', label: 'Min below other blacks', type: 'chips', options: ['10%', '15%', '25%'], value: '15%', info: v => `Other Onyx Black from 33 → at ${v} you get ${ex(33, -pc(v))} or less.` },
       markets,
     ],
   },
@@ -83,7 +89,7 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'drop', label: 'Min floor drop', type: 'chips', options: ['5%', '10%', '20%'], value: '10%', labels: { '5%': '−5%', '10%': '−10%', '20%': '−20%' }, info: 'Floor 7.8 → 7.0 within an hour = −10%.' },
+      { key: 'drop', label: 'Min floor drop', type: 'chips', options: ['5%', '10%', '20%'], value: '10%', labels: { '5%': '−5%', '10%': '−10%', '20%': '−20%' }, info: v => `Floor 7.8 → ${ex(7.8, -pc(v))} = −${v}.` },
       { key: 'window', label: 'Within', type: 'chips', options: ['15 min', '1 hour', '24 hours'], value: '1 hour' },
     ],
   },
@@ -98,7 +104,7 @@ export const TOOL_INFO = {
       { key: 'patterns', label: 'Numbers', type: 'multi', options: ['#1–#100', '777-style', 'Round 1000s', 'Mirror 1221', 'Double 301301'], value: ['#1–#100', '777-style'],
         labels: { '#1–#100': '#1 – #100', '777-style': '777 · 1111', 'Round 1000s': '1000 · 5000', 'Mirror 1221': '1221 · 70007', 'Double 301301': '301301 · 218218' },
         info: '1221 · 70007 — same both ways. 301301 — two equal halves.' },
-      { key: 'maxPrice', label: 'My max price', type: 'price', info: '80 TON → #61 for 68 pings you, for 95 it doesn\'t.' },
+      { key: 'maxPrice', label: 'My max price', type: 'price', info: v => (parseFloat(String(v).replace(',', '.')) > 0 ? `#61 for ${String(v).replace(',', '.')} TON or less pings you; pricier — no.` : 'E.g. 80 TON → #61 for 68 pings you, for 95 it doesn\'t.') },
     ],
   },
 }
@@ -132,7 +138,7 @@ const TR_TEXT = {
       ["Сравниваем каждый новый лот с флором его модели", "Лот дешевле флора модели на ваш %", "Бот пришлёт лот с кнопками Open lot · Pause · Stop"]],
     arb: ["Пишет, когда подарок на одном маркете дешевле, чем на всех остальных, с учётом их комиссий. Купил здесь — выставил там.",
       ["Видим 5 маркетов сразу", "Лот дешевле флора каждого другого маркета после комиссий", "Бот покажет цену, флор и разницу"]],
-    rares: ["Пишет, когда редкая модель (1 % и реже) выставлена близко к флору коллекции — заметно дешевле других лотов той же модели.",
+    rares: ["Пишет, когда редкая модель выставлена близко к флору коллекции — заметно дешевле других лотов той же модели.",
       ["Находим две самые редкие категории коллекции", "Их модель выставлена близко к флору и дешевле своей модели", "Бот пришлёт редкость, цену и разницу"]],
     black: ["Пишет, когда подарок на фоне Black или Onyx Black выставлен заметно дешевле других чёрных лотов коллекции.",
       ["Следим за всеми лотами на чёрном фоне", "Один из них дешевле остальных на ваш %", "Бот пришлёт цену и разницу"]],
@@ -148,7 +154,7 @@ const TR_TEXT = {
       ["我们将每件新拍品与其模型的地板价比较", "拍品低于模型地板价达到您设定的百分比", "机器人发来拍品，附带 Open lot · Pause · Stop 按钮"]],
     arb: ["当某个市场上的礼物比其他所有市场都便宜（已计入各自手续费）时通知您。在这里买，在那里卖。",
       ["我们同时查看 5 个市场", "扣除手续费后，拍品低于其他每个市场的地板价", "机器人显示价格、地板价和差价"]],
-    rares: ["当稀有模型（1% 及更稀有）以接近系列地板价、明显低于同模型其他拍品的价格上架时通知您。",
+    rares: ["当稀有模型以接近系列地板价、明显低于同模型其他拍品的价格上架时通知您。",
       ["我们找出系列中两个最稀有的等级", "其中的模型以接近地板价、低于同模型的价格上架", "机器人发来稀有度、价格和差价"]],
     black: ["当 Black 或 Onyx Black 背景的礼物明显低于系列中其他黑色背景拍品的价格上架时通知您。",
       ["我们关注系列中所有黑色背景拍品", "其中一件比其他便宜您设定的百分比", "机器人发来价格和差价"]],
@@ -164,7 +170,7 @@ const TR_TEXT = {
       ["Her yeni ürünü modelinin tabanıyla karşılaştırırız", "Ürün, model tabanının yüzdeniz kadar altında", "Bot ürünü Open lot · Pause · Stop düğmeleriyle gönderir"]],
     arb: ["Bir hediye bir pazarda, komisyonları dahil diğer tüm pazarlardan ucuz olduğunda haber verir. Burada al, orada sat.",
       ["5 pazarı aynı anda görüyoruz", "Komisyonlardan sonra ürün diğer her pazarın tabanının altında", "Bot fiyatı, tabanı ve farkı gösterir"]],
-    rares: ["Nadir bir model (%1 ve daha nadir) koleksiyon tabanına yakın, aynı modelin diğer ilanlarından belirgin şekilde ucuz listelendiğinde haber verir.",
+    rares: ["Nadir bir model koleksiyon tabanına yakın, aynı modelin diğer ilanlarından belirgin şekilde ucuz listelendiğinde haber verir.",
       ["Koleksiyonun en nadir iki kademesini buluruz", "Bir modeli tabana yakın ve kendi modelinden ucuz listelenir", "Bot nadirliği, fiyatı ve farkı gönderir"]],
     black: ["Black veya Onyx Black arka planlı bir hediye koleksiyondaki diğer siyah ilanlardan belirgin şekilde ucuz listelendiğinde haber verir.",
       ["Koleksiyondaki tüm siyah arka planlı ilanları izliyoruz", "Biri diğerlerinden yüzdeniz kadar ucuz", "Bot fiyatı ve farkı gönderir"]],
@@ -180,7 +186,7 @@ const TR_TEXT = {
       ["نقارن كل قطعة جديدة بأرضية نموذجها", "القطعة أقل من أرضية النموذج بنسبتك", "يرسل البوت القطعة مع أزرار Open lot · Pause · Stop"]],
     arb: ["ينبّهك عندما تكون الهدية في سوق أرخص منها في كل الأسواق الأخرى، مع احتساب عمولاتها. اشترِ هنا واعرض هناك.",
       ["نرى 5 أسواق معًا", "القطعة أقل من أرضية كل سوق آخر بعد العمولات", "يعرض البوت السعر والأرضية والفرق"]],
-    rares: ["ينبّهك عندما يُعرض نموذج نادر (1% وأندر) بسعر قريب من أرضية المجموعة وأرخص بوضوح من بقية قطع النموذج نفسه.",
+    rares: ["ينبّهك عندما يُعرض نموذج نادر بسعر قريب من أرضية المجموعة وأرخص بوضوح من بقية قطع النموذج نفسه.",
       ["نحدد أندر فئتين في المجموعة", "يُعرض أحد نماذجهما قرب الأرضية وأرخص من نموذجه", "يرسل البوت الندرة والسعر والفرق"]],
     black: ["ينبّهك عندما تُعرض هدية بخلفية Black أو Onyx Black أرخص بوضوح من بقية القطع السوداء في المجموعة.",
       ["نراقب كل القطع ذات الخلفية السوداء", "إحداها أرخص من البقية بنسبتك", "يرسل البوت السعر والفرق"]],
@@ -196,7 +202,7 @@ const TR_TEXT = {
       ["هر آیتم جدید را با کف قیمت مدلش مقایسه می‌کنیم", "آیتم به اندازهٔ درصد شما زیر کف مدل است", "ربات آیتم را با دکمه‌های Open lot · Pause · Stop می‌فرستد"]],
     arb: ["وقتی هدیه‌ای در یک بازار، با احتساب کارمزدها، از همهٔ بازارهای دیگر ارزان‌تر باشد خبرتان می‌کند. این‌جا بخر، آن‌جا بفروش.",
       ["۵ بازار را هم‌زمان می‌بینیم", "پس از کسر کارمزد، آیتم زیر کف همهٔ بازارهای دیگر است", "ربات قیمت، کف و اختلاف را نشان می‌دهد"]],
-    rares: ["وقتی مدلی کمیاب (۱٪ و کمیاب‌تر) نزدیک کف مجموعه و آشکارا ارزان‌تر از دیگر آیتم‌های همان مدل عرضه شود خبرتان می‌کند.",
+    rares: ["وقتی مدلی کمیاب نزدیک کف مجموعه و آشکارا ارزان‌تر از دیگر آیتم‌های همان مدل عرضه شود خبرتان می‌کند.",
       ["دو ردهٔ کمیاب‌ترِ مجموعه را پیدا می‌کنیم", "مدلی از آن‌ها نزدیک کف و ارزان‌تر از مدل خودش عرضه می‌شود", "ربات کمیابی، قیمت و فاصله را می‌فرستد"]],
     black: ["وقتی هدیه‌ای با پس‌زمینهٔ Black یا Onyx Black آشکارا ارزان‌تر از دیگر آیتم‌های سیاه مجموعه عرضه شود خبرتان می‌کند.",
       ["همهٔ آیتم‌های پس‌زمینهٔ سیاه را دنبال می‌کنیم", "یکی به اندازهٔ درصد شما ارزان‌تر از بقیه است", "ربات قیمت و فاصله را می‌فرستد"]],
