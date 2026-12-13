@@ -166,13 +166,14 @@ export default function Equipment() {
         </div>
 
         {empty ? <EmptyConsole onPick={() => openPicker()} /> : (
-          <button onClick={() => openPicker()} style={{
-            borderRadius: 18, border: '1.5px dashed rgba(255,181,71,0.4)', background: 'rgba(255,181,71,0.04)',
+          // 13.12: светится и «дышит» — с этой кнопки начинают (глаза не разбегаются)
+          <button onClick={() => openPicker()} className="eq-cta" style={{
+            borderRadius: 18, border: '1.5px solid rgba(255,181,71,0.55)', background: 'rgba(255,181,71,0.07)',
             padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', textAlign: 'left',
             fontFamily: 'inherit', color: 'inherit',
           }}>
-            <span aria-hidden="true" style={{
-              width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.35)',
+            <span aria-hidden="true" className="eq-cta-plus" style={{
+              width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.6)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', color: AMBER,
             }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>

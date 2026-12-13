@@ -53,7 +53,7 @@ export default function Watches({ items, setItems }) {
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>YOUR OVERWATCHES</span>
-        <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{items.length} / 10</span>
+        <span style={{ font: `700 11px ${MONO}`, color: '#7c8593' }}>{items.length} / 5</span>
       </div>
       {items.some(w => w.blocked) && (
         <div role="alert" style={{
