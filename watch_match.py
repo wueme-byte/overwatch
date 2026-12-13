@@ -20,7 +20,7 @@ LotIndex — лоты одной коллекции, разложенные од
            лотов без всякой выгоды). Редкость — Redis nft:rarity:<коллекция>.
   numbers — Numbers: особый номер (params.patterns) не дороже params.max_price. «#1–#100» — только
            в коллекциях, где номера больше 1000 (в маленьких почти все номера такие).
-  Флор коллекции — третий по цене лот (один подставной или сгоревший «призрак» его не сбивает).
+  Флор коллекции — самый дешёвый лот в TON (floor_of), как в Search.
   dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
            комиссии, хотя бы на params.gap % (и не дешевле params.min_price). Купить — на
@@ -72,8 +72,7 @@ class LotIndex:
             bg = lot.attributes.get("Backdrop")
             if bg:
                 self.by_backdrop[bg].append(lot)
-        prices = [lot.price_ton for lot in self.lots[:3]]
-        self.floor = prices[-1] if prices else None        # третий по цене — устойчивый флор
+        self.floor = floor_of(self.lots)
         # для Arbitrage: лоты по маркету и по (маркет, модель), дешёвые первыми
         self.by_market: dict[str, list[NFTListing]] = defaultdict(list)
         self.by_market_model: dict[tuple[str, str], list[NFTListing]] = defaultdict(list)
@@ -140,6 +139,16 @@ class LotIndex:
             if worst is None or net < worst[2]:
                 worst = (market, ref, net)
         return worst
+
+
+def floor_of(lots: list[NFTListing]) -> Decimal | None:
+    """Флор коллекции — самый дешёвый лот в TON (13.12.2026, п.5 списка улучшений: один флор
+    в приложении и в боте). Так его показывают Search (floor.py) и сами маркеты. До 13.12 здесь был
+    третий по цене лот — защита от подставного или сгоревшего «призрака»; теперь сгоревшие и дюпы
+    убираются до этого (live.hidden_set, badgifts), а Floor drop ждёт, чтобы падение продержалось
+    (floor_drop.dip_event)."""
+    prices = [lot.price_ton for lot in lots if lot.currency == "TON"]
+    return min(prices) if prices else None
 
 
 def _pct_value(s: str) -> float | None:

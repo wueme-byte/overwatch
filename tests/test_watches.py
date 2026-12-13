@@ -117,7 +117,7 @@ def test_black_hunter_tool(make_listing):
             lot(make_listing, "q", "40", bg="Black"), lot(make_listing, "o1", "20", bg="Onyx Black"), lot(make_listing, "o2", "22", bg="Onyx Black"),
             lot(make_listing, "o3", "23", bg="Onyx Black")]
     idx = LotIndex(lots)
-    assert idx.floor == Decimal("10.5")                                   # третий по цене — устойчивый флор
+    assert idx.floor == Decimal("10")                                     # 13.12: флор — самый дешёвый лот, как в Search
     w = W(tool="black", mode="tool", backdrops=["Black", "Onyx Black"], params={"under": 15})
     # Black 25 ≤ 31×0.85; Onyx 20 — дешевле всех Black, но среди Onyx Black обычная цена (22×0.85 = 18.7)
     assert [x.nft_address for x in matching(w, idx)[0]] == ["x"]
@@ -450,25 +450,28 @@ def test_rares_and_numbers_tools(make_listing):
 
 
 def test_floor_break_event():
-    pts = [(0, Decimal("10")), (1200, Decimal("10.2")), (2400, Decimal("9.6")), (3500, Decimal("9.0"))]
+    pts = [(0, Decimal("10")), (1200, Decimal("10.2")), (2400, Decimal("9.6")), (3440, Decimal("9.1")), (3500, Decimal("9.0"))]
     peak, cur = watcher.dip_event(pts, 3600, 10, 3500)
-    assert (peak, cur) == (Decimal("10.2"), Decimal("9.0"))                 # −11.8 %
+    assert (peak, cur) == (Decimal("10.2"), Decimal("9.0"))                 # −11.8 %, и минутой раньше −10.8 %
     assert watcher.dip_event(pts, 3600, 20, 3500) is None
     assert watcher.dip_event(pts[-2:], 3600, 10, 3500) is None              # истории меньше половины окна
+    # 13.12: один дешёвый лот на минуту (флор — самый дешёвый лот) — не тревога: падение должно продержаться
+    flash = [(0, Decimal("10")), (1200, Decimal("10.2")), (2400, Decimal("10.1")), (3500, Decimal("8"))]
+    assert watcher.dip_event(flash, 3600, 10, 3500) is None
 
 
 def test_floor_history_survives_restart(db, monkeypatch):
     """12.12: история флора — в базе; после перезапуска Floor drop видит падение сразу."""
     monkeypatch.setattr(floor_drop, "_floors", {})
-    for ts, f in ((1000, "10"), (1030, "9.9"), (1100, "10.2"), (2300, "9.6"), (3400, "9.0")):
+    for ts, f in ((1000, "10"), (1030, "9.9"), (1100, "10.2"), (2300, "9.6"), (3300, "9.1"), (3400, "9.0")):
         if watcher._note_floor("Plush Pepes", Decimal(f), ts):
             watches.floor_add("Plush Pepes", float(f), ts)
-    assert len(watches.floors_since(0)["Plush Pepes"]) == 4            # 1030 — раньше минуты, пропущен
+    assert len(watches.floors_since(0)["Plush Pepes"]) == 5            # 1030 — раньше минуты, пропущен
     monkeypatch.setattr(floor_drop, "_floors", {})                         # «перезапуск»: память пуста
     assert watcher.load_floors(now=3400) == 1
     assert watcher.dip_event(floor_drop._floors["Plush Pepes"], 3600, 10, 3400) == (Decimal("10.2"), Decimal("9"))
     watches.prune(now=1100 + watches.FLOOR_KEEP + 1)                    # старше суток — удаляется
-    assert [ts for ts, _ in watches.floors_since(0)["Plush Pepes"]] == [2300, 3400]
+    assert [ts for ts, _ in watches.floors_since(0)["Plush Pepes"]] == [2300, 3300, 3400]
 
 
 def test_api_rares_auto(api, monkeypatch):

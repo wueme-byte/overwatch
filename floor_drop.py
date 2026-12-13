@@ -48,12 +48,16 @@ def load_floors(now: float | None = None) -> int:
 
 def dip_event(points: list[tuple[float, Decimal]], window: int, drop: int, now: float) -> tuple[Decimal, Decimal] | None:
     """(пик за окно, флор сейчас), если флор упал от пика на drop % и больше; иначе None.
-    Истории должно быть хотя бы на половину окна (после перезапуска сервера — подождём)."""
+    Истории должно быть хотя бы на половину окна (после перезапуска сервера — подождём).
+    13.12.2026: падение должно продержаться — и последняя, и предыдущая точка (их пишем не чаще
+    раза в минуту) ниже порога. Флор теперь — самый дешёвый лот (watch_match.floor_of), и один
+    случайно дешёвый лот, который сразу купили, не должен поднимать тревогу."""
     inside = [(ts, f) for ts, f in points if now - ts <= window]
-    if len(inside) < 2 or now - inside[0][0] < min(window, 3600) / 2:
+    if len(inside) < 3 or now - inside[0][0] < min(window, 3600) / 2:
         return None
     peak, cur = max(f for _, f in inside), inside[-1][1]
-    if peak > 0 and (peak - cur) / peak * 100 >= drop:
+    held = max(inside[-1][1], inside[-2][1])      # обе последние точки внизу
+    if peak > 0 and (peak - held) / peak * 100 >= drop:
         return peak, cur
     return None
 
