@@ -171,12 +171,15 @@ def number_of(lot: NFTListing) -> int | None:
 
 def special_number(n: int, patterns: list[str], small_collection: bool = False) -> bool:
     """Особый номер: #1–#100 (не в маленькой коллекции), повторы (777, 1111), круглые тысячи (1000,
-    5000), зеркальные (1221, 12321)."""
+    5000), зеркальные (1221, 70007), две одинаковые половинки (301301, 218218, 4545 — 13.12)."""
     s = str(n)
+    half = len(s) // 2
     return (("#1–#100" in patterns and n <= 100 and not small_collection)
             or ("777-style" in patterns and len(s) >= 3 and len(set(s)) == 1)
             or ("Round 1000s" in patterns and n >= 1000 and n % 1000 == 0)
-            or ("Mirror 1221" in patterns and len(s) >= 4 and s == s[::-1] and len(set(s)) > 1))
+            or ("Mirror 1221" in patterns and len(s) >= 4 and s == s[::-1] and len(set(s)) > 1)
+            or ("Double 301301" in patterns and len(s) >= 4 and len(s) % 2 == 0 and s[:half] == s[half:]
+                and len(set(s)) > 1))
 
 
 def rarity_pct(idx: LotIndex, model: str | None) -> tuple[float | None, bool]:

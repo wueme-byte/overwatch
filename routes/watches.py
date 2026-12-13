@@ -79,14 +79,16 @@ def _tool_params(tool: str, params: dict) -> dict:
     if tool == "model":
         # 13.12: «Only models with 3+ / Any» убрано из настройки — всегда от MODEL_MIN_LOTS
         # (у модели из 1–2 лотов «флор» — случайная цена, «Any» давал шум)
-        return {"under": _percent(params.get("under"), (5, 8, 12), 8)}
+        # 13.12: 5 % — шум (самый дешёвый лот модели и так чуть ниже следующего), варианты 10 / 20 / 30
+        return {"under": _percent(params.get("under"), (10, 20, 30), 10)}
     if tool == "black":
         # 13.12: дешевле ДРУГИХ чёрных лотов коллекции (раньше — «близко к флору коллекции»:
         # чёрный фон стоит в 1.7–4 раза дороже флора, и инструмент не срабатывал никогда)
         return {"under": _percent(params.get("under"), (10, 15, 25), 15)}
     if tool == "rares" and "rarity" not in params:
         # 12.12: две самые редкие категории коллекции — их находит сервер (watch_match.LotIndex.rarest)
-        return {"auto": 2, "over": _percent(params.get("over"), (10, 30, 50), 30)}
+        # 13.12: +10 % почти не срабатывал — варианты 20 / 40 / 60
+        return {"auto": 2, "over": _percent(params.get("over"), (20, 40, 60), 40)}
     if tool == "rares":                         # старое приложение: порог «≤ 1%» / «Crafted»
         r = str(params.get("rarity", "≤ 1%"))
         crafted = r.lower().startswith("craft")
@@ -97,7 +99,7 @@ def _tool_params(tool: str, params: dict) -> dict:
         return {"rarity_max": None if crafted else min(max(rmax, 0.1), 5.0), "crafted": crafted,
                 "over": _percent(params.get("over"), (10, 30, 50), 30)}
     if tool == "numbers":
-        allowed = ("#1–#100", "777-style", "Round 1000s", "Mirror 1221")
+        allowed = ("#1–#100", "777-style", "Round 1000s", "Mirror 1221", "Double 301301")
         patterns = [p for p in (params.get("patterns") or []) if p in allowed] or ["#1–#100", "777-style"]
         try:
             max_price = float(str(params.get("maxPrice", params.get("max_price", ""))).replace(",", "."))

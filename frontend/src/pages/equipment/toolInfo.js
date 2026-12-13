@@ -32,7 +32,7 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'under', label: 'Cheaper than model floor by', type: 'chips', options: ['5%', '8%', '12%'], value: '8%' },
+      { key: 'under', label: 'Min below model floor', type: 'chips', options: ['10%', '20%', '30%'], value: '10%', info: 'Others from 12.4 TON → at 10% you get 11.2 or less.' },
       markets,
     ],
   },
@@ -44,8 +44,8 @@ export const TOOL_INFO = {
     // одна коллекция на слежку: «все коллекции» съели бы лимит GetGems (12.12)
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'gap', label: 'Gap after fees at least', type: 'chips', options: ['5%', '8%', '12%'], value: '8%' },
-      { key: 'minPrice', label: 'Lot price from', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any' },
+      { key: 'gap', label: 'Min profit after flip', type: 'chips', options: ['5%', '8%', '12%'], value: '8%', labels: { '5%': '+5%', '8%': '+8%', '12%': '+12%' }, info: 'Buy for 10, sells elsewhere from 11.5 → +12%.' },
+      { key: 'minPrice', label: 'Only lots from', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any', labels: { Any: 'Any price' }, info: '+8% of a 3 TON gift is just 0.24 — skip those.' },
       { ...markets, label: 'Buy on' },
     ],
   },
@@ -58,7 +58,8 @@ export const TOOL_INFO = {
       { key: 'collection', label: 'Collection', type: 'collection' },
       // 12.12: две самые редкие категории коллекции — сервер берёт сами, здесь только показ (RarePreview)
       { key: 'rarest', label: 'What it catches', type: 'rarest', of: 'collection' },
-      { key: 'over', label: 'Not pricier than floor by', type: 'chips', options: ['10%', '30%', '50%'], value: '30%' },
+      // 13.12: +10 % почти никогда не срабатывал — минимум +20 %
+      { key: 'over', label: 'Close to floor, max', type: 'chips', options: ['20%', '40%', '60%'], value: '40%', labels: { '20%': '+20%', '40%': '+40%', '60%': '+60%' }, info: 'Floor 42 TON → at +40% rares up to 59 TON.' },
       markets,
     ],
   },
@@ -71,7 +72,7 @@ export const TOOL_INFO = {
       { key: 'collection', label: 'Collection', type: 'collection' },
       { key: 'backdrops', label: 'Backdrops', type: 'multi', options: ['Black', 'Onyx Black'], value: ['Black', 'Onyx Black'] },
       // 13.12: дешевле других чёрных (было «близко к флору коллекции» — чёрные стоят в разы дороже, не срабатывало)
-      { key: 'under', label: 'Cheaper than other blacks by', type: 'chips', options: ['10%', '15%', '25%'], value: '15%' },
+      { key: 'under', label: 'Min below other blacks', type: 'chips', options: ['10%', '15%', '25%'], value: '15%', info: 'Other Onyx Black from 33 → at 15% you get 28 or less.' },
       markets,
     ],
   },
@@ -82,7 +83,7 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'drop', label: 'Floor drops by', type: 'chips', options: ['5%', '10%', '20%'], value: '10%' },
+      { key: 'drop', label: 'Min floor drop', type: 'chips', options: ['5%', '10%', '20%'], value: '10%', labels: { '5%': '−5%', '10%': '−10%', '20%': '−20%' }, info: 'Floor 7.8 → 7.0 within an hour = −10%.' },
       { key: 'window', label: 'Within', type: 'chips', options: ['15 min', '1 hour', '24 hours'], value: '1 hour' },
     ],
   },
@@ -93,8 +94,11 @@ export const TOOL_INFO = {
     server: true,
     config: [
       { key: 'collection', label: 'Collection', type: 'collection' },
-      { key: 'patterns', label: 'Numbers', type: 'multi', options: ['#1–#100', '777-style', 'Round 1000s', 'Mirror 1221'], value: ['#1–#100', '777-style'] },
-      { key: 'maxPrice', label: 'At most', type: 'price' },
+      // labels — примеры прямо на кнопках (13.12); значения — как на сервере (routes/watches.py)
+      { key: 'patterns', label: 'Numbers', type: 'multi', options: ['#1–#100', '777-style', 'Round 1000s', 'Mirror 1221', 'Double 301301'], value: ['#1–#100', '777-style'],
+        labels: { '#1–#100': '#1 – #100', '777-style': '777 · 1111', 'Round 1000s': '1000 · 5000', 'Mirror 1221': '1221 · 70007', 'Double 301301': '301301 · 218218' },
+        info: '1221 · 70007 — same both ways. 301301 — two equal halves.' },
+      { key: 'maxPrice', label: 'My max price', type: 'price', info: '80 TON → #61 for 68 pings you, for 95 it doesn\'t.' },
     ],
   },
 }

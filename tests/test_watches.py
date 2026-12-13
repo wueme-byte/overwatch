@@ -373,8 +373,8 @@ def test_weekly_report_once_on_sunday(db, monkeypatch):
 def test_api_tool_watch(api, monkeypatch):
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
     w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model",
-                                                      params={"under": "12%", "minLots": "Any"})))
-    assert (w["tool"], w["mode"], w["params"]) == ("model", "tool", {"under": 12})      # 13.12: без «Any»
+                                                      params={"under": "20%", "minLots": "Any"})))
+    assert (w["tool"], w["mode"], w["params"]) == ("model", "tool", {"under": 20})      # 13.12: без «Any»
     b = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="black",
                                                       backdrops=["Onyx Black", "Amber"], params={"under": 99})))
     assert b["backdrops"] == ["Onyx Black"] and b["params"] == {"under": 15}
@@ -430,6 +430,11 @@ def test_rares_and_numbers_tools(make_listing):
     assert ctx["vs_model"][1] == Decimal("20") and ctx["rarity"] == "0.1%" and "vs_floor" in ctx
     assert special_number(7, ["#1–#100"]) and special_number(777, ["777-style"]) and special_number(5000, ["Round 1000s"])
     assert special_number(1221, ["Mirror 1221"]) and not special_number(1111, ["Mirror 1221"])
+    # 13.12: две одинаковые половинки; 70007 — зеркальный
+    assert special_number(301301, ["Double 301301"]) and special_number(218218, ["Double 301301"])
+    assert special_number(4545, ["Double 301301"]) and not special_number(301302, ["Double 301301"])
+    assert not special_number(1111, ["Double 301301"]) and not special_number(30130, ["Double 301301"])
+    assert special_number(70007, ["Mirror 1221"])
     assert not special_number(1234, ["#1–#100", "777-style", "Round 1000s", "Mirror 1221"])
     assert not special_number(7, ["#1–#100"], small_collection=True)
     nums = [make_listing(uid=f"x:{n}", nft_address=str(n), name=f"Bonded Ring #{n}", price_ton=Decimal(p))
@@ -466,8 +471,10 @@ def test_floor_history_survives_restart(db, monkeypatch):
 def test_api_rares_auto(api, monkeypatch):
     """12.12: Rares сам берёт две самые редкие категории — из приложения приходит только «не дороже флора на»."""
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
-    w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares", params={"over": "50%"})))
-    assert w["params"] == {"auto": 2, "over": 50}
+    w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares", params={"over": "60%"})))
+    assert w["params"] == {"auto": 2, "over": 60}
+    old = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares", params={"over": "10%"})))
+    assert old["params"] == {"auto": 2, "over": 40}                    # 13.12: +10 % больше нет — по умолчанию +40 %
 
 
 def test_api_new_tools(api, monkeypatch):

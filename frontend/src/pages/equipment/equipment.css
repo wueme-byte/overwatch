@@ -116,6 +116,16 @@
 }
 @keyframes eqSheetUp { from { transform: translateY(100%) } to { transform: translateY(0) } }
 .eq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.eq-qbtn {
+  width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer; position: relative;
+  font: 700 12px/1 Georgia, serif; font-style: italic;
+  background: transparent; border: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.6);
+}
+.eq-qbtn::after { content: ''; position: absolute; inset: -11px; }   /* палец попадает с запасом */
+.eq-help {
+  margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid; background: rgba(255,255,255,.04);
+  font: 500 13px/1.45 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.8);
+}
 .eq-chip {
   height: 32px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: 700 12px 'Manrope Variable', Manrope, sans-serif;
   background: transparent; border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.5);

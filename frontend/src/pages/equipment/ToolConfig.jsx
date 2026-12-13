@@ -31,6 +31,7 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [v, setV] = useState(() => initial(fields, saved))
+  const [help, setHelp] = useState(null)       // у какого поля открыта подсказка «i»
   const [cols, setCols] = useState(colsCache || [])
   const sheetRef = useRef(null)
   const backdropRef = useRef(null)
@@ -83,7 +84,16 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
 
         {fields.map(f => (
           <div key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            <span style={{ font: `700 10px ${MONO}`, letterSpacing: '.14em', color: 'rgba(255,255,255,.45)', textTransform: 'uppercase' }}>{f.label}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ font: `700 10px ${MONO}`, letterSpacing: '.14em', color: 'rgba(255,255,255,.45)', textTransform: 'uppercase' }}>{f.label}</span>
+              {/* 13.12: «i» — что значит поле, на простом примере (toolInfo: info) */}
+              {f.info && (
+                <button className="eq-qbtn" aria-label={`What is ${f.label}?`} aria-expanded={help === f.key}
+                  onClick={() => setHelp(h => (h === f.key ? null : f.key))}
+                  style={help === f.key ? { borderColor: c, color: c } : undefined}>i</button>
+              )}
+            </div>
+            {f.info && help === f.key && <p className="eq-help" style={{ borderColor: `${c}66` }}>{f.info}</p>}
             {f.type === 'collection' && (
               <label className="eq-select">
                 <select value={v[f.key]} onChange={e => set(f.key, e.target.value)} aria-label={f.label}>
@@ -96,8 +106,9 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
             {f.type === 'rarest' && (
               <RarePreview key={v[f.of]} collection={v[f.of]} onChange={ok => set(f.key, ok)} color={c} />
             )}
-            {f.type === 'chips' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key] === o, () => set(f.key, o)))}</div>}
-            {f.type === 'multi' && <div className="eq-chips">{f.options.map(o => chip(o, v[f.key].includes(o), () => toggleIn(f.key, o)))}</div>}
+            {/* labels — что написать на кнопке вместо значения (13.12: «+40%», «301301 · 218218») */}
+            {f.type === 'chips' && <div className="eq-chips">{f.options.map(o => chip(f.labels?.[o] ?? o, v[f.key] === o, () => set(f.key, o)))}</div>}
+            {f.type === 'multi' && <div className="eq-chips">{f.options.map(o => chip(f.labels?.[o] ?? o, v[f.key].includes(o), () => toggleIn(f.key, o)))}</div>}
             {f.type === 'price' && (
               <label className="eq-select" style={{ maxWidth: 160 }}>
                 <input value={v[f.key]} onChange={e => set(f.key, e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={f.label} />
