@@ -179,6 +179,10 @@ class NFTOrchestrator:
             del self._loading_since[slug]
         return {s: now - t for s, t in self._loading_since.items()}
 
+    async def has_copy(self, collection_slug: str) -> bool:
+        """Есть ли хоть какая-то копия (свежая или запасная) — можно работать, не дожидаясь загрузки."""
+        return bool(await self.redis.exists(self._cache_key(collection_slug), self._stale_key(collection_slug)))
+
     async def is_fresh(self, collection_slug: str) -> bool:
         """Есть ли свежая копия (моложе CACHE_TTL)."""
         return bool(await self.redis.exists(self._cache_key(collection_slug)))

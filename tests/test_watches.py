@@ -21,6 +21,14 @@ def db(tmp_path, monkeypatch):
     return path
 
 
+@pytest.fixture(autouse=True)
+def copies_exist(monkeypatch):
+    """В тестах прохода у коллекций копия есть (без неё проход её пропускает, 13.12.2026)."""
+    async def yes(name):
+        return True
+    monkeypatch.setattr(watcher.orchestrator, "has_copy", yes)
+
+
 def W(**kw):
     d = dict(id=1, user_id=7, collection="Myth Masks", models=[], backdrops=[],
              markets=list(watches.MARKETS), mode="any", price=None)
@@ -451,3 +459,28 @@ def test_api_new_tools(api, monkeypatch):
     r = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="rares",
                                                       params={"rarity": "≤ 0.5%", "over": "50%"})))
     assert r["params"] == {"rarity_max": 0.5, "crafted": False, "over": 50}
+
+
+def test_pass_does_not_wait_for_a_collection_without_copy(monkeypatch):
+    """13.12: новая слежка на огромной коллекции без копии держала весь проход — теперь пропуск + загрузка в фоне."""
+    import asyncio as aio
+    started, checked = [], []
+
+    async def no_copy(name):
+        return name != "Lol Pops"
+    monkeypatch.setattr(watcher.orchestrator, "has_copy", no_copy)
+    monkeypatch.setattr(watcher.orchestrator, "prefetch", lambda name: started.append(name))
+
+    async def collection(name, group, cache, now):
+        checked.append(name)
+        return []
+    monkeypatch.setattr(watcher, "_collection", collection)
+    monkeypatch.setattr(watcher.watches, "running", lambda now: [
+        {**W(id=1, collection="Lol Pops"), "tool": "sniper"}, {**W(id=2, collection="Myth Masks"), "tool": "sniper"}])
+
+    async def beat(names):
+        return None
+    monkeypatch.setattr(watcher, "_heartbeat", beat)
+    monkeypatch.setattr(watcher, "_checked", {})
+    aio.run(watcher.check_once())
+    assert started == ["Lol Pops"] and checked == ["Myth Masks"]

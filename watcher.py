@@ -50,7 +50,7 @@ import catalog
 import net
 import watches
 from alerts_text import t
-from common import redis
+from common import orchestrator, redis
 from status import BEAT_KEY, rss_mb
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
@@ -658,6 +658,11 @@ async def check_once() -> int:
     checked_ok: list[str] = []
 
     async def one(name: str, group: list[dict]) -> list[Plan]:
+        # копии коллекции нет совсем (новая слежка; у огромных, как Lol Pops, первая загрузка —
+        # минуты): не ждём, ставим загрузку в фон и проверяем остальные; появится — проверим и её
+        if not await orchestrator.has_copy(name):
+            orchestrator.prefetch(name)
+            return []
         async with sem:
             try:
                 plans = await asyncio.wait_for(_collection(name, group, cache, now), COLLECTION_TIMEOUT)
