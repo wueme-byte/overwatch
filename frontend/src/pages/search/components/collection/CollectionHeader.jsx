@@ -46,8 +46,9 @@ export default function CollectionHeader({
       <div style={{
         position: 'sticky', top: 0, zIndex: 20,
         padding: 'calc(12px + var(--tg-top)) 16px 12px',
-        background: 'linear-gradient(180deg, rgba(88,28,220,0.18) 0%, rgba(60,10,160,0.08) 100%)',
-        backdropFilter: 'blur(12px)',
+        // 13.12 (п.3 списка улучшений): плотный фон вместо размытия — размытие пересчитывалось на
+        // каждом кадре прокрутки списка под шапкой и грело телефон; цвет тот же
+        background: 'linear-gradient(180deg, rgba(88,28,220,0.18) 0%, rgba(60,10,160,0.08) 100%), rgba(10,8,18,0.97)',
         borderBottom: '1px solid rgba(139,92,246,0.15)',
         flexShrink: 0,
       }}>

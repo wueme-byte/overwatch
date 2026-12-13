@@ -10,6 +10,7 @@ import { fetchListingsShared, checkLive } from '../../../api/listings'
 import { MOVED } from './fate'
 import { placeByPrice, nextLots, snapshot, flip, MoveQueue } from './reorder'
 import { HEAL_MS, BAM_MS, priceColor } from './priceFx'
+import { isAppActive } from '../../../lib/appActive'
 
 // как часто спрашиваем сервер, не сгорели/не продались ли карточки на экране
 const LIVE_POLL_MS = 6000   // сервер отвечает за миллисекунды, а сгорание/продажа видны раньше
@@ -73,7 +74,7 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     const poll = async () => {
       if (!alive) return
       const shown = (itemsRef.current || []).filter(x => x.nft_address && !fatesRef.current[x.nft_address])
-      if (!document.hidden && shown.length) {
+      if (isAppActive() && shown.length) {          // свёрнуто или скрыто — пропускаем ход
         try {
           const news = await checkLive(col.name, shown)
           if (alive) applyLive(news)

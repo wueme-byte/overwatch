@@ -109,8 +109,8 @@ export default function Search() {
           // отступы заданы явно: классы Tailwind px-* перебивает сброс * { padding: 0 } в index.css
           paddingLeft: 16,
           paddingRight: 16,
-          background: 'linear-gradient(180deg, rgba(88,28,220,0.18) 0%, rgba(60,10,160,0.08) 100%)',
-          backdropFilter: 'blur(12px)',
+          // 13.12: плотный фон вместо размытия (размытие над прокруткой грело телефон)
+          background: 'linear-gradient(180deg, rgba(88,28,220,0.18) 0%, rgba(60,10,160,0.08) 100%), rgba(10,8,18,0.97)',
           borderBottom: '1px solid rgba(139,92,246,0.15)',
         }}
       >

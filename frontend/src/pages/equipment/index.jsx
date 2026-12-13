@@ -142,7 +142,6 @@ export default function Equipment() {
             position: 'absolute', bottom: 12, left: 16,
             width: 32, height: 32, borderRadius: '50%',
             background: 'rgba(24,14,40,0.85)', border: '1px solid rgba(139,92,246,0.35)',
-            backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
             color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
           }}
         >

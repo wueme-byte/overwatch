@@ -170,3 +170,7 @@ img, svg {
   .tl-fill, .tl-dot { animation: none; opacity: 1; }
 }
 
+
+/* 13.12 (п.4 списка улучшений): приложение свёрнуто в плашку Telegram или вкладка скрыта —
+   все анимации стоят (lib/appActive.js ставит класс), чтобы не тратить батарею впустую */
+.ow-paused *, .ow-paused *::before, .ow-paused *::after { animation-play-state: paused !important; }

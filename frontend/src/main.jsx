@@ -6,6 +6,7 @@ import '@fontsource-variable/manrope'
 import './index.css'
 import App from './App.jsx'
 import { trackVisit } from './api/visit'
+import { watchAppActive } from './lib/appActive'
 import { syncFromCloud } from './api/savedSearch'
 
 if (window.Telegram?.WebApp) {
@@ -20,6 +21,7 @@ if (window.Telegram?.WebApp) {
   } catch { /* старый Telegram */ }
 }
 
+watchAppActive()   // свёрнуто или скрыто — анимации и опросы на паузе (lib/appActive.js)
 trackVisit('open')
 syncFromCloud()   // сохранённый поиск с другого устройства (api/savedSearch.js)
 

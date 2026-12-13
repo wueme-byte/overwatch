@@ -9,6 +9,7 @@ import { fetchStatus } from '../../api/status'
 import { TOOLS } from '../equipment/tools'
 import useLockPage from '../../hooks/useLockPage'
 import './status.css'
+import { isAppActive } from '../../lib/appActive'
 
 // Экран состояния сервера — «Пульт» (макет 13.12.2026). Видит только владелец: кнопка «i»
 // на главной есть только у него, а сервер (routes/status.py) проверяет подпись Telegram.
@@ -31,8 +32,9 @@ export default function Status() {
 
   useEffect(() => {
     let alive = true, timer
-    const load = () => fetchStatus()
-      .then(d => { if (alive) { setData(d); setError(null) } })
+    // свёрнуто или скрыто — не спрашиваем (lib/appActive.js), просто ждём следующий ход
+    const load = () => (isAppActive() ? fetchStatus() : Promise.resolve(null))
+      .then(d => { if (alive && d) { setData(d); setError(null) } })
       .catch(e => { if (alive) setError(e.status === 403 ? 'Только для владельца' : 'Сервер не ответил') })
       .finally(() => { if (alive) timer = setTimeout(load, EVERY) })
     load()
