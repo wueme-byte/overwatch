@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 import catalog
 from common import listing_dict, orchestrator
 from filters import apply_filters
-from orchestrator import _usd_sort_key
+from orchestrator import usd_sort_key
 
 log = logging.getLogger("api")
 router = APIRouter()
@@ -72,7 +72,7 @@ async def get_theme_listings(
 
     # по цене в долларах: лоты в USDT иначе вставали в список как будто цена в TON
     rate = orchestrator.ton_price
-    all_listings.sort(key=lambda lot: _usd_sort_key(lot, rate))
+    all_listings.sort(key=lambda lot: usd_sort_key(lot, rate))
     all_listings = apply_filters(all_listings, None, min_ton=min_ton, max_ton=max_ton, ton_usd=rate)
 
     total = len(all_listings)

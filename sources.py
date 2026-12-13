@@ -97,8 +97,8 @@ class GetGemsSource(ListingSource):
 
     async def check(self, lot: NFTListing) -> str | None:
         import net
-        from firstpage import _sale_price
-        return await _sale_price(net.session(), lot.nft_address)
+        from firstpage import sale_price
+        return await sale_price(net.session(), lot.nft_address)
 
 
 class FragmentSource(ListingSource):

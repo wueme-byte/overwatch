@@ -38,7 +38,7 @@ import aiohttp
 from config.settings import settings
 import net
 from net import GETGEMS_API
-from fetchers.getgems import GetGemsClient, _cursor_price
+from fetchers.getgems import GetGemsClient, cursor_price
 from models import Marketplace
 from jobs import start_once
 import logging
@@ -101,7 +101,7 @@ async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list
     prices = {i["address"]: p for i in items if i.get("address") and (p := _ton_price(i))}
     if not cursor or len(items) < 100:
         return addrs, None, prices
-    edge = _cursor_price(cursor)
+    edge = cursor_price(cursor)
     if edge is None:
         raise ValueError(f"незнакомый курсор {cursor!r}")
     return addrs, edge, prices
@@ -119,6 +119,12 @@ async def _sale_price(session: aiohttp.ClientSession, addr: str) -> str | None:
         resp.raise_for_status()
         data = await resp.json()
     return _ton_price(data.get("response") or {})
+
+
+async def sale_price(session: aiohttp.ClientSession, addr: str) -> str | None:
+    """Публично (13.12.2026, п.9): цена лота прямо сейчас — для проверки перед уведомлением
+    (sources.GetGemsSource.check). Зовёт _sale_price в момент вызова, так что подмена в тестах работает."""
+    return await _sale_price(session, addr)
 
 
 def _compare(seen: dict, pages: dict, now: float) -> tuple[list[str], dict]:

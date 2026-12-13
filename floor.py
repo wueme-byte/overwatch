@@ -27,7 +27,7 @@ from redis.asyncio import Redis
 import history
 import net
 from net import GETGEMS_API
-from fetchers.getgems import _external_marketplace
+from fetchers.getgems import marketplace_of
 from fetchers.telegram import telegram_market
 from live import hidden_set
 import logging
@@ -50,7 +50,7 @@ MAIN_MARKETS = ("GetGems", "MRKT", "Portals")
 def _market_of(sale: dict) -> str:
     if sale.get("type") == "FixPriceSale":
         return "GetGems"
-    m = _external_marketplace(sale.get("link") or "")
+    m = marketplace_of(sale.get("link") or "")
     return m.value if m else "other"  # незнакомый маркет: в общий флор идёт, в историю нет
 
 

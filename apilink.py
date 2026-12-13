@@ -20,7 +20,7 @@ import aiohttp
 import net
 from config.settings import settings
 from models import NFTListing
-from orchestrator import _deserialize_listing
+from orchestrator import deserialize_listing
 
 API_URL = os.getenv("API_INTERNAL_URL", "http://api:8001")
 HEADER = "X-Internal-Token"
@@ -64,4 +64,4 @@ async def telegram_filtered(collection: str, col_addr: str, models: list[str], b
     """Маркет Telegram по фильтру — через API (там подключён аккаунт)."""
     items = await _post("/internal/telegram", {"collection": collection, "col_addr": col_addr,
                                                "models": models, "backdrops": backdrops}, TELEGRAM_TIMEOUT)
-    return [_deserialize_listing(i) for i in items]
+    return [deserialize_listing(i) for i in items]

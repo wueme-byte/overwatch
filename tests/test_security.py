@@ -6,7 +6,7 @@ import time
 from urllib.parse import urlencode
 
 import pytest
-from fetchers.getgems import _external_marketplace
+from fetchers.getgems import marketplace_of
 from models import Marketplace
 from stats import verify_init_data
 
@@ -51,4 +51,4 @@ def test_bad_init_data_rejected(init_data):
     ("", None),
 ])
 def test_external_marketplace(link, market):
-    assert _external_marketplace(link) == market
+    assert marketplace_of(link) == market

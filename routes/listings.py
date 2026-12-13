@@ -16,7 +16,7 @@ from fetchers.telegram import telegram_market
 from filters import apply_filters, filter_options
 from live import hidden_set, is_hidden, live_prices, live_status, remember_shown, trusted_items
 from models import Marketplace
-from orchestrator import _deserialize_listing, _usd_sort_key
+from orchestrator import deserialize_listing, usd_sort_key
 from rarity import KEY as RARITY_KEY
 
 log = logging.getLogger("api")
@@ -34,7 +34,7 @@ async def telegram_filtered(collection: str, col_addr: str, models: list[str], b
     with suppress(Exception):
         cached = await redis.get(key)
         if cached is not None:
-            return badgifts.clean([_deserialize_listing(i) for i in json.loads(cached)])
+            return badgifts.clean([deserialize_listing(i) for i in json.loads(cached)])
     try:
         res = await asyncio.wait_for(telegram_market.get_filtered(col_addr, collection, models, backdrops), timeout=15)
     except Exception as e:
@@ -128,7 +128,7 @@ def _merge_telegram(filtered: list, extra: list) -> list:
             merged.append(lot)
         elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
             merged[i] = lot
-    merged.sort(key=lambda lot: _usd_sort_key(lot, orchestrator.ton_price))
+    merged.sort(key=lambda lot: usd_sort_key(lot, orchestrator.ton_price))
     return merged
 
 

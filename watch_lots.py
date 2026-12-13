@@ -46,12 +46,11 @@ async def _first_page(name: str, col_addr: str) -> list[NFTListing]:
     _fp_last[name] = now
     gg = GetGemsClient(net.session(), settings.GETGEMS_API_KEY)
     try:
-        items, _ = await gg._on_sale_page(col_addr, None)
+        items = await gg.first_page(col_addr)
     except Exception as e:
         log.warning(f"первая страница {name}: {type(e).__name__}: {e!r}")
         return _fp_lots.get(name, [])
-    lots: list[NFTListing] = []
-    gg._parse_items(items, name, col_addr, lots, set())
+    lots = gg.parse(items, name, col_addr)
     _fp_lots[name] = lots
     return lots
 
@@ -108,8 +107,7 @@ async def _lot_details(addr: str, name: str, col_addr: str) -> NFTListing | None
     # нужны только модель, фон, картинка: продажа в ответе /nft может ещё не появиться (или быть
     # лотом MRKT) — цену и маркет всё равно ставит событие (_apply_events)
     item = {**item, "sale": {"fullPrice": "1", "currency": "TON"}}
-    lots: list[NFTListing] = []
-    GetGemsClient(net.session(), settings.GETGEMS_API_KEY)._parse_items([item], name, col_addr, lots, set())
+    lots = GetGemsClient(net.session(), settings.GETGEMS_API_KEY).parse([item], name, col_addr)
     lot = lots[0] if lots else None
     _details[addr] = lot
     while len(_details) > DETAILS_MAX:

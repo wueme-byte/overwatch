@@ -30,14 +30,14 @@ def test_memory_cache_reparses_only_on_new_version(make_listing, fake_redis):
     o = NFTOrchestrator(fake_redis)
     slug = "Myth Masks"
     payload = json.dumps([vars(make_listing(nft_address=str(i))) for i in range(3)], default=str)
-    fake_redis.data.update({o._cache_key(slug): payload, o._ver_key(slug): "v1"})
+    fake_redis.data.update({o._cache_key(slug): payload, o.ver_key(slug): "v1"})
 
     first = asyncio.run(o.fetch_listings(slug))
     second = asyncio.run(o.fetch_listings(slug))
     assert len(first) == 3 and second is first          # второй раз — из памяти
 
     fake_redis.data[o._cache_key(slug)] = json.dumps([vars(make_listing(nft_address="x"))], default=str)
-    fake_redis.data[o._ver_key(slug)] = "v2"            # пришли свежие данные
+    fake_redis.data[o.ver_key(slug)] = "v2"            # пришли свежие данные
     third = asyncio.run(o.fetch_listings(slug))
     assert [lot.nft_address for lot in third] == ["x"]
 
@@ -235,7 +235,7 @@ def test_background_fetch_does_not_evict_hot_collections(make_listing, fake_redi
     o = NFTOrchestrator(fake_redis)
     hot = "Myth Masks"
     fake_redis.data.update({o._cache_key(hot): json.dumps([vars(make_listing())], default=str),
-                            o._ver_key(hot): "v1"})
+                            o.ver_key(hot): "v1"})
     asyncio.run(o.fetch_listings(hot))                                   # человек открыл
     for i in range(20):                                                   # подогрев по кругу
         asyncio.run(o._store(f"Warm {i}", [make_listing(nft_address=f"w{i}")]))

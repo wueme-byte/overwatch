@@ -53,7 +53,7 @@ class StatusRedis(HashRedis):
 
 
 class Orch:
-    def _ver_key(self, slug):
+    def ver_key(self, slug):
         return f"ver:{slug}"
 
     def loading(self):

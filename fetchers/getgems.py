@@ -18,7 +18,7 @@ GG_CONCURRENCY = 6            # одновременных запросов к G
 LANE_MULTS = (1.03, 1.07, 1.12, 1.2, 1.3, 1.45, 1.65, 2, 2.6, 3.5, 5, 8, 15, 40)
 
 
-def _cursor_price(cursor: str | None) -> float | None:
+def cursor_price(cursor: str | None) -> float | None:
     """Цена из курсора GetGems "2,9.5,41515" → 9.5 (None, если формат другой)."""
     try:
         return float(cursor.split(",")[1])
@@ -56,7 +56,7 @@ _EXTERNAL_MARKETS = {
 }
 
 
-def _external_marketplace(link: str) -> Marketplace | None:
+def marketplace_of(link: str) -> Marketplace | None:
     try:
         u = urlparse(link)
     except ValueError:
@@ -240,9 +240,21 @@ class GetGemsClient:
             if not cursor or len(items) < 100:
                 return out
             if stop_price is not None:
-                p = _cursor_price(cursor)
+                p = cursor_price(cursor)
                 if p is None or p >= stop_price:
                     return out
+
+    async def first_page(self, collection_address: str) -> list[dict]:
+        """Первая страница /nfts/on-sale (100 самых дешёвых лотов) — сырые лоты GetGems.
+        Публично (13.12.2026, п.9 списка улучшений): ей пользуется слежка (watch_lots)."""
+        items, _ = await self._on_sale_page(collection_address, None)
+        return items
+
+    def parse(self, items: list[dict], collection_name: str, report_address: str) -> list[NFTListing]:
+        """Сырые лоты GetGems → NFTListing (без повторов по адресу). Публично (13.12.2026, п.9)."""
+        listings: list[NFTListing] = []
+        self._parse_items(items, collection_name, report_address, listings, set())
+        return listings
 
     def _parse_items(self, items: list[dict], collection_name: str, report_address: str,
                      listings: list[NFTListing], seen: set[str]) -> None:
@@ -269,7 +281,7 @@ class GetGemsClient:
                 # лот на MRKT/Portals: ведём прямо туда. Незнакомый маркет —
                 # оставляем страницу GetGems, кнопка «купить» там перекинет сама
                 link = sale.get("link") or ""
-                external = _external_marketplace(link)
+                external = marketplace_of(link)
                 if external:
                     marketplace, listing_url = external, link
             name = item.get("name") or "Unknown"
@@ -331,7 +343,7 @@ class GetGemsClient:
                 return listings
 
         parts = cursor.split(",")
-        base = _cursor_price(cursor)
+        base = cursor_price(cursor)
         if len(parts) != 3 or base is None or base <= 0:
             # незнакомый формат курсора — по-старому, страница за страницей
             log.warning(f"unknown cursor format {cursor!r}, sequential fetch")

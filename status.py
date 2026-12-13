@@ -62,7 +62,7 @@ async def collect(redis, orchestrator) -> dict:
     cols = sorted({w["collection"] for w in running})
     pipe = redis.pipeline()
     for c in cols:
-        pipe.get(orchestrator._ver_key(c))
+        pipe.get(orchestrator.ver_key(c))
     vers = dict(zip(cols, await pipe.execute(), strict=True))
     beat = await redis.hgetall(BEAT_KEY)
     rows = []

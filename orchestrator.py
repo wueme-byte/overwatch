@@ -63,7 +63,7 @@ async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal | None:
         return None
 
 
-def _deserialize_listing(item: dict) -> NFTListing:
+def deserialize_listing(item: dict) -> NFTListing:
     """Восстанавливает NFTListing из JSON-кэша, приводя поля к нужным типам."""
     item = dict(item)
     item["price_ton"] = Decimal(item["price_ton"])
@@ -73,7 +73,7 @@ def _deserialize_listing(item: dict) -> NFTListing:
     return NFTListing(**item)
 
 
-def _usd_sort_key(listing: NFTListing, ton_price: Decimal) -> Decimal:
+def usd_sort_key(listing: NFTListing, ton_price: Decimal) -> Decimal:
     """Приводит цену к USD для единой сортировки TON и USDT лотов."""
     return listing.price.usd(ton_price)
 
@@ -101,7 +101,7 @@ class NFTOrchestrator:
     def _cache_key(self, slug: str) -> str:
         return f"nft:listings:{slug}"
 
-    def _ver_key(self, slug: str) -> str:
+    def ver_key(self, slug: str) -> str:
         # метка версии: меняется при каждой записи свежих данных (см. _do_fetch);
         # по ней видно, что разобранная копия в памяти всё ещё актуальна
         return f"nft:listings:ver:{slug}"
@@ -204,12 +204,12 @@ class NFTOrchestrator:
         pipe = self.redis.pipeline()
         pipe.get(self._cache_key(collection_slug))
         pipe.get(self._stale_key(collection_slug))
-        pipe.get(self._ver_key(collection_slug))
+        pipe.get(self.ver_key(collection_slug))
         fresh, stale, ver = await pipe.execute()
         raw = _copy_text(stale) or _copy_text(fresh)     # 13.12: копия — в запасном ключе (_store)
         if not raw:
             raise ValueError(f"{collection_slug}: после загрузки в Redis пусто")
-        listings = [_deserialize_listing(item) for item in json.loads(raw)]
+        listings = [deserialize_listing(item) for item in json.loads(raw)]
         if ver:
             self._mem_put(collection_slug, ver, listings)
         return listings
@@ -243,7 +243,7 @@ class NFTOrchestrator:
             saved = await self.redis.get(key)
             if saved:
                 log.warning(f"{source} не ответил ({type(result).__name__}) — беру прошлый ответ для {display_name}")
-                return [_deserialize_listing(i) for i in json.loads(saved)]
+                return [deserialize_listing(i) for i in json.loads(saved)]
             return result
         if asked:
             await self.redis.setex(key, STALE_TTL, json.dumps([vars(lot) for lot in result], default=str))
@@ -255,7 +255,7 @@ class NFTOrchestrator:
         # одним обращением к Redis: жив ли свежий кэш и какая версия данных
         pipe = self.redis.pipeline()
         pipe.exists(key)
-        pipe.get(self._ver_key(collection_slug))
+        pipe.get(self.ver_key(collection_slug))
         fresh_alive, ver = await pipe.execute()
 
         mem = self._mem.get(collection_slug)
@@ -274,7 +274,7 @@ class NFTOrchestrator:
         fresh = bool(fresh_alive)
         if not raw:
             return None, False
-        listings = [_deserialize_listing(item) for item in json.loads(raw)]
+        listings = [deserialize_listing(item) for item in json.loads(raw)]
         if ver:
             self._mem_put(collection_slug, ver, listings)
         return listings, fresh
@@ -300,7 +300,7 @@ class NFTOrchestrator:
 
     async def copy_age(self, collection_slug: str) -> float | None:
         """Сколько секунд назад записана копия; копии нет — None."""
-        ver = await self.redis.get(self._ver_key(collection_slug))
+        ver = await self.redis.get(self.ver_key(collection_slug))
         return time.time() - float(ver) if ver else None
 
     async def _resolve(self, gg: GetGemsClient, collection_slug: str) -> tuple[str, str]:
@@ -385,7 +385,7 @@ class NFTOrchestrator:
         # дважды, и копии занимали 116 из 200 МБ Redis.
         pipe.setex(self._cache_key(collection_slug), CACHE_TTL, "1")
         pipe.setex(self._stale_key(collection_slug), STALE_TTL, _pack_copy(payload))
-        pipe.setex(self._ver_key(collection_slug), STALE_TTL, ver)
+        pipe.setex(self.ver_key(collection_slug), STALE_TTL, ver)
         for key_fmt, compute in ((BACKDROP_FLOOR_KEY, backdrop_floors), (MODEL_FLOOR_KEY, model_floors)):
             k, fl = key_fmt.format(collection_slug), compute(deduped)
             pipe.delete(k)
@@ -398,7 +398,7 @@ class NFTOrchestrator:
         # коллекций по кругу и иначе вытеснял из памяти те, что открывают люди, — Myth Masks
         # разбиралась из Redis (15 МБ, ~0.3 с) на каждый запрос (аудит, шаг 6, 09.12.2026).
         if collection_slug in self._mem:
-            self._mem_put(collection_slug, ver, [_deserialize_listing(i) for i in json.loads(payload)])
+            self._mem_put(collection_slug, ver, [deserialize_listing(i) for i in json.loads(payload)])
 
 
 COPY_MARK = "z1:"      # сжатая копия: «z1:» + base64(zlib(JSON)); клиент Redis работает с текстом
@@ -446,6 +446,6 @@ def _one_card_per_gift(listings: list[NFTListing], ton_price: Decimal) -> list[N
             seen[card] = listing
             continue
         a, b = rank(listing.marketplace), rank(cur.marketplace)
-        if a < b or (a == b and _usd_sort_key(listing, ton_price) < _usd_sort_key(cur, ton_price)):
+        if a < b or (a == b and usd_sort_key(listing, ton_price) < usd_sort_key(cur, ton_price)):
             seen[card] = listing
-    return sorted(seen.values(), key=lambda x: _usd_sort_key(x, ton_price))
+    return sorted(seen.values(), key=lambda x: usd_sort_key(x, ton_price))
