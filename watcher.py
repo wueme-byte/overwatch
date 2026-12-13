@@ -290,7 +290,7 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
              checked: bool = False) -> str:
     lang = w.get("lang")
     name, _, icon = alertcard.tool_of(w.get("tool"))
-    head = f"{icon} <b>{name} · {html.escape(w['collection'])}</b>"
+    head = f"{icon} <b>{name} · {alertcard.collection_emoji(w['collection'])}{html.escape(w['collection'])}</b>"
     if len(lots) == 1:
         lot = lots[0]
         ctx = context(w, lot, idx) if idx else {}
@@ -584,7 +584,7 @@ async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
     lang = w.get("lang")
     pct = (peak - cur) / peak * 100
     tname, _, icon = alertcard.tool_of("dip")
-    text = (f"{icon} <b>{tname} · {html.escape(name)}</b>\n"
+    text = (f"{icon} <b>{tname} · {alertcard.collection_emoji(name)}{html.escape(name)}</b>\n"
             f"<b>{t(lang, 'dip_title', pct=f'{pct:.1f}', window=t(lang, f'w{window}'))}</b>\n"
             + t(lang, "dip_line", was=_num(peak), now=_num(cur)))
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, None)}
@@ -716,7 +716,8 @@ def _week_lines(items: list[dict]) -> tuple[str, list[str]]:
     lang = items[0]["lang"]
     lines = []
     for it in items:
-        name = html.escape(it["collection"]) + (f" · {TOOL_NAMES[it['tool']]}" if it["tool"] in TOOL_NAMES else "")
+        name = (alertcard.collection_emoji(it["collection"]) + html.escape(it["collection"])
+                + (f" · {TOOL_NAMES[it['tool']]}" if it["tool"] in TOOL_NAMES else ""))
         if it["hits"]:
             lines.append(t(lang, "week_hits", name=name, n=it["hits"]))
         elif it["week_min"] is not None:

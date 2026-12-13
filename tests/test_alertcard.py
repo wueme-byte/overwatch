@@ -72,7 +72,8 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     assert asyncio.run(watcher._send(w, [a], idx=idx))
     payload, image = sent["photo"][0]
     _img(image)
-    assert payload["caption"].startswith("📐 <b>UNDER MODEL · Myth Masks</b>")
+    assert payload["caption"].startswith('📐 <b>UNDER MODEL · <tg-emoji emoji-id="')     # живое эмодзи Myth Masks
+    assert "🎁</tg-emoji> Myth Masks</b>" in payload["caption"]
     buy, stop = payload["reply_markup"]["inline_keyboard"][0][0], payload["reply_markup"]["inline_keyboard"][1][1]
     assert buy["style"] == "success" and stop["style"] == "danger"
     assert not sent["bot"]
@@ -133,3 +134,14 @@ def test_gift_image_reads_all_chunks(monkeypatch):
     img = asyncio.run(alertcard.gift_image("https://i.getgems.io/x.png"))
     assert img is not None and img.size == (500, 500)
     assert asyncio.run(alertcard.gift_image("http://insecure/x.png")) is None
+
+
+def test_collection_emoji_in_caption(make_listing):
+    """Живое эмодзи коллекции (custom emoji) — в шапке подписи; нет эмодзи — без него."""
+    assert alertcard.collection_emoji("Scared Cats").startswith('<tg-emoji emoji-id="')
+    assert alertcard.collection_emoji("Resistance Dogs") == ""          # в наборе такого подарка нет
+    assert alertcard.collection_emoji("Nope") == ""
+    a = lot(make_listing, "a", "9.0")
+    cap = watcher._caption({**W(collection="Scared Cats"), "lang": "en"}, [a])
+    assert cap.startswith('🎯 <b>SNIPER · <tg-emoji emoji-id="') and "🎁</tg-emoji> Scared Cats</b>" in cap
+    assert len(alertcard.COLLECTION_EMOJI) == 117

@@ -18,6 +18,7 @@
 качает gift_image (CDN маркета, не API GetGems — лимит не тратит).
 """
 import io
+import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +52,24 @@ TOOLS = {
 
 def tool_of(tool_id: str | None) -> tuple[str, str, str]:
     return TOOLS.get(tool_id or "sniper", TOOLS["sniper"])
+
+
+# Живые эмодзи коллекций (custom emoji, набор t.me/addemoji/gifts_soon): коллекция → id эмодзи.
+# Сопоставлено 13.12.2026 по обложкам, проверено владельцем; 8 коллекций без эмодзи (в наборе нет).
+# Ботам custom emoji можно, пока у владельца бота Telegram Premium (Bot API 9.4); без него
+# Telegram покажет запасной символ 🎁.
+_EMOJI_FILE = Path(__file__).parent / "assets" / "collection_emoji.json"
+try:
+    COLLECTION_EMOJI: dict[str, str] = json.loads(_EMOJI_FILE.read_text(encoding="utf-8"))
+except (OSError, ValueError) as e:
+    log.warning(f"эмодзи коллекций не прочитаны: {e!r}")
+    COLLECTION_EMOJI = {}
+
+
+def collection_emoji(name: str) -> str:
+    """HTML живого эмодзи коллекции с пробелом после — или пусто, если его нет."""
+    eid = COLLECTION_EMOJI.get(name)
+    return f'<tg-emoji emoji-id="{eid}">🎁</tg-emoji> ' if eid else ""
 
 
 @dataclass
