@@ -119,7 +119,7 @@ def test_black_hunter_tool(make_listing):
 
 def test_alert_text_languages(make_listing):
     assert lang_of("ru") == "ru" and lang_of("pt-br") == "en" and lang_of(None) == "en"
-    assert t("ru", "first_many", n=3) == "Уже сейчас в продаже: 3"
+    assert t("ru", "new_many", n=3) == "Новых лотов: 3"
     assert t("xx", "new_many", n=2) == "2 new lots"
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
@@ -131,9 +131,9 @@ def test_alert_text_languages(make_listing):
 def test_candidates_rules(make_listing):
     a = lot(make_listing, "a", "11.6")
     pw = W(mode="price", price=12.0)
-    # первая проверка: any — молчит, цена — всё, что уже ниже (кроме уже отправленного)
+    # первая проверка молчит всегда: что продаётся сейчас, видно в Search (13.12.2026)
     assert watcher.candidates(W(mode="any"), [a], {}, True, 0) == []
-    assert watcher.candidates(pw, [a], {}, True, 0) == [a]
+    assert watcher.candidates(pw, [a], {}, True, 0) == []
     sent = {"a": {"seen_price": 11.6, "sent_price": 11.6, "sent_at": 1000}}
     assert watcher.candidates(pw, [a], sent, True, 0) == []
     # новый лот — да; тот же по той же цене — нет
@@ -183,8 +183,8 @@ def fake_watch_env(db, make_listing, monkeypatch):
     async def fake_tg(w, col):
         return []
 
-    async def fake_send(w, batch, first=False, idx=None, checked=False):
-        state["sent"].append(([x.nft_address for x in batch], first))
+    async def fake_send(w, batch, idx=None, checked=False):
+        state["sent"].append([x.nft_address for x in batch])
         return state["ok"]
 
     async def fake_price(session, addr):
@@ -204,8 +204,8 @@ def test_check_once_verifies_and_dedupes(fake_watch_env, make_listing):
     st = fake_watch_env
     w = watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "price", 12.0)
     st["lots"] = [lot(make_listing, "a", "11.6")]
-    assert asyncio.run(watcher.check_once()) == 1 and st["sent"][-1] == (["a"], True)   # «уже в продаже»
-    assert asyncio.run(watcher.check_once()) == 0                                        # повтор — молчим
+    assert asyncio.run(watcher.check_once()) == 0 and st["sent"] == []                    # уже продавался — молчим
+    assert asyncio.run(watcher.check_once()) == 0                                        # повтор — тоже
     st["lots"] = [lot(make_listing, "a", "11.6"), lot(make_listing, "b", "11.0")]
     st["prices"]["b"] = None                                                             # b уже продан
     assert asyncio.run(watcher.check_once()) == 0
@@ -214,8 +214,8 @@ def test_check_once_verifies_and_dedupes(fake_watch_env, make_listing):
     assert asyncio.run(watcher.check_once()) == 0
     st["lots"].append(lot(make_listing, "d", "11.0"))
     st["prices"]["d"] = "11.0"
-    assert asyncio.run(watcher.check_once()) == 1 and st["sent"][-1] == (["d"], False)
-    assert watches.get(w["id"])["hits"] == 2
+    assert asyncio.run(watcher.check_once()) == 1 and st["sent"][-1] == ["d"]
+    assert watches.get(w["id"])["hits"] == 1
 
 
 def test_check_once_cap_and_summary(fake_watch_env, make_listing, monkeypatch):
@@ -227,7 +227,7 @@ def test_check_once_cap_and_summary(fake_watch_env, make_listing, monkeypatch):
     assert st["sent"] == []
     st["lots"] += [lot(make_listing, x, "9", market=Marketplace.TELEGRAM) for x in "pq"]
     asyncio.run(watcher.check_once())
-    assert st["sent"][-1] == (["p"], False) or len(st["sent"]) == 2                     # 2 одиночных
+    assert st["sent"][-1] == ["p"] or len(st["sent"]) == 2                              # 2 одиночных
     st["lots"] += [lot(make_listing, x, "9", market=Marketplace.TELEGRAM) for x in "rs"]
     assert asyncio.run(watcher.check_once()) == 0                                        # потолок 2/час
     assert set(watches.lots_of(1)) == {"z", "p", "q"}                                    # r, s ждут
@@ -237,7 +237,9 @@ def test_blocked_user_paused(fake_watch_env, make_listing):
     st = fake_watch_env
     watches.add(7, "Myth Masks", [], [], ["Telegram"], "price", 12.0)
     st["lots"], st["ok"] = [lot(make_listing, "g", "10", market=Marketplace.TELEGRAM)], False
-    asyncio.run(watcher.check_once())
+    asyncio.run(watcher.check_once())                     # первая проверка — только запомнила
+    st["lots"].append(lot(make_listing, "h", "10", market=Marketplace.TELEGRAM))
+    asyncio.run(watcher.check_once())                     # новый лот — написать не вышло
     assert watches.running() == []
 
 

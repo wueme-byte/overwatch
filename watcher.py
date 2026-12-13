@@ -102,12 +102,12 @@ def is_any(w: dict) -> bool:
 
 def candidates(w: dict, found: list[NFTListing], memory: dict[str, dict], first: bool, now: float) -> list[NFTListing]:
     """О каких из подошедших лотов стоит написать.
-    first — слежку проверяем впервые: any — только запоминаем, остальные — всё, что уже подходит.
+    first — слежку проверяем впервые: ничего не пишем, только запоминаем, что уже продаётся (13.12.2026,
+    решение владельца: что есть сейчас, человек видит в Search; слежка пишет только о новом).
     Потом: новый лот — да; уже писали — только если подешевел заметно и прошла пауза;
     видели, но не писали (проверка не прошла) — если цена с тех пор поменялась."""
-    if first:          # не повторяем то, что уже отправили в прошлый «первый» проход
-        return [] if is_any(w) else [lot for lot in found
-                                     if (memory.get(lot.nft_address) or {}).get("sent_price") is None]
+    if first:
+        return []
     out = []
     for lot in found:
         m = memory.get(lot.nft_address)
@@ -296,8 +296,7 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
     return shown + (f" +{len(models) - limit}" if len(models) > limit else "")
 
 
-def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
-             checked: bool = False) -> str:
+def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False) -> str:
     """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
     шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
     Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
@@ -316,21 +315,14 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
                   f"💰 <b>{_num(lot.price_ton)} TON</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
-        notes = ([f"✓ {t(lang, 'checked')}"] if checked else []) + ([t(lang, "first_one")] if first else [])
-        if notes:
-            blocks.append("<i>" + "\n".join(notes) + "</i>")
+        if checked:
+            blocks.append(f"<i>✓ {t(lang, 'checked')}</i>")
         return "\n\n".join(blocks)
-    title = t(lang, "first_many", n=len(lots)) if first else t(lang, "new_many", n=len(lots))
-    blocks = [f"{head}\n<b>{title}</b>"]
-    intro = []
-    if first:
-        intro.append(f"<i>{t(lang, 'first_note')}</i>")
+    blocks = [f"{head}\n<b>{t(lang, 'new_many', n=len(lots))}</b>"]
     if w.get("tool") == "rares" and idx:
         rarest = _rarest_models(idx)
         if rarest:
-            intro.append(f"🔹 {t(lang, 'rarest')}: {html.escape(rarest)}")
-    if intro:
-        blocks.append("\n".join(intro))
+            blocks.append(f"🔹 {t(lang, 'rarest')}: {html.escape(rarest)}")
     rows = []
     for lot in lots[:5]:
         r = idx.rarity.get(lot.model or "") if idx else None
@@ -392,7 +384,7 @@ def _criterion(w: dict, idx: LotIndex | None) -> str:
     return t(lang, f"card_crit_{tool}") if tool in ("sniper", "model", "arb", "black") else ""
 
 
-async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None, first: bool = False) -> bytes | None:
+async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> bytes | None:
     """Фирменная карточка (alertcard). Любая ошибка — None: сообщение уйдёт по-старому."""
     try:
         shown = lots[:4]
@@ -406,7 +398,7 @@ async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None, first: bo
         for lot, c in zip(shown, cards, strict=True):
             r = idx.rarity.get(lot.model or "") if idx else None
             c.note = f"{lot.model} · {r}" if lot.model and r else (lot.model or "")
-        title = t(w.get("lang"), "card_now" if first else "card_new_many", n=len(lots)) if words else ""
+        title = t(w.get("lang"), "card_new_many", n=len(lots)) if words else ""
         card = alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "", cards,
                               total=len(lots), title=title)
         return await asyncio.to_thread(alertcard.render_summary, card)
@@ -424,14 +416,14 @@ async def _send_plain(payload: dict, single: NFTListing | None, caption: str) ->
     return await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
 
 
-async def _send(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
+async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
                 checked: bool = False) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
-    caption = _caption(w, lots, first, idx, checked)
-    card = await _card(w, lots, idx, first)
+    caption = _caption(w, lots, idx, checked)
+    card = await _card(w, lots, idx)
     for attempt in range(2):
         if card:
             r = await _bot_photo({**payload, "caption": caption}, card)
@@ -521,11 +513,7 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
     memory = await asyncio.to_thread(watches.lots_of, w["id"])
     cands = candidates(w, found, memory, first, now)
     plan = Plan(w=w, idx=idx, first=first, found=found, cheapest=cheapest)
-    if cands and first:
-        # первая проверка — снимок рынка, а не «быстрее покупай»: без перепроверки лотов и одним
-        # сообщением (13.12: из-за потолка проверок снимок Rares пришёл тремя сводками подряд)
-        plan.ok = cands
-    elif cands:
+    if cands:
         plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache)
     if plan.ok:
         per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
@@ -742,7 +730,7 @@ async def check_once() -> int:
         done: list[list[NFTListing]] = []
         for batch in batches:
             checked = all(lot.marketplace.value in VERIFIED for lot in batch)
-            if not await _send(w, batch, plan.first, plan.idx, checked):
+            if not await _send(w, batch, plan.idx, checked):
                 blocked.add(w["user_id"])
                 await asyncio.to_thread(watches.block_user, w["user_id"])
                 log.info(f"слежки человека {w['user_id']}: бот не может написать — на паузе")

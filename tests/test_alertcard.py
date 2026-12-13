@@ -159,25 +159,16 @@ def test_model_emoji_before_the_model(make_listing, monkeypatch):
 
 
 
-def test_first_check_is_one_snapshot_without_verification(make_listing, monkeypatch):
-    """13.12: снимок Rares пришёл тремя сводками — первая проверка теперь без перепроверки лотов."""
-    verified = []
-
-    async def verify(*a, **k):
-        verified.append(1)
-        return [], [], []
-    monkeypatch.setattr(watcher, "_verify", verify)
-
+def test_first_check_sends_nothing(make_listing, monkeypatch):
+    """13.12 (решение владельца): при включении слежка не шлёт «что продаётся сейчас» — только запоминает."""
     async def tg(w, addr):
         return []
     monkeypatch.setattr(watcher, "_telegram", tg)
     monkeypatch.setattr(watcher.watches, "lots_of", lambda wid: {})
-    monkeypatch.setattr(watcher.watches, "messages_last_hour", lambda *a: (0, 0))
     lots = [lot(make_listing, str(i), str(10 + i)) for i in range(30)]
-    idx = LotIndex(lots)
     w = {**W(mode="price", price=100.0), "checked_at": None}
-    plan = asyncio.run(watcher._plan(w, idx, "EQcol", {}, 0))
-    assert len(plan.ok) == 30 and not plan.later and not verified
+    plan = asyncio.run(watcher._plan(w, LotIndex(lots), "EQcol", {}, 0))
+    assert plan.ok == [] and len(plan.found) == 30 and plan.first
 
 
 def test_rares_summary_explains_itself(make_listing):
@@ -185,8 +176,8 @@ def test_rares_summary_explains_itself(make_listing):
     b = lot(make_listing, "2", "9.5", model="Uncle Sam")
     idx = LotIndex([a, b, lot(make_listing, "3", "10", model="Common")],
                    {"Stan Lee": "0.6%", "Uncle Sam": "0.5%", "Common": "2%"})
-    cap = watcher._caption({**W(tool="rares"), "lang": "ru"}, [a, b], first=True, idx=idx)
-    assert "Слежка включена" in cap
+    cap = watcher._caption({**W(tool="rares"), "lang": "ru"}, [a, b], idx=idx)
+    assert "Новых лотов: 2" in cap
     assert "🔹 Самые редкие модели: Uncle Sam 0.5%, Stan Lee 0.6%" in cap
     assert "Stan Lee 0.6% · #1 — <b>9 TON</b>" in cap
     assert watcher._criterion({**W(tool="rares"), "lang": "ru"}, idx) == "самые редкие: Uncle Sam 0.5%, Stan Lee 0.6%"
