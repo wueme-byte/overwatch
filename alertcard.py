@@ -307,13 +307,19 @@ async def gift_image(url: str | None) -> Image.Image | None:
         async with net.session().get(url, headers=net.BROWSER_UA,
                                      timeout=aiohttp.ClientTimeout(total=GIFT_TIMEOUT)) as r:
             if r.status != 200:
+                log.warning(f"картинка подарка {url[:60]}…: HTTP {r.status}")
                 return None
-            data = await r.content.read(GIFT_MAX_BYTES + 1)
-        if len(data) > GIFT_MAX_BYTES:
-            return None
-        img = Image.open(io.BytesIO(data))
+            # читаем до конца по кускам: content.read(n) отдаёт лишь то, что уже пришло,
+            # и картинка оказывалась обрезанной (13.12: на карточках были пустые рамки)
+            data = bytearray()
+            async for chunk in r.content.iter_chunked(65536):
+                data += chunk
+                if len(data) > GIFT_MAX_BYTES:
+                    log.warning(f"картинка подарка {url[:60]}…: больше {GIFT_MAX_BYTES} байт")
+                    return None
+        img = Image.open(io.BytesIO(bytes(data)))
         img.load()
         return img
     except Exception as e:
-        log.info(f"картинка подарка {url[:60]}…: {type(e).__name__}")
+        log.warning(f"картинка подарка {url[:60]}…: {type(e).__name__}: {e!r}")
         return None

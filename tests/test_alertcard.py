@@ -108,3 +108,28 @@ def test_headlines_per_tool(make_listing):
         == ("+11.6%", "продажа на Portals, после комиссий")
     assert watcher._headline(ru(tool="numbers", params={"max_price": 200}), a, {})[1] == "ваш максимум 200 TON"
     assert watcher._headline(ru(), a, {}) == ("NEW", "новый лот")
+
+
+def test_gift_image_reads_all_chunks(monkeypatch):
+    """Картинка приходит кусками — собрать целиком (13.12: брали только первый кусок)."""
+    import net
+    buf = io.BytesIO()
+    Image.new("RGB", (500, 500), (200, 30, 30)).save(buf, "PNG")
+    data = buf.getvalue()
+
+    class Content:
+        async def iter_chunked(self, n):
+            for i in range(0, len(data), 1000):        # маленькими кусками
+                yield data[i:i + 1000]
+
+    class Resp:
+        status, content = 200, Content()
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+    class Session:
+        def get(self, url, **kw): return Resp()
+    monkeypatch.setattr(net, "session", lambda: Session())
+    img = asyncio.run(alertcard.gift_image("https://i.getgems.io/x.png"))
+    assert img is not None and img.size == (500, 500)
+    assert asyncio.run(alertcard.gift_image("http://insecure/x.png")) is None
