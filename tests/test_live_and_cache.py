@@ -290,9 +290,34 @@ def test_background_full_loads_queue_two_at_a_time(fake_redis, monkeypatch):
         net.gg_background.set(True)
         return await o._do_fetch(slug)
 
+    for i in range(6):                                 # у фоновых копия уже есть — это обновления
+        fake_redis.data[o._stale_key(f"bg{i}")] = "[]"
+
     async def main():
         await asyncio.gather(*(asyncio.create_task(bg(f"bg{i}")) for i in range(6)),
                              *(o._do_fetch(f"user{i}") for i in range(3)))
     asyncio.run(main())
     assert peak["bg"] == orch_mod.BG_LOADS            # фон — строго по очереди
     assert peak["all"] >= orch_mod.BG_LOADS + 3       # люди не ждали фон
+
+
+
+def test_cold_background_load_skips_the_queue(fake_redis, monkeypatch):
+    """Копии нет совсем (новая слежка) — первая загрузка без очереди, даже фоновая."""
+    import net
+    import orchestrator as orch_mod
+    o = orch_mod.NFTOrchestrator(fake_redis)
+    done = []
+
+    async def now(slug):
+        done.append(slug)
+        return []
+    monkeypatch.setattr(o, "_do_fetch_now", now)
+
+    async def main():
+        net.gg_background.set(True)
+        for _ in range(orch_mod.BG_LOADS):
+            await o._bg_loads.acquire()                # очередь занята обновлениями
+        await asyncio.wait_for(o._do_fetch("Lol Pops"), 1)
+    asyncio.run(main())
+    assert done == ["Lol Pops"]

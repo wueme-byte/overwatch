@@ -317,8 +317,10 @@ class NFTOrchestrator:
         return result
 
     async def _do_fetch(self, collection_slug: str) -> list[NFTListing]:
-        """Полная загрузка. Фоновые (net.gg_background) — в очереди по BG_LOADS, люди — сразу."""
-        if not net.gg_background.get():
+        """Полная загрузка. В очередь по BG_LOADS встают только фоновые ОБНОВЛЕНИЯ (копия уже есть);
+        загрузки людей и первая загрузка коллекции, у которой копии нет совсем, — сразу (13.12:
+        новая слежка на Lol Pops ждала в очереди, и весь проход слежки стоял по 60 с)."""
+        if not net.gg_background.get() or not await self.redis.exists(self._stale_key(collection_slug)):
             return await self._do_fetch_now(collection_slug)
         async with self._bg_loads:
             return await self._do_fetch_now(collection_slug)

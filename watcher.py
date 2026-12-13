@@ -74,7 +74,8 @@ MAX_PER_USER_HOUR = 30            # сообщений в час на челов
 VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
 VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
 PARALLEL = 3                      # коллекций одновременно
-COLLECTION_TIMEOUT = 60           # с на одну коллекцию — медленная не держит остальных
+COLLECTION_TIMEOUT = 25           # с на одну коллекцию — медленная не держит остальных (её загрузка
+                                  # продолжается в фоне, в следующий проход она уже готова)
 KYIV = ZoneInfo("Europe/Kyiv")
 WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
 # названия — как в приложении (frontend/src/pages/equipment/tools.js); 12.12: Model floor → Under model,
