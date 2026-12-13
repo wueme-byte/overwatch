@@ -96,6 +96,7 @@ class Lot:
     price: str                # «12.95»
     market: str               # «Portals»
     image: Image.Image | None = None
+    note: str = ""            # сводка: строка под ценой — модель и её редкость («Stan Lee · 0.6%»)
 
 
 @dataclass
@@ -105,6 +106,7 @@ class Card:
     what: str = ""            # пояснение к ней (пусто — языка нет в шрифте)
     lots: list[Lot] = field(default_factory=list)
     total: int = 0            # сводка: сколько лотов всего (на карточке — до 4)
+    title: str = ""           # сводка: заголовок («Сейчас в продаже · 59»); пусто — «×59»
 
 
 # ── шрифты и мелочи ─────────────────────────────────────────────────────
@@ -279,28 +281,35 @@ def render_lot(card: Card) -> bytes:
 
 
 def render_summary(card: Card) -> bytes:
-    """Несколько лотов: сетка 2×2, у каждого цена и маркет; больше 4 — «+N» на последнем."""
+    """Несколько лотов: заголовок и правило инструмента, сетка 2×2 (номер и маркет — на картинке,
+    под ней цена, модель и редкость), больше 4 — «+N» на последнем."""
     img, d, color = _base(card.tool)
     lots = card.lots[:4]
-    first = lots[0]
-    d.text((M, 168), first.collection, font=manrope(42, 700), fill=(255, 255, 255, 170))
-    cnt = f"×{card.total or len(card.lots)}"
-    fc = chakra(64)
-    d.text((S - M - d.textlength(cnt, font=fc), 156), cnt, font=fc, fill=color)
-    tile, cols, rows = 290, (M, S // 2 + 10), (250, 650)
+    total = card.total or len(card.lots)
+    width = S - 2 * M
+    d.text((M, 150), lots[0].collection, font=manrope(38, 700), fill=(255, 255, 255, 150))
+    title = card.title or f"×{total}"
+    ft = _fit(d, title, (52, 46, 40), width, font=lambda size: manrope(size, 800))
+    d.text((M, 198), title, font=ft, fill=(255, 255, 255))
+    if card.what:
+        line = _wrap(d, card.what, manrope(30, 650), width, max_lines=1)[0]
+        d.text((M, 262), line, font=manrope(30, 650), fill=color)
+    tile, cols, rows = 236, (M, S // 2 + 10), (316, 682)
     for i, lot in enumerate(lots):
         x, y = cols[i % 2], rows[i // 2]
-        _gift(img, d, lot.image, x, y, tile, color, radius=28)
-        # номер — сверху, маркет — снизу, прямо на картинке (под ней — только цена)
-        d.text((x + 16, y + 14), lot.number, font=mono(26), fill=(255, 255, 255, 235),
+        _gift(img, d, lot.image, x, y, tile, color, radius=24)
+        d.text((x + 14, y + 12), lot.number, font=mono(24), fill=(255, 255, 255, 235),
                stroke_width=3, stroke_fill=(0, 0, 0, 170))
-        d.text((x + 16, y + tile - 44), lot.market.upper(), font=mono(24), fill=(255, 255, 255, 220),
+        d.text((x + 14, y + tile - 40), lot.market.upper(), font=mono(22), fill=(255, 255, 255, 220),
                stroke_width=3, stroke_fill=(0, 0, 0, 170))
-        fp = _fit(d, lot.price, (64, 56, 48), S // 2 - M - 110)
-        d.text((x, y + tile + 14), lot.price, font=fp, fill=(255, 255, 255))
-        d.text((x + d.textlength(lot.price, font=fp) + 12, y + tile + 14 + fp.size - 34), "TON",
-               font=chakra(30), fill=(255, 255, 255, 140))
-    more = (card.total or len(card.lots)) - len(lots)
+        fp = _fit(d, lot.price, (54, 48, 42), S // 2 - M - 100)
+        d.text((x, y + tile + 10), lot.price, font=fp, fill=(255, 255, 255))
+        d.text((x + d.textlength(lot.price, font=fp) + 10, y + tile + 10 + fp.size - 30), "TON",
+               font=chakra(26), fill=(255, 255, 255, 140))
+        if lot.note:
+            note = _wrap(d, lot.note, manrope(26, 650), S // 2 - M - 20, max_lines=1)[0]
+            d.text((x, y + tile + 72), note, font=manrope(26, 650), fill=(255, 255, 255, 180))
+    more = total - len(lots)
     if more > 0:
         x, y = cols[1], rows[1]
         d.rounded_rectangle((x + tile - 110, y + 12, x + tile - 12, y + 70), 20, fill=(0, 0, 0, 170))

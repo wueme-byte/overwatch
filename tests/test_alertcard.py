@@ -153,5 +153,42 @@ def test_model_emoji_before_the_model(make_listing, monkeypatch):
     cap = watcher._caption({**W(), "lang": "en"}, [a])
     assert '· <tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush · Black' in cap
     many = watcher._caption({**W(), "lang": "en"}, [a, lot(make_listing, "b", "9.5", model="Other")])
-    assert '• <tg-emoji emoji-id="555">🎁</tg-emoji> Myth Mask #a' in many and "• Myth Mask #b" in many
+    assert '• <tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush — ' in many and "• Other — " in many
     assert alertcard.model_emoji("Myth Masks", None) == ""
+
+
+
+def test_first_check_is_one_snapshot_without_verification(make_listing, monkeypatch):
+    """13.12: снимок Rares пришёл тремя сводками — первая проверка теперь без перепроверки лотов."""
+    verified = []
+
+    async def verify(*a, **k):
+        verified.append(1)
+        return [], [], []
+    monkeypatch.setattr(watcher, "_verify", verify)
+
+    async def tg(w, addr):
+        return []
+    monkeypatch.setattr(watcher, "_telegram", tg)
+    monkeypatch.setattr(watcher.watches, "lots_of", lambda wid: {})
+    monkeypatch.setattr(watcher.watches, "messages_last_hour", lambda *a: (0, 0))
+    lots = [lot(make_listing, str(i), str(10 + i)) for i in range(30)]
+    idx = LotIndex(lots)
+    w = {**W(mode="price", price=100.0), "checked_at": None}
+    plan = asyncio.run(watcher._plan(w, idx, "EQcol", {}, 0))
+    assert len(plan.ok) == 30 and not plan.later and not verified
+
+
+def test_rares_summary_explains_itself(make_listing):
+    a = lot(make_listing, "1", "9", model="Stan Lee")
+    b = lot(make_listing, "2", "9.5", model="Uncle Sam")
+    idx = LotIndex([a, b, lot(make_listing, "3", "10", model="Common")],
+                   {"Stan Lee": "0.6%", "Uncle Sam": "0.5%", "Common": "2%"})
+    cap = watcher._caption({**W(tool="rares"), "lang": "ru"}, [a, b], first=True, idx=idx)
+    assert "Слежка включена" in cap
+    assert "Самые редкие модели: Uncle Sam 0.5%, Stan Lee 0.6%" in cap
+    assert "Stan Lee 0.6% · #1 — <b>9 TON</b>" in cap
+    assert watcher._criterion({**W(tool="rares"), "lang": "ru"}, idx) == "самые редкие: Uncle Sam 0.5%, Stan Lee 0.6%"
+    _img(alertcard.render_summary(alertcard.Card("rares", "", "самые редкие: Uncle Sam 0.5%", [
+        _lot(None, note="Stan Lee · 0.6%"), _lot(None, note="Uncle Sam · 0.5%")], total=59,
+        title="Сейчас в продаже · 59")))

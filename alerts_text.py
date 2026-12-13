@@ -9,6 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
+        "first_note": "Watch is on — these already match, cheapest first. From now on I send only new listings.", "rarest": "Rarest models", "card_now": "On sale now · {n}", "card_new_many": "New listings · {n}", "card_crit_sniper": "your search", "card_crit_model": "below its model floor", "card_crit_arb": "cheaper than other markets pay", "card_crit_rares": "rarest: {list}", "card_crit_black": "black backdrop, regular price", "card_crit_numbers": "special numbers up to {p} TON",
         "card_your": "below your {p} TON", "card_cheaper": "cheaper than {was} TON", "card_model": "vs model floor {floor} TON", "card_floor": "vs collection floor {floor} TON", "card_arb": "selling on {m}, after fees", "card_rare": "rarity · {pct}% vs collection floor", "card_number": "your max {p} TON", "card_new": "new listing", "card_dip": "floor in {window}",
         "arb": "Floor on {m} {floor} TON · {pct}% after fees", "rare": "{rarity} rarity", "special": "Special number #{n} · your max {p} TON", "dip_title": "Floor down {pct}% in {window}", "dip_line": "{was} → {now} TON", "w900": "15 min", "w3600": "1 hour", "w86400": "24 hours",
         "watch": "watch", "on": "on",
@@ -25,6 +26,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
+        "first_note": "Слежка включена — это то, что подходит уже сейчас, самые дешёвые первыми. Дальше пришлю только новые лоты.", "rarest": "Самые редкие модели", "card_now": "Сейчас в продаже · {n}", "card_new_many": "Новые лоты · {n}", "card_crit_sniper": "по вашему поиску", "card_crit_model": "дешевле флора своей модели", "card_crit_arb": "дешевле, чем дают на других маркетах", "card_crit_rares": "самые редкие: {list}", "card_crit_black": "чёрный фон по обычной цене", "card_crit_numbers": "красивые номера до {p} TON",
         "card_your": "ниже вашей цены {p} TON", "card_cheaper": "дешевле {was} TON", "card_model": "к флору модели {floor} TON", "card_floor": "к флору коллекции {floor} TON", "card_arb": "продажа на {m}, после комиссий", "card_rare": "редкость · {pct}% к флору коллекции", "card_number": "ваш максимум {p} TON", "card_new": "новый лот", "card_dip": "флор за {window}",
         "arb": "Флор на {m} {floor} TON · {pct}% после комиссий", "rare": "редкость {rarity}", "special": "Особый номер #{n} · ваш максимум {p} TON", "dip_title": "Флор упал на {pct}% за {window}", "dip_line": "{was} → {now} TON", "w900": "15 мин", "w3600": "1 час", "w86400": "24 часа",
         "watch": "слежка", "on": "на",
@@ -41,6 +43,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: за неделю ничего не подошло",
     },
     "zh": {
+        "first_note": "监控已开启——以下是当前已符合条件的拍品，最便宜的在前。之后只发送新上架。", "rarest": "最稀有的模型",
         "arb": "{m} 地板价 {floor} TON · 扣除手续费后 {pct}%", "rare": "稀有度 {rarity}", "special": "特殊编号 #{n} · 您的上限 {p} TON", "dip_title": "地板价 {window} 内下跌 {pct}%", "dip_line": "{was} → {now} TON", "w900": "15 分钟", "w3600": "1 小时", "w86400": "24 小时",
         "watch": "监控", "on": "在",
         "first_one": "您开始监控时已在售",
@@ -56,6 +59,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
+        "first_note": "Takip açıldı — şu an uyanlar bunlar, en ucuzlar önce. Bundan sonra sadece yeni ilanları gönderirim.", "rarest": "En nadir modeller", "card_now": "Şu an satışta · {n}", "card_new_many": "Yeni ilanlar · {n}", "card_crit_sniper": "aramanız", "card_crit_model": "model tabanının altında", "card_crit_arb": "diğer pazarların ödediğinden ucuz", "card_crit_rares": "en nadir: {list}", "card_crit_black": "siyah arka plan, normal fiyat", "card_crit_numbers": "özel numaralar {p} TON'a kadar",
         "card_your": "fiyatınız {p} TON'un altında", "card_cheaper": "{was} TON'dan ucuz", "card_model": "model tabanı {floor} TON'a göre", "card_floor": "koleksiyon tabanı {floor} TON'a göre", "card_arb": "{m} satışı, komisyon sonrası", "card_rare": "nadirlik · koleksiyon tabanına göre %{pct}", "card_number": "azami fiyatınız {p} TON", "card_new": "yeni ilan", "card_dip": "{window} içinde taban",
         "arb": "{m} tabanı {floor} TON · komisyon sonrası {pct}%", "rare": "nadirlik {rarity}", "special": "Özel numara #{n} · azami fiyatınız {p} TON", "dip_title": "Taban {window} içinde %{pct} düştü", "dip_line": "{was} → {now} TON", "w900": "15 dk", "w3600": "1 saat", "w86400": "24 saat",
         "watch": "takip", "on": "—",
@@ -72,6 +76,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: bu hafta uygun ürün yok",
     },
     "ar": {
+        "first_note": "تم تشغيل المراقبة — هذه تطابق الآن، الأرخص أولاً. من الآن أرسل الإعلانات الجديدة فقط.", "rarest": "أندر الطرازات",
         "arb": "الأرضية على {m} {floor} TON · {pct}% بعد العمولات", "rare": "الندرة {rarity}", "special": "رقم مميز #{n} · حدك الأقصى {p} TON", "dip_title": "انخفضت الأرضية {pct}% خلال {window}", "dip_line": "{was} → {now} TON", "w900": "15 دقيقة", "w3600": "ساعة", "w86400": "24 ساعة",
         "watch": "مراقبة", "on": "على",
         "first_one": "كانت معروضة للبيع عندما بدأت المراقبة",
@@ -87,6 +92,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: لا شيء مطابق هذا الأسبوع",
     },
     "fa": {
+        "first_note": "پایش روشن شد — این‌ها همین حالا مطابق‌اند، ارزان‌ترین‌ها اول. از این به بعد فقط آگهی‌های جدید را می‌فرستم.", "rarest": "کمیاب‌ترین مدل‌ها",
         "arb": "کف در {m} {floor} TON · {pct}% پس از کارمزد", "rare": "کمیابی {rarity}", "special": "شماره‌ی خاص #{n} · سقف شما {p} TON", "dip_title": "کف قیمت در {window} {pct}% افت کرد", "dip_line": "{was} → {now} TON", "w900": "۱۵ دقیقه", "w3600": "۱ ساعت", "w86400": "۲۴ ساعت",
         "watch": "پایش", "on": "در",
         "first_one": "وقتی پایش را شروع کردید در فروش بود",

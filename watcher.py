@@ -287,6 +287,15 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     return {"inline_keyboard": rows}
 
 
+def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
+    """«Uncle Sam 0.5%, Stan Lee 0.6% +2» — модели двух самых редких категорий (как берёт Rares)."""
+    tiers = idx.rarest(2)
+    models = sorted(((str(r).strip(), m) for m, r in idx.rarity.items() if str(r).strip() in tiers),
+                    key=lambda x: (float(x[0].rstrip("%")), x[1]))
+    shown = ", ".join(f"{m} {r}" for r, m in models[:limit])
+    return shown + (f" +{len(models) - limit}" if len(models) > limit else "")
+
+
 def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
              checked: bool = False) -> str:
     lang = w.get("lang")
@@ -311,8 +320,17 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
         return "\n".join(lines)
     title = t(lang, "first_many", n=len(lots)) if first else t(lang, "new_many", n=len(lots))
     lines = [f"{head}\n<b>{title}</b>"]
+    if first:
+        lines.append(f"<i>{t(lang, 'first_note')}</i>")
+    if w.get("tool") == "rares" and idx:
+        rarest = _rarest_models(idx)
+        if rarest:
+            lines.append(f"{t(lang, 'rarest')}: {html.escape(rarest)}")
     for lot in lots[:5]:
-        lines.append(f"• {alertcard.model_emoji(w['collection'], lot.model)}{html.escape(lot.name)}"
+        r = idx.rarity.get(lot.model or "") if idx else None
+        n = number_of(lot)
+        what = html.escape(lot.model or lot.name) + (f" {html.escape(str(r))}" if r else "") + (f" · #{n}" if n else "")
+        lines.append(f"• {alertcard.model_emoji(w['collection'], lot.model)}{what}"
                      f" — <b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}")
     if len(lots) > 5:
         lines.append(t(lang, "more", n=len(lots) - 5))
@@ -358,7 +376,17 @@ def _card_lot(w: dict, lot: NFTListing, image) -> alertcard.Lot:
                          sub=sub, price=_num(lot.price_ton), market=lot.marketplace.value, image=image)
 
 
-async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> bytes | None:
+def _criterion(w: dict, idx: LotIndex | None) -> str:
+    """Правило инструмента для карточки сводки («самые редкие: Uncle Sam 0.5%…»)."""
+    lang, tool = w.get("lang"), w.get("tool", "sniper")
+    if tool == "rares":
+        return t(lang, "card_crit_rares", list=_rarest_models(idx)) if idx else ""
+    if tool == "numbers":
+        return t(lang, "card_crit_numbers", p=_num(Decimal(str((w.get("params") or {}).get("max_price") or 0))))
+    return t(lang, f"card_crit_{tool}") if tool in ("sniper", "model", "arb", "black") else ""
+
+
+async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None, first: bool = False) -> bytes | None:
     """Фирменная карточка (alertcard). Любая ошибка — None: сообщение уйдёт по-старому."""
     try:
         shown = lots[:4]
@@ -369,7 +397,12 @@ async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> bytes 
             big, what = _headline(w, lots[0], context(w, lots[0], idx) if idx else {})
             card = alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards)
             return await asyncio.to_thread(alertcard.render_lot, card)
-        card = alertcard.Card(w.get("tool", "sniper"), "", "", cards, total=len(lots))
+        for lot, c in zip(shown, cards, strict=True):
+            r = idx.rarity.get(lot.model or "") if idx else None
+            c.note = f"{lot.model} · {r}" if lot.model and r else (lot.model or "")
+        title = t(w.get("lang"), "card_now" if first else "card_new_many", n=len(lots)) if words else ""
+        card = alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "", cards,
+                              total=len(lots), title=title)
         return await asyncio.to_thread(alertcard.render_summary, card)
     except Exception as e:
         log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
@@ -392,7 +425,7 @@ async def _send(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIn
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
     caption = _caption(w, lots, first, idx, checked)
-    card = await _card(w, lots, idx)
+    card = await _card(w, lots, idx, first)
     for attempt in range(2):
         if card:
             r = await _bot_photo({**payload, "caption": caption}, card)
@@ -482,7 +515,11 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
     memory = await asyncio.to_thread(watches.lots_of, w["id"])
     cands = candidates(w, found, memory, first, now)
     plan = Plan(w=w, idx=idx, first=first, found=found, cheapest=cheapest)
-    if cands:
+    if cands and first:
+        # первая проверка — снимок рынка, а не «быстрее покупай»: без перепроверки лотов и одним
+        # сообщением (13.12: из-за потолка проверок снимок Rares пришёл тремя сводками подряд)
+        plan.ok = cands
+    elif cands:
         plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache)
     if plan.ok:
         per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
