@@ -21,7 +21,8 @@ class NFTListing:
     collection_address: str
     nft_address: str
     price_nano: int                 # price in nanotons (raw)
-    price_ton: Decimal              # price_nano / 1e9
+    price_ton: Decimal              # СУММА В ВАЛЮТЕ currency (у USDT-лота — в USDT!). Как TON читать
+                                    # только через .ton / .price (models/money.py; tests/test_usdt.py)
     price_usd: Decimal | None
     marketplace: Marketplace
     listing_url: str
