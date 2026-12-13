@@ -6,6 +6,7 @@ from collections import OrderedDict
 import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
+import events
 import net
 from jobs import start_once
 from fetchers import GetGemsClient, FragmentClient
@@ -301,6 +302,7 @@ class NFTOrchestrator:
         return result
 
     async def _do_fetch(self, collection_slug: str) -> list[NFTListing]:
+        started = time.time()      # для сверки с лентой событий (events.on_store)
         session = net.session()
         gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
         col_addr, col_name = await self._resolve(gg, collection_slug)
@@ -351,6 +353,11 @@ class NFTOrchestrator:
 
         deduped = _one_card_per_gift(all_listings, ton_price)
         await self._store(collection_slug, deduped)
+        if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
+            try:
+                await events.on_store(self.redis, collection_slug, deduped, started)
+            except Exception as e:      # сверка — только статистика, загрузку не роняет
+                log.warning(f"сверка с лентой ({display_name}): {type(e).__name__}: {e!r}")
         return deduped
 
     async def _store(self, collection_slug: str, deduped: list[NFTListing]) -> None:

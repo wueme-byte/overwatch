@@ -31,6 +31,7 @@ from rarity import load_seed
 from config.settings import settings
 from routes import access, info, internal, listings, portfolio, themes, visits, watches
 from supply import load_supply_seed, supply_loop
+from events import events_loop
 from warm import warm_loop
 from watcher import watch_loop
 
@@ -83,6 +84,8 @@ async def lifespan(app: FastAPI):
     # слежки «Следить»: проверяет коллекции, бот пишет в чат (watcher.py). С WATCHER_SEPARATE —
     # в своём контейнере (watch_main.py), здесь не запускаем
     watch_task = None if settings.WATCHER_SEPARATE else asyncio.create_task(watch_loop())
+    # лента событий GetGems — пока в теневом режиме: только сверка с полными загрузками (events.py)
+    events_task = asyncio.create_task(events_loop(redis, catalog.collections_list)) if settings.EVENTS_SHADOW else None
     yield
     await telegram_market.stop()
     supply_task.cancel()
@@ -91,6 +94,8 @@ async def lifespan(app: FastAPI):
     sprites_task.cancel()
     if watch_task:
         watch_task.cancel()
+    if events_task:
+        events_task.cancel()
     stats_task.cancel()
     await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()

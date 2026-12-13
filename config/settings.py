@@ -40,6 +40,9 @@ class Settings:
     # Слежка в своём процессе (12.12.2026, шаг 8): WATCHER_SEPARATE=1 — API её не запускает,
     # работает контейнер watcher (watch_main.py). Не задано — слежка внутри API, как раньше.
     WATCHER_SEPARATE: bool = (os.getenv("WATCHER_SEPARATE") or "").strip() in ("1", "true", "yes")
+    # Лента событий GetGems в теневом режиме (13.12.2026, events.py): читает и сверяет с полными
+    # загрузками, ничего не меняет. Не задано — выключена.
+    EVENTS_SHADOW: bool = (os.getenv("EVENTS_SHADOW") or "").strip() in ("1", "true", "yes")
 
 
 settings = Settings()
