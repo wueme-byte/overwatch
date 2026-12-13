@@ -28,7 +28,7 @@ def _lot(image=None, **kw):
 def test_every_tool_renders_with_and_without_picture():
     gift = Image.new("RGB", (500, 500), (90, 140, 90))
     for tool in alertcard.TOOLS:
-        _img(alertcard.render_lot(alertcard.Card(tool, "−19.0%", "к флору модели 29.5 TON", [_lot(gift)])))
+        _img(alertcard.render_lot(alertcard.Card(tool, "−19.0%", "от флора модели 29.5 TON", [_lot(gift)])))
     _img(alertcard.render_lot(alertcard.Card("sniper", "NEW", "", [_lot(None)])))      # картинки нет
 
 
@@ -104,7 +104,7 @@ def test_headlines_per_tool(make_listing):
     ru = lambda **kw: {**W(**kw), "lang": "ru"}
     assert watcher._headline(ru(mode="cheaper", price=10.0), a, {}) == ("−10.0%", "дешевле 10 TON")
     assert watcher._headline(ru(tool="model"), a, {"vs_model": (Decimal("-19"), Decimal("29.5"))}) \
-        == ("−19.0%", "к флору модели 29.5 TON")
+        == ("−19.0%", "от флора модели 29.5 TON")
     assert watcher._headline(ru(tool="arb"), a, {"arb": ("Portals", Decimal("12"), Decimal("11.6"))}) \
         == ("+11.6%", "продажа на Portals, после комиссий")
     assert watcher._headline(ru(tool="numbers", params={"max_price": 200}), a, {})[1] == "ваш максимум 200 TON"
