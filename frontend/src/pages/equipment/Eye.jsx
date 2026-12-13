@@ -28,6 +28,9 @@ export function EyeGlyph({ on }) {
 }
 
 export default function Eye({ on, label, onToggle }) {
+  if (!onToggle) {      // только показывает (Portfolio, 13.12): открыт — следит, закрыт — нет
+    return <span className="eq-eye ro" role="img" aria-label={label}><EyeGlyph on={on} /></span>
+  }
   return (
     <button className="eq-eye" onClick={onToggle} aria-pressed={on} aria-label={label}>
       <EyeGlyph on={on} />

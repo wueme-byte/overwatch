@@ -201,17 +201,18 @@
 .eq-flag span { font-size: 26px; line-height: 1; transform: translateY(1px); }
 .eq-flag.on { opacity: 1; border-color: transparent; box-shadow: 0 0 0 1.5px var(--c), 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
 
-/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются у выбранного после «+» (.hot), в карточке
-   инструмента и в строке включённой слежки (.em-live); на плитках в сетке стоят */
-.em-m { animation-play-state: paused; transform-box: fill-box; transform-origin: center; }
-.eq-tile.hot .em-m, .em-live .em-m { animation-play-state: running; }
-.em-spin { animation: emSpin 6s linear infinite; }
-.em-blink { animation: emBlink 1.4s steps(2) infinite; }
-.em-drop { animation: emDrop 2.4s ease-in-out infinite; }
-.em-right { animation: emRight 1.8s ease-in-out infinite; }
-.em-left { animation: emLeft 1.8s ease-in-out infinite; }
-.em-shine { animation: emShine 2.6s ease-in-out infinite; }
-.em-draw { animation: emDraw 2.4s ease-out infinite; }
+/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются только у добавленного инструмента (.on),
+   у выбранного после «+» (.hot), в карточке инструмента и в строке включённой слежки (.em-live);
+   остальные стоят. 13.12: анимация назначается только им — «пауза» (animation-play-state) на
+   части телефонов не держалась, и в сетке двигалось всё сразу. */
+.em-m { transform-box: fill-box; transform-origin: center; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-spin { animation: emSpin 6s linear infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-blink { animation: emBlink 1.4s steps(2) infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-drop { animation: emDrop 2.4s ease-in-out infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-right { animation: emRight 1.8s ease-in-out infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-left { animation: emLeft 1.8s ease-in-out infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-shine { animation: emShine 2.6s ease-in-out infinite; }
+:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-draw { animation: emDraw 2.4s ease-out infinite; }
 @keyframes emSpin { to { transform: rotate(360deg); } }
 @keyframes emBlink { 50% { opacity: .25; } }
 @keyframes emDrop { 0%, 35% { transform: translateY(0); } 65%, 100% { transform: translateY(6px); } }
@@ -247,6 +248,18 @@
 
 /* Удаление слежки (WatchRow + ConfirmDelete, 12.12): маленький красный крестик в строке и окно
    подтверждения поверх всего */
+/* индикатор слежки в Equipment (13.12, вместо глаза): зелёный — работает, серый — на паузе,
+   красный — бот не может написать; тап — пауза / включить */
+.eq-led {
+  flex: none; width: 40px; height: 36px; margin: -6px 0; padding: 0; border: 0; background: none; cursor: pointer;
+  display: grid; place-items: center; -webkit-tap-highlight-color: transparent;
+}
+.eq-led i { width: 9px; height: 9px; border-radius: 50%; background: #3b4250; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.eq-led.on i { background: #34e07a; box-shadow: 0 0 0 2px rgba(52,224,122,.18), 0 0 10px rgba(52,224,122,.8); animation: eqLed 2.2s ease-in-out infinite; }
+.eq-led.bad i { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,.7); }
+@keyframes eqLed { 50% { box-shadow: 0 0 0 3px rgba(52,224,122,.08), 0 0 5px rgba(52,224,122,.5); } }
+@media (prefers-reduced-motion: reduce) { .eq-led.on i { animation: none; } }
+.eq-eye.ro { cursor: default; }
 .eq-del {
   flex: none; width: 32px; height: 36px; display: grid; place-items: center; padding: 0; cursor: pointer;
   background: none; border: 0; color: #f87171; -webkit-tap-highlight-color: transparent;
