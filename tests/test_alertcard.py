@@ -99,9 +99,9 @@ def test_rejected_card_is_resent_the_old_way(make_listing, monkeypatch):
 
 def test_headlines_per_tool(make_listing):
     a = lot(make_listing, "a", "9.0")
-    b = lot(make_listing, "b", "10", market=Marketplace.MRKT)
-    idx = LotIndex([a, b, lot(make_listing, "c", "11")])
-    ru = lambda **kw: {**W(**kw), "lang": "ru"}
+
+    def ru(**kw):
+        return {**W(**kw), "lang": "ru"}
     assert watcher._headline(ru(mode="cheaper", price=10.0), a, {}) == ("−10.0%", "дешевле 10 TON")
     assert watcher._headline(ru(tool="model"), a, {"vs_model": (Decimal("-19"), Decimal("29.5"))}) \
         == ("−19.0%", "от флора модели 29.5 TON")

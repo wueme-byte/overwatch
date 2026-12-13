@@ -28,7 +28,8 @@ def test_only_owner_is_admin(owner):
 
 
 def test_access_tells_the_app_who_is_owner(owner):
-    ask = lambda d: asyncio.run(access.access(access.AccessRequest(init_data=d)))
+    def ask(d):
+        return asyncio.run(access.access(access.AccessRequest(init_data=d)))
     assert ask(signed(7))["admin"] is True
     assert ask(signed(99))["admin"] is False
 

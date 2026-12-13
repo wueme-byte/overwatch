@@ -2,6 +2,7 @@
 import asyncio
 
 import warm
+import contextlib
 
 
 def test_rank_more_people_first_then_fresher():
@@ -70,9 +71,7 @@ def test_warm_skips_fresh_copies(monkeypatch):
     monkeypatch.setattr(warm.asyncio, "sleep", sleep)
 
     async def run():
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await warm.warm_loop(Orch())
-        except asyncio.CancelledError:
-            pass
     asyncio.run(run())
     assert fetched == ["Hoarse Horses"]                                 # Myth Masks свежая — пропущена

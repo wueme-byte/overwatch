@@ -197,7 +197,7 @@ def _base(tool: str) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, 
             d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(255, 255, 255, 14))
     f = chakra(40)
     tw = _spaced_len(d, name, f, 6)
-    d.polygon(_cut(M, M, M + 98 + tw, 128, 18), fill=color + (30,), outline=color + (130,))
+    d.polygon(_cut(M, M, M + 98 + tw, 128, 18), fill=(*color, 30), outline=(*color, 130))
     d.ellipse((M + 26, 82, M + 50, 106), fill=color)
     _spaced(d, (M + 68, 68), name, f, color, 6)
     fm = mono(30)
@@ -214,8 +214,8 @@ def _gift(img, d, gift: Image.Image | None, x, y, size, color, radius=40):
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius, fill=255)
         img.paste(g, (x, y), mask)
     else:
-        d.rounded_rectangle((x, y, x + size, y + size), radius, fill=color + (24,))
-    d.rounded_rectangle((x - 2, y - 2, x + size + 2, y + size + 2), radius + 2, outline=color + (140,), width=3)
+        d.rounded_rectangle((x, y, x + size, y + size), radius, fill=(*color, 24))
+    d.rounded_rectangle((x - 2, y - 2, x + size + 2, y + size + 2), radius + 2, outline=(*color, 140), width=3)
 
 
 def _price_row(d, price: str, market: str, y: int):
@@ -235,7 +235,7 @@ def _badge(d, card: Card, color):
     lines = _wrap(d, card.what, fw, S - 2 * M - bw - 80, max_lines=2) if card.what else []
     bh = max(96, 40 + 46 * len(lines))
     by = S - M - bh
-    d.rectangle((M, by, S - M, S - M), fill=color + (30,), outline=color + (130,), width=3)
+    d.rectangle((M, by, S - M, S - M), fill=(*color, 30), outline=(*color, 130), width=3)
     d.text((M + 30, by + bh / 2 - 34), card.big, font=fb, fill=color)
     ty = by + bh / 2 - 23 * len(lines)
     for line in lines:
@@ -331,7 +331,7 @@ def render_dip(card: Card, was: str, now: str, points: list[float]) -> bytes:
         lo, hi = min(points), max(points)
         span = (hi - lo) or 1
         pts = [(x0 + (x1 - x0) * i / (len(points) - 1), y1 - (p - lo) / span * (y1 - y0)) for i, p in enumerate(points)]
-        d.polygon(pts + [(x1, y1), (x0, y1)], fill=color + (40,))
+        d.polygon([*pts, (x1, y1), (x0, y1)], fill=(*color, 40))
         d.line(pts, fill=color, width=5, joint="curve")
         d.ellipse((pts[-1][0] - 10, pts[-1][1] - 10, pts[-1][0] + 10, pts[-1][1] + 10), fill=color)
     _price_row(d, lot.price, lot.market, 720)
