@@ -365,7 +365,9 @@ class NFTOrchestrator:
         await self._store(collection_slug, deduped)
         if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
             try:
-                await events.on_store(self.redis, collection_slug, deduped, started)
+                # сверяем с СЫРЫМ ответом GetGems: в deduped у подарка одна карточка (самая
+                # дешёвая по маркетам), и лот GetGems «пропадал», когда тот же подарок дешевле на MRKT
+                await events.on_store(self.redis, collection_slug, gg_lots, started)
             except Exception as e:      # сверка — только статистика, загрузку не роняет
                 log.warning(f"сверка с лентой ({display_name}): {type(e).__name__}: {e!r}")
         return deduped

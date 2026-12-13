@@ -54,22 +54,36 @@ def tool_of(tool_id: str | None) -> tuple[str, str, str]:
     return TOOLS.get(tool_id or "sniper", TOOLS["sniper"])
 
 
-# Живые эмодзи коллекций (custom emoji, набор t.me/addemoji/gifts_soon): коллекция → id эмодзи.
-# Сопоставлено 13.12.2026 по обложкам, проверено владельцем; 8 коллекций без эмодзи (в наборе нет).
-# Ботам custom emoji можно, пока у владельца бота Telegram Premium (Bot API 9.4); без него
-# Telegram покажет запасной символ 🎁.
-_EMOJI_FILE = Path(__file__).parent / "assets" / "collection_emoji.json"
-try:
-    COLLECTION_EMOJI: dict[str, str] = json.loads(_EMOJI_FILE.read_text(encoding="utf-8"))
-except (OSError, ValueError) as e:
-    log.warning(f"эмодзи коллекций не прочитаны: {e!r}")
-    COLLECTION_EMOJI = {}
+# Живые эмодзи (custom emoji). Ботам их можно, пока у владельца бота Telegram Premium (Bot API 9.4);
+# без него Telegram покажет запасной символ 🎁.
+#   collection_emoji.json — коллекция → эмодзи подарка (набор t.me/addemoji/gifts_soon; сопоставлено
+#                           13.12.2026 по обложкам и проверено владельцем; у 8 коллекций эмодзи нет);
+#   model_emoji.json      — коллекция → {модель → эмодзи} (наборы <подарок>_by_TgEmojiBot, по одному
+#                           на подарок; сопоставлено 13.12.2026 по картинкам моделей из спрайтов).
+def _load(name: str) -> dict:
+    try:
+        return json.loads((Path(__file__).parent / "assets" / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        log.warning(f"{name} не прочитан: {e!r}")
+        return {}
+
+
+COLLECTION_EMOJI: dict[str, str] = _load("collection_emoji.json")
+MODEL_EMOJI: dict[str, dict[str, str]] = _load("model_emoji.json")
+
+
+def _tg_emoji(eid: str | None) -> str:
+    return f'<tg-emoji emoji-id="{eid}">🎁</tg-emoji> ' if eid else ""
+
+
+def model_emoji(collection: str, model: str | None) -> str:
+    """HTML живого эмодзи модели с пробелом после — или пусто."""
+    return _tg_emoji((MODEL_EMOJI.get(collection) or {}).get(model or ""))
 
 
 def collection_emoji(name: str) -> str:
     """HTML живого эмодзи коллекции с пробелом после — или пусто, если его нет."""
-    eid = COLLECTION_EMOJI.get(name)
-    return f'<tg-emoji emoji-id="{eid}">🎁</tg-emoji> ' if eid else ""
+    return _tg_emoji(COLLECTION_EMOJI.get(name))
 
 
 @dataclass

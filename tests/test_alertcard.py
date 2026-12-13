@@ -145,3 +145,13 @@ def test_collection_emoji_in_caption(make_listing):
     cap = watcher._caption({**W(collection="Scared Cats"), "lang": "en"}, [a])
     assert cap.startswith('🎯 <b>SNIPER · <tg-emoji emoji-id="') and "🎁</tg-emoji> Scared Cats</b>" in cap
     assert len(alertcard.COLLECTION_EMOJI) == 117
+
+
+def test_model_emoji_before_the_model(make_listing, monkeypatch):
+    monkeypatch.setattr(alertcard, "MODEL_EMOJI", {"Myth Masks": {"Pink Crush": "555"}})
+    a = lot(make_listing, "a", "9.0")                          # модель Pink Crush, фон Black
+    cap = watcher._caption({**W(), "lang": "en"}, [a])
+    assert '· <tg-emoji emoji-id="555">🎁</tg-emoji> Pink Crush · Black' in cap
+    many = watcher._caption({**W(), "lang": "en"}, [a, lot(make_listing, "b", "9.5", model="Other")])
+    assert '• <tg-emoji emoji-id="555">🎁</tg-emoji> Myth Mask #a' in many and "• Myth Mask #b" in many
+    assert alertcard.model_emoji("Myth Masks", None) == ""

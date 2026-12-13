@@ -295,7 +295,8 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
         lot = lots[0]
         ctx = context(w, lot, idx) if idx else {}
         bg = lot.attributes.get("Backdrop")
-        what = " · ".join(html.escape(x) for x in (lot.model, bg) if x)
+        model = alertcard.model_emoji(w["collection"], lot.model) + html.escape(lot.model) if lot.model else ""
+        what = " · ".join(x for x in (model, html.escape(bg) if bg else "") if x)
         lines = [head, f"<b>{html.escape(lot.name)}</b>{' · ' + what if what else ''}",
                  f"<b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}",
                  _condition(w, lot, ctx)]
@@ -310,7 +311,8 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
     title = t(lang, "first_many", n=len(lots)) if first else t(lang, "new_many", n=len(lots))
     lines = [f"{head}\n<b>{title}</b>"]
     for lot in lots[:5]:
-        lines.append(f"• {html.escape(lot.name)} — <b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}")
+        lines.append(f"• {alertcard.model_emoji(w['collection'], lot.model)}{html.escape(lot.name)}"
+                     f" — <b>{_num(lot.price_ton)} TON</b> {t(lang, 'on')} {lot.marketplace.value}")
     if len(lots) > 5:
         lines.append(t(lang, "more", n=len(lots) - 5))
     return "\n".join(lines)

@@ -134,7 +134,9 @@ async def poll_once(redis, names: dict[str, str], seen: deque) -> int:
 
 
 async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> None:
-    """Полная загрузка `name` закончилась (её начали в `started`, unix с): сверить с лентой."""
+    """Полная загрузка `name` закончилась (её начали в `started`, unix с): сверить с лентой.
+    lots — сырой ответ GetGems (до склейки «одна карточка на подарок», 13.12.2026: со склейкой
+    лот GetGems исчезал, когда тот же подарок дешевле на другом маркете, — ложные «пропажи»)."""
     now_map = {lot.nft_address: lot.price_ton for lot in lots
                if lot.marketplace == Marketplace.GETGEMS and lot.price_ton is not None}
     gg, put, gone = GG_KEY.format(name), PUT_KEY.format(name), GONE_KEY.format(name)
