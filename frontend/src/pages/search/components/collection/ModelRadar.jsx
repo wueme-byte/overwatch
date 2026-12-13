@@ -204,7 +204,8 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column',
-      background: 'radial-gradient(circle at 50% 45%, rgba(88,28,220,0.28), rgba(8,8,8,0.92) 60%), rgba(8,8,8,0.88)',
+      // в настройках инструмента (pick) — плотный фон: под ним шторка с надписями, они просвечивали (13.12)
+      background: `radial-gradient(circle at 50% 45%, rgba(88,28,220,0.28), rgba(8,8,8,0.92) 60%), ${pick ? '#080808' : 'rgba(8,8,8,0.88)'}`,
       padding: short
         ? 'calc(var(--tg-top, 0px) + 6px) 16px calc(10px + env(safe-area-inset-bottom))'
         : 'calc(var(--tg-top, 0px) + 10px) 16px calc(16px + env(safe-area-inset-bottom))',

@@ -53,7 +53,7 @@ function supplyTier(n) {
   return { color: 'rgba(255,255,255,0.72)', border: 'rgba(255,255,255,0.22)' }     // серый
 }
 
-export default function CollectionCard({ col, isNew, trend, onClick }) {
+export default function CollectionCard({ col, isNew, trend, onClick, noTrend = false }) {
   const pct = trendPct(trend)
   return (
     <button
@@ -159,7 +159,7 @@ export default function CollectionCard({ col, isNew, trend, onClick }) {
           )}
         </div>
       )}
-      <Trendline points={trend} />
+      {!noTrend && <Trendline points={trend} />}   {/* без линии — выбор коллекции в настройках инструмента */}
     </button>
   )
 }

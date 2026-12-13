@@ -3,6 +3,7 @@ import { fetchCollections } from '../../api/collections'
 import useSheetDrag from '../../hooks/useSheetDrag'
 import RarePreview from './RarePreview'
 import ModelPicker from './ModelPicker'
+import CollectionPicker from './CollectionPicker'
 import { TOOL_INFO } from './toolInfo'
 
 // Шторка настроек инструмента (11.12.2026): как «Overwatch this search», только в цвете
@@ -99,13 +100,7 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
               <p className="eq-help" style={{ borderColor: `${c}66` }}>{typeof f.info === 'function' ? f.info(v[f.key]) : f.info}</p>
             )}
             {f.type === 'collection' && (
-              <label className="eq-select">
-                <select value={v[f.key]} onChange={e => set(f.key, e.target.value)} aria-label={f.label}>
-                  <option value="">Pick a collection…</option>
-                  {cols.map(col => <option key={col.name} value={col.name}>{col.name}</option>)}
-                </select>
-                <span aria-hidden="true">▾</span>
-              </label>
+              <CollectionPicker cols={cols} value={v[f.key]} onChange={name => set(f.key, name)} color={c} label={f.label} />
             )}
             {f.type === 'models' && (
               <ModelPicker key={v[f.of]} collection={v[f.of]} value={v[f.key]} onChange={ms => set(f.key, ms)} color={c} />
