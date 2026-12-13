@@ -201,18 +201,18 @@
 .eq-flag span { font-size: 26px; line-height: 1; transform: translateY(1px); }
 .eq-flag.on { opacity: 1; border-color: transparent; box-shadow: 0 0 0 1.5px var(--c), 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
 
-/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются только у добавленного инструмента (.on),
-   у выбранного после «+» (.hot), в карточке инструмента и в строке включённой слежки (.em-live);
-   остальные стоят. 13.12: анимация назначается только им — «пауза» (animation-play-state) на
+/* Живые эмблемы (Emblem.jsx, 12.12): сценки двигаются только у выбранного после «+» (.hot),
+   в карточке инструмента и в строке включённой слежки (.em-live); плитки Tools внизу Equipment
+   стоят всегда, даже если инструмент работает (13.12, владелец). 13.12: анимация назначается только им — «пауза» (animation-play-state) на
    части телефонов не держалась, и в сетке двигалось всё сразу. */
 .em-m { transform-box: fill-box; transform-origin: center; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-spin { animation: emSpin 6s linear infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-blink { animation: emBlink 1.4s steps(2) infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-drop { animation: emDrop 2.4s ease-in-out infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-right { animation: emRight 1.8s ease-in-out infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-left { animation: emLeft 1.8s ease-in-out infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-shine { animation: emShine 2.6s ease-in-out infinite; }
-:is(.eq-tile.on, .eq-tile.hot, .em-live) .em-draw { animation: emDraw 2.4s ease-out infinite; }
+:is(.eq-tile.hot, .em-live) .em-spin { animation: emSpin 6s linear infinite; }
+:is(.eq-tile.hot, .em-live) .em-blink { animation: emBlink 1.4s steps(2) infinite; }
+:is(.eq-tile.hot, .em-live) .em-drop { animation: emDrop 2.4s ease-in-out infinite; }
+:is(.eq-tile.hot, .em-live) .em-right { animation: emRight 1.8s ease-in-out infinite; }
+:is(.eq-tile.hot, .em-live) .em-left { animation: emLeft 1.8s ease-in-out infinite; }
+:is(.eq-tile.hot, .em-live) .em-shine { animation: emShine 2.6s ease-in-out infinite; }
+:is(.eq-tile.hot, .em-live) .em-draw { animation: emDraw 2.4s ease-out infinite; }
 @keyframes emSpin { to { transform: rotate(360deg); } }
 @keyframes emBlink { 50% { opacity: .25; } }
 @keyframes emDrop { 0%, 35% { transform: translateY(0); } 65%, 100% { transform: translateY(6px); } }

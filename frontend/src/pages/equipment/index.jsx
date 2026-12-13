@@ -204,7 +204,7 @@ export default function Equipment() {
         {/* пока открыт выбор, эти квадраты прячем: светятся их копии поверх затемнения */}
         <div className="eq-tiles" style={{ visibility: picking ? 'hidden' : 'visible' }}>
           {TOOLS.map((t, i) => (
-            <ToolTile key={t.id} t={t} i={i} state={onAll.has(t.id) ? 'on' : ''} start={empty && t.id === 'sniper'} onClick={() => openPicker(t.id)} />
+            <ToolTile key={t.id} t={t} i={i} start={empty && t.id === 'sniper'} onClick={() => openPicker(t.id)} />
           ))}
         </div>
         {empty && (
