@@ -107,14 +107,24 @@ def test_model_floor_tool(make_listing):
 
 
 def test_black_hunter_tool(make_listing):
+    """13.12: чёрный лот дешевле других лотов СВОЕГО фона (чёрный фон стоит в разы дороже флора;
+    Black и Onyx Black — по-разному)."""
     lots = [lot(make_listing, "a", "10", bg="Amber"), lot(make_listing, "b", "10.2", bg="Amber"),
-            lot(make_listing, "c", "10.5", bg="Amber"), lot(make_listing, "x", "12", bg="Onyx Black"),
-            lot(make_listing, "y", "13", bg="Black"), lot(make_listing, "z", "40", bg="Black")]
+            lot(make_listing, "c", "10.5", bg="Amber"), lot(make_listing, "x", "25", bg="Black"),
+            lot(make_listing, "y", "31", bg="Black"), lot(make_listing, "z", "32", bg="Black"),
+            lot(make_listing, "q", "40", bg="Black"), lot(make_listing, "o1", "20", bg="Onyx Black"), lot(make_listing, "o2", "22", bg="Onyx Black"),
+            lot(make_listing, "o3", "23", bg="Onyx Black")]
     idx = LotIndex(lots)
     assert idx.floor == Decimal("10.5")                                   # третий по цене — устойчивый флор
-    w = W(tool="black", mode="tool", backdrops=["Black", "Onyx Black"], params={"over": 20})
-    assert [x.nft_address for x in matching(w, idx)[0]] == ["x"]           # 12 ≤ 12.6; 13 > 12.6
-    assert [x.nft_address for x in matching({**w, "params": {"over": 30}}, idx)[0]] == ["x", "y"]
+    w = W(tool="black", mode="tool", backdrops=["Black", "Onyx Black"], params={"under": 15})
+    # Black 25 ≤ 31×0.85; Onyx 20 — дешевле всех Black, но среди Onyx Black обычная цена (22×0.85 = 18.7)
+    assert [x.nft_address for x in matching(w, idx)[0]] == ["x"]
+    assert matching({**w, "params": {"under": 25}}, idx)[0] == []          # 25 > 31×0.75
+    assert matching({**w, "backdrops": ["Onyx Black"]}, idx)[0] == []
+    thin = LotIndex([lot(make_listing, "p", "5", bg="Black"), lot(make_listing, "s", "30", bg="Black")])
+    assert matching(w, thin)[0] == []                                     # других Black один — не с чем сравнить
+    ctx = context(w, idx.by_backdrop["Black"][0], idx)
+    assert ctx["vs_black"][1] == Decimal("31")
 
 
 def test_alert_text_languages(make_listing):
@@ -124,7 +134,7 @@ def test_alert_text_languages(make_listing):
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
     cap = watcher._caption({**W(mode="price", price=12.0), "lang": "ru"}, [a], idx=idx, checked=True)
-    assert "Ваша цена 12" in cap and "к флору модели 10" in cap and "таких в продаже: 3" in cap
+    assert "Ваша цена 12" in cap and "от флора модели 10" in cap and "таких в продаже: 3" in cap
     assert "цена проверена только что" in cap
 
 
@@ -364,10 +374,10 @@ def test_api_tool_watch(api, monkeypatch):
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
     w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model",
                                                       params={"under": "12%", "minLots": "Any"})))
-    assert (w["tool"], w["mode"], w["params"]) == ("model", "tool", {"under": 12, "min_lots": 0})
+    assert (w["tool"], w["mode"], w["params"]) == ("model", "tool", {"under": 12})      # 13.12: без «Any»
     b = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="black",
-                                                      backdrops=["Onyx Black", "Amber"], params={"over": 99})))
-    assert b["backdrops"] == ["Onyx Black"] and b["params"] == {"over": 20}
+                                                      backdrops=["Onyx Black", "Amber"], params={"under": 99})))
+    assert b["backdrops"] == ["Onyx Black"] and b["params"] == {"under": 15}
     with pytest.raises(HTTPException):
         asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks")))     # поиск без режима
     asyncio.run(route.tool_state(route.ToolState(tool="model", active=False)))
@@ -395,10 +405,11 @@ def test_rares_and_numbers_tools(make_listing):
     from watch_match import special_number
     lots = [lot(make_listing, "a", "10"), lot(make_listing, "b", "10.2"), lot(make_listing, "c", "10.5"),
             lot(make_listing, "r1", "12", model="Dark Knight"), lot(make_listing, "r2", "20", model="Dark Knight"),
-            lot(make_listing, "cr", "13", model="Glitch")]
+            lot(make_listing, "cr", "13", model="Glitch"), lot(make_listing, "cr2", "30", model="Glitch")]
     idx = LotIndex(lots, {"Pink Crush": "3%", "Dark Knight": "0.1%", "Glitch": "Rare"})
     rw = W(tool="rares", mode="tool", params={"rarity_max": 1.0, "crafted": False, "over": 30})
-    assert [x.nft_address for x in matching(rw, idx)[0]] == ["r1"]          # 12 ≤ 10.5×1.3; 20 — дорого
+    # 12 ≤ 10.5×1.3 и на 40 % дешевле другого Dark Knight (20); 20 — дорого
+    assert [x.nft_address for x in matching(rw, idx)[0]] == ["r1"]
     cw = {**rw, "params": {"crafted": True, "over": 30}}
     assert [x.nft_address for x in matching(cw, idx)[0]] == ["cr"]
     # слежки, где редкости выбраны на круге (12.12, до автоматики) — сверяем ровно их
@@ -409,14 +420,25 @@ def test_rares_and_numbers_tools(make_listing):
     assert idx3.rarest(2) == {"0.1%", "0.5%"} and idx3.rarest(1) == {"0.1%"}
     auto = {**rw, "params": {"auto": 2, "over": 30}}
     assert [x.nft_address for x in matching(auto, idx3)[0]] == ["r1"]
-    assert [x.nft_address for x in matching({**rw, "params": {"rarities": ["3%"], "over": 0}}, idx)[0]] == ["a", "b", "c"]
+    # 13.12: реже 1 % — иначе не «редкая» (Intelligence Cups: 16.7 % и 33.3 %)
+    assert LotIndex(lots, {"Gold": "16.7%", "Silver": "33.3%"}).rarest(2) == set()
+    # 13.12: редкая модель, которая стоит как обычные (Lol Pops), — не находка
+    flat = [lot(make_listing, "a", "7"), lot(make_listing, "b", "7"), lot(make_listing, "c", "7"),
+            lot(make_listing, "i1", "7", model="Icicle"), lot(make_listing, "i2", "7.2", model="Icicle")]
+    assert matching(auto, LotIndex(flat, {"Icicle": "0.5%", "Pink Crush": "3%"}))[0] == []
+    ctx = context(auto, idx3.by_model["Dark Knight"][0], idx3)
+    assert ctx["vs_model"][1] == Decimal("20") and ctx["rarity"] == "0.1%" and "vs_floor" in ctx
     assert special_number(7, ["#1–#100"]) and special_number(777, ["777-style"]) and special_number(5000, ["Round 1000s"])
     assert special_number(1221, ["Mirror 1221"]) and not special_number(1111, ["Mirror 1221"])
     assert not special_number(1234, ["#1–#100", "777-style", "Round 1000s", "Mirror 1221"])
+    assert not special_number(7, ["#1–#100"], small_collection=True)
     nums = [make_listing(uid=f"x:{n}", nft_address=str(n), name=f"Bonded Ring #{n}", price_ton=Decimal(p))
-            for n, p in ((777, "20"), (778, "5"), (42, "30"), (3000, "9"))]
+            for n, p in ((777, "20"), (778, "5"), (42, "30"), (3000, "9"), (7, "1"))]
     nw = W(tool="numbers", mode="tool", params={"patterns": ["777-style", "#1–#100", "Round 1000s"], "max_price": 25})
-    assert [x.nft_address for x in matching(nw, LotIndex(nums))[0]] == ["3000", "777"]
+    assert [x.nft_address for x in matching(nw, LotIndex(nums))[0]] == ["7", "3000", "777"]
+    # маленькая коллекция (номера не больше 1000): «#1–#100» там почти все — не считаем
+    small = [n for n in nums if n.nft_address != "3000"]
+    assert [x.nft_address for x in matching(nw, LotIndex(small))[0]] == ["777"]
 
 
 def test_floor_break_event():
@@ -486,3 +508,33 @@ def test_pass_does_not_wait_for_a_collection_without_copy(monkeypatch):
     monkeypatch.setattr(watcher, "_checked", {})
     aio.run(watcher.check_once())
     assert started == ["Lol Pops"] and checked == ["Myth Masks"]
+
+
+def test_new_rares_and_black_messages(make_listing):
+    """13.12: Rares — редкость, насколько дешевле своей модели и насколько близко к флору;
+    Black hunter — насколько дешевле других чёрных."""
+    lots = [lot(make_listing, "a", "42.6"), lot(make_listing, "b", "42.6"), lot(make_listing, "c", "42.6"),
+            lot(make_listing, "k", "55", model="Clockwork"), lot(make_listing, "k2", "100", model="Clockwork")]
+    idx = LotIndex(lots, {"Clockwork": "0.5%", "Pink Crush": "3%"})
+    rw = {**W(tool="rares", mode="tool", params={"auto": 2, "over": 30}), "lang": "ru", "collection": "Electric Skulls"}
+    k = idx.by_model["Clockwork"][0]
+    cap = watcher._caption(rw, [k], idx=idx)
+    assert "редкость 0.5%" in cap and "−45.0% от флора модели 100" in cap.replace("-", "−")
+    assert "+29.1% от флора коллекции 42.6" in cap
+    big, what = watcher._headline(rw, k, context(rw, k, idx))
+    assert big == "−45.0%" and what == "редкость 0.5% · от флора модели 100 TON"
+    blacks = [lot(make_listing, n, p, bg="Black") for n, p in (("x", "28"), ("y", "33.1"), ("z", "34"), ("q", "40"))]
+    bidx = LotIndex(blacks)
+    bw = {**W(tool="black", mode="tool", backdrops=[], params={"under": 15}), "lang": "ru"}
+    cap = watcher._caption(bw, [bidx.lots[0]], idx=bidx)
+    assert "−15.4% от других Black 33.1" in cap.replace("-", "−")
+
+
+def test_stale_telegram_lot_waits(make_listing):
+    """13.12: лот маркета Telegram без /nft-проверки пишем только из свежего ответа маркета."""
+    import time as _t
+    fresh = lot(make_listing, "f", "9", market=Marketplace.TELEGRAM)
+    old = make_listing(**{**vars(lot(make_listing, "o", "9", market=Marketplace.TELEGRAM)),
+                          "fetched_at": _t.time() - 3600})
+    ok, failed, later = asyncio.run(watcher._verify(W(), [fresh, old], LotIndex([fresh, old]), {}))
+    assert [x.nft_address for x in ok] == ["f"] and [x.nft_address for x in later] == ["o"] and not failed

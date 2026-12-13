@@ -7,14 +7,20 @@ LotIndex — лоты одной коллекции, разложенные од
 Инструменты (watches.tool):
   sniper — сохранённый поиск: модели, фоны, маркеты, условие цены (mode / price);
   model  — Under model (до 12.12 Model floor): лот дешевле флора СВОЕЙ модели на params.under % (флор — без
-           самого лота), только у моделей, где в продаже не меньше params.min_lots;
-  black  — Black hunter: лот на выбранном чёрном фоне (backdrops) не дороже флора коллекции
-           на params.over %. Флор коллекции — третий по цене лот (один подставной или
-           сгоревший «призрак» его не сбивает, см. разбор уведомлений).
+           самого лота), только у моделей, где в продаже не меньше MODEL_MIN_LOTS (13.12: без настройки);
+  black  — Black hunter: лот на выбранном чёрном фоне (backdrops) дешевле остальных лотов на ТОМ ЖЕ
+           фоне хотя бы на params.under % (13.12.2026; было «не дороже флора коллекции на over %» —
+           чёрный фон стоит в 1.7–4 раза дороже флора, и инструмент не срабатывал никогда).
+           Чёрных в продаже должно быть хотя бы BLACK_MIN_LOTS, иначе сравнивать не с чем.
   rares  — Rares: модель из двух самых редких категорий коллекции по проценту (params.auto = 2,
-           12.12; у старых слежек — params.rarities или порог params.rarity_max / crafted)
-           не дороже флора коллекции на params.over %. Редкость — Redis nft:rarity:<коллекция>.
-  numbers — Numbers: особый номер (params.patterns) не дороже params.max_price.
+           12.12; у старых слежек — params.rarities или порог params.rarity_max / crafted),
+           и только 1 % и реже (RARE_MAX_PCT); лот не дороже флора коллекции на params.over %
+           И дешевле других лотов своей модели хотя бы на RARE_UNDER (13.12.2026: в Lol Pops,
+           Snoop Cigars редкие модели стоят как флор — без этого условия инструмент слал сотни
+           лотов без всякой выгоды). Редкость — Redis nft:rarity:<коллекция>.
+  numbers — Numbers: особый номер (params.patterns) не дороже params.max_price. «#1–#100» — только
+           в коллекциях, где номера больше 1000 (в маленьких почти все номера такие).
+  Флор коллекции — третий по цене лот (один подставной или сгоревший «призрак» его не сбивает).
   dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
            комиссии, хотя бы на params.gap % (и не дешевле params.min_price). Купить — на
@@ -30,6 +36,7 @@ from decimal import Decimal
 from filters import apply_filters
 from models import NFTListing
 
+BLACKS = ["Black", "Onyx Black"]   # Black hunter: фоны по умолчанию
 TOP_N = 300           # у слежки смотрим столько самых дешёвых подходящих лотов
 
 # Arbitrage: сколько продавец получает с видимой цены лота (наши цены — для покупателя).
@@ -40,6 +47,12 @@ TOP_N = 300           # у слежки смотрим столько самых
 # подарки там в основном лежат на кошельках, флор слишком тонкий; покупать там можно.
 SELL_NET = {"GetGems": Decimal("0.98"), "MRKT": 1 / Decimal("1.02"),
             "Portals": Decimal("0.98"), "Telegram": Decimal("0.90")}
+RARE_MAX_PCT = 1.0    # Rares: «редкая» модель — 1 % и реже (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
+                      # 36 моделей из 50; у Intelligence Cups — 16.7 % и 33.3 %)
+RARE_UNDER = Decimal("0.20")    # Rares: дешевле других лотов своей модели хотя бы на 20 %
+MODEL_MIN_LOTS = 3    # Under model: столько лотов модели в продаже нужно, чтобы её флор что-то значил
+BLACK_MIN_LOTS = 3    # Black hunter: столько других чёрных лотов в продаже нужно для сравнения
+SMALL_NUMBERS = 1000  # Numbers: «#1–#100» — только если в коллекции есть номера больше этого
 ARB_MODEL_LOTS = 3    # флор модели на маркете продажи — только если её там хотя бы столько,
                       # иначе флор всей коллекции там (он ниже — оценка осторожнее)
 
@@ -79,13 +92,27 @@ class LotIndex:
     def rarest(self, tiers: int = 2) -> set[str]:
         """Редкости (строки «0.1%») самых редких `tiers` категорий коллекции по точному проценту
         Telegram — для Rares (12.12, решение пользователя: две самые редкие категории, сами).
-        Крафтовые («Legendary»…) — не проценты, не в счёт."""
+        Крафтовые («Legendary»…) — не проценты, не в счёт; категории реже RARE_MAX_PCT — тоже."""
         if tiers not in self._rarest:
             pcts = {s: _pct_value(s) for s in {str(r).strip() for r in self.rarity.values()}}
-            pcts = {s: v for s, v in pcts.items() if v is not None}
+            pcts = {s: v for s, v in pcts.items() if v is not None and v <= RARE_MAX_PCT}
             top = sorted(set(pcts.values()))[:tiers]
             self._rarest[tiers] = {s for s, v in pcts.items() if v in top}
         return self._rarest[tiers]
+
+    def black_floor(self, lot: NFTListing) -> Decimal | None:
+        """Самый дешёвый ДРУГОЙ лот на том же фоне (все маркеты), если их хотя бы BLACK_MIN_LOTS.
+        Свой фон, а не все чёрные вместе: Black и Onyx Black стоят по-разному."""
+        bg = lot.attributes.get("Backdrop") or ""
+        others = sorted(o.price_ton for o in self.by_backdrop.get(bg, []) if o.nft_address != lot.nft_address)
+        return others[0] if len(others) >= BLACK_MIN_LOTS else None
+
+    @property
+    def big_numbers(self) -> bool:
+        """Есть ли в продаже номера больше SMALL_NUMBERS (иначе коллекция маленькая)."""
+        if not hasattr(self, "_big"):
+            self._big = any((number_of(lot) or 0) > SMALL_NUMBERS for lot in self.lots)
+        return self._big
 
     def model_count(self, model: str | None) -> int:
         return len(self.by_model.get(model or "", []))
@@ -142,10 +169,11 @@ def number_of(lot: NFTListing) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def special_number(n: int, patterns: list[str]) -> bool:
-    """Особый номер: #1–#100, повторы (777, 1111), круглые тысячи (1000, 5000), зеркальные (1221, 12321)."""
+def special_number(n: int, patterns: list[str], small_collection: bool = False) -> bool:
+    """Особый номер: #1–#100 (не в маленькой коллекции), повторы (777, 1111), круглые тысячи (1000,
+    5000), зеркальные (1221, 12321)."""
     s = str(n)
-    return (("#1–#100" in patterns and n <= 100)
+    return (("#1–#100" in patterns and n <= 100 and not small_collection)
             or ("777-style" in patterns and len(s) >= 3 and len(set(s)) == 1)
             or ("Round 1000s" in patterns and n >= 1000 and n % 1000 == 0)
             or ("Mirror 1221" in patterns and len(s) >= 4 and s == s[::-1] and len(set(s)) > 1))
@@ -168,7 +196,7 @@ def _base(w: dict, idx: LotIndex) -> list[NFTListing]:
     """Кандидаты по фильтрам слежки, без условия цены (дешёвые первыми)."""
     tool = w.get("tool", "sniper")
     if tool == "black":
-        bgs = w["backdrops"] or ["Black", "Onyx Black"]
+        bgs = w["backdrops"] or BLACKS
         out = [lot for b in bgs for lot in idx.by_backdrop.get(b, [])]
     elif w["models"]:
         out = [lot for m in w["models"] for lot in idx.by_model.get(m, [])]
@@ -186,12 +214,13 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
     tool = w.get("tool", "sniper")
     p = w.get("params") or {}
     if tool == "model":
-        if idx.model_count(lot.model) < int(p.get("min_lots", 3) or 0):
+        if idx.model_count(lot.model) < MODEL_MIN_LOTS:
             return False
         floor = idx.model_floor(lot)
         return floor is not None and lot.price_ton <= floor * (1 - _pct(p.get("under"), "8%"))
     if tool == "black":
-        return idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "20%"))
+        ref = idx.black_floor(lot)
+        return ref is not None and lot.price_ton <= ref * (1 - _pct(p.get("under"), "15%"))
     if tool == "rares":
         if p.get("auto"):
             # 12.12: две самые редкие категории коллекции — сервер находит их сам
@@ -202,10 +231,13 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
         else:                                   # слежки до 12.12: порог «≤ X %» или «крафтовые»
             pct, crafted = rarity_pct(idx, lot.model)
             rare = crafted if p.get("crafted") else (pct is not None and pct <= float(p.get("rarity_max") or 1))
-        return rare and idx.floor is not None and lot.price_ton <= idx.floor * (1 + _pct(p.get("over"), "30%"))
+        if not rare or idx.floor is None or lot.price_ton > idx.floor * (1 + _pct(p.get("over"), "30%")):
+            return False
+        other = idx.model_floor(lot)           # редкая по цене флора — выгода, только если сама модель дороже
+        return other is not None and lot.price_ton <= other * (1 - RARE_UNDER)
     if tool == "numbers":
         n = number_of(lot)
-        return (n is not None and special_number(n, p.get("patterns") or [])
+        return (n is not None and special_number(n, p.get("patterns") or [], not idx.big_numbers)
                 and lot.price_ton <= Decimal(str(p.get("max_price") or 0)))
     if tool == "arb":
         if lot.price_ton < Decimal(str(p.get("min_price") or 0)):
@@ -244,12 +276,17 @@ def context(w: dict, lot: NFTListing, idx: LotIndex) -> dict:
             market, floor, net = ex
             out["arb"] = (market, floor, (net - lot.price_ton) / lot.price_ton * 100)
         return out
-    if w.get("tool") in ("black", "rares"):
-        if idx.floor:
-            out["vs_floor"] = ((lot.price_ton - idx.floor) / idx.floor * 100, idx.floor)
-        if w.get("tool") == "rares":
-            out["rarity"] = idx.rarity.get(lot.model or "")
+    if w.get("tool") == "black":
+        ref = idx.black_floor(lot)
+        if ref:
+            out["vs_black"] = ((lot.price_ton - ref) / ref * 100, ref)
         return out
+    if w.get("tool") in ("rares", "numbers") and idx.floor:
+        out["vs_floor"] = ((lot.price_ton - idx.floor) / idx.floor * 100, idx.floor)
+    if w.get("tool") == "numbers":
+        return out
+    if w.get("tool") == "rares":
+        out["rarity"] = idx.rarity.get(lot.model or "")
     floor = idx.model_floor(lot)
     if floor:
         out["vs_model"] = ((lot.price_ton - floor) / floor * 100, floor)

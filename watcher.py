@@ -77,6 +77,7 @@ MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну �
 MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
 VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
 VERIFIED = {"GetGems", "MRKT", "Portals"}   # их лоты проверяем перед отправкой
+TG_FRESH = 300                    # с — лот маркета Telegram пишем, только если ответ маркета не старше (13.12)
 PARALLEL = 3                      # коллекций одновременно
 COLLECTION_TIMEOUT = 25           # с на одну коллекцию — медленная не держит остальных (её загрузка
                                   # продолжается в фоне, в следующий проход она уже готова)
@@ -358,14 +359,14 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
     if w.get("tool") == "model" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         return t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor))
-    if w.get("tool") == "black" and "vs_floor" in ctx:
-        pct, floor = ctx["vs_floor"]
-        bg = lot.attributes.get("Backdrop") or ""
-        return f"{html.escape(bg)} · " + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor))
-    if w.get("tool") == "rares" and "vs_floor" in ctx:
-        pct, floor = ctx["vs_floor"]
-        return (t(lang, "rare", rarity=html.escape(ctx.get("rarity") or "?")) + " · "
-                + t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor)))
+    if w.get("tool") == "black" and "vs_black" in ctx:
+        pct, floor = ctx["vs_black"]
+        bg = html.escape(lot.attributes.get("Backdrop") or "")
+        return t(lang, "vs_black", pct=f"{pct:+.1f}", floor=_num(floor), bg=bg)
+    if w.get("tool") == "rares" and "vs_model" in ctx:
+        pct, floor = ctx["vs_model"]
+        return (t(lang, "rare", rarity=html.escape(ctx.get("rarity") or "?")) + "\n"
+                + t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
     if w.get("tool") == "arb" and "arb" in ctx:
         market, floor, pct = ctx["arb"]
         return t(lang, "arb", m=market, floor=_num(floor), pct=f"{pct:+.1f}")
@@ -386,9 +387,12 @@ def _why(w: dict, ctx: dict) -> str:
     if w.get("tool", "sniper") == "sniper" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
-    if w.get("tool") not in ("black", "rares", "arb") and ctx.get("on_sale"):
+    if w.get("tool") in ("rares", "numbers") and "vs_floor" in ctx:     # насколько это близко к обычным лотам
+        pct, floor = ctx["vs_floor"]
+        parts.append(t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor)))
+    if w.get("tool") not in ("black", "rares", "arb", "numbers") and ctx.get("on_sale"):
         parts.append(t(lang, "on_sale", n=ctx["on_sale"]))
-    return " · ".join(parts)
+    return "\n".join(parts) if w.get("tool") == "rares" else " · ".join(parts)
 
 
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
@@ -460,12 +464,12 @@ def _headline(w: dict, lot: NFTListing, ctx: dict) -> tuple[str, str]:
     if tool == "arb" and "arb" in ctx:
         market, _, pct = ctx["arb"]
         return _pct(pct), t(lang, "card_arb", m=market)
-    if tool == "rares":
-        pct = f"{ctx['vs_floor'][0]:+.1f}" if "vs_floor" in ctx else "?"
-        return str(ctx.get("rarity") or "RARE"), t(lang, "card_rare", pct=pct)
-    if tool == "black" and "vs_floor" in ctx:
-        pct, floor = ctx["vs_floor"]
-        return _pct(pct), t(lang, "card_floor", floor=_num(floor))
+    if tool == "rares" and "vs_model" in ctx:
+        pct, floor = ctx["vs_model"]
+        return _pct(pct), t(lang, "card_rare", rarity=str(ctx.get("rarity") or "?"), floor=_num(floor))
+    if tool == "black" and "vs_black" in ctx:
+        pct, floor = ctx["vs_black"]
+        return _pct(pct), t(lang, "card_black", floor=_num(floor), bg=lot.attributes.get("Backdrop") or "")
     if tool == "numbers":
         n = number_of(lot)
         p = Decimal(str((w.get("params") or {}).get("max_price") or 0))
@@ -646,7 +650,12 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
     ok, failed, later = [], [], []
     for lot in lots:
         if lot.marketplace.value not in VERIFIED:
-            ok.append(lot)                    # Telegram — свежий ответ по фильтру, Fragment — без /nft
+            # Telegram — без /nft, поэтому только из свежего ответа маркета (в копии лот бывает
+            # старше часа и давно продан); Fragment — без проверки
+            if lot.marketplace is Marketplace.TELEGRAM and time.time() - lot.fetched_at > TG_FRESH:
+                later.append(lot)             # спросим, когда маркет ответит заново (копия, фильтр)
+                continue
+            ok.append(lot)
             continue
         addr = lot.nft_address
         if addr not in cache:

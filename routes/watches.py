@@ -77,11 +77,13 @@ def _percent(v, options: tuple[int, ...], default: int) -> int:
 
 def _tool_params(tool: str, params: dict) -> dict:
     if tool == "model":
-        min_lots = params.get("min_lots", params.get("minLots", 3))
-        return {"under": _percent(params.get("under"), (5, 8, 12), 8),
-                "min_lots": 0 if str(min_lots).lower().startswith("any") else 3}
+        # 13.12: «Only models with 3+ / Any» убрано из настройки — всегда от MODEL_MIN_LOTS
+        # (у модели из 1–2 лотов «флор» — случайная цена, «Any» давал шум)
+        return {"under": _percent(params.get("under"), (5, 8, 12), 8)}
     if tool == "black":
-        return {"over": _percent(params.get("over"), (10, 20, 30), 20)}
+        # 13.12: дешевле ДРУГИХ чёрных лотов коллекции (раньше — «близко к флору коллекции»:
+        # чёрный фон стоит в 1.7–4 раза дороже флора, и инструмент не срабатывал никогда)
+        return {"under": _percent(params.get("under"), (10, 15, 25), 15)}
     if tool == "rares" and "rarity" not in params:
         # 12.12: две самые редкие категории коллекции — их находит сервер (watch_match.LotIndex.rarest)
         return {"auto": 2, "over": _percent(params.get("over"), (10, 30, 50), 30)}
