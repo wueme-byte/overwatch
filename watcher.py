@@ -42,6 +42,9 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import aiohttp
+
+import alertcard
 import apilink
 import catalog
 import net
@@ -220,6 +223,17 @@ async def _bot(method: str, payload: dict) -> dict:
         return await resp.json(content_type=None)
 
 
+async def _bot_photo(payload: dict, image: bytes) -> dict:
+    """sendPhoto с картинкой из памяти (карточка alertcard): multipart, поля — как у _bot."""
+    form = aiohttp.FormData()
+    for k, v in payload.items():
+        form.add_field(k, json.dumps(v) if isinstance(v, (dict, list)) else str(v))
+    form.add_field("photo", image, filename="overwatch.jpg", content_type="image/jpeg")
+    url = TG_API.format(token=settings.BOT_TOKEN, method="sendPhoto")
+    async with net.session().post(url, data=form, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+        return await resp.json(content_type=None)
+
+
 def _num(d: Decimal) -> str:
     return f"{d.quantize(Decimal('0.01')).normalize():f}"
 
@@ -265,17 +279,18 @@ def _why(w: dict, ctx: dict) -> str:
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
     lang = w.get("lang")
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=f"w{w['id']}")}
-    rows = [[{"text": t(lang, "btn_open"), "url": lot.listing_url}, open_app] if lot else [open_app]]
+    # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
+    rows = [[{"text": t(lang, "btn_open"), "url": lot.listing_url, "style": "success"}, open_app] if lot else [open_app]]
     rows.append([{"text": t(lang, "btn_pause"), "callback_data": f"w:p:{w['id']}"},
-                 {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}"}])
+                 {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"}])
     return {"inline_keyboard": rows}
 
 
 def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
              checked: bool = False) -> str:
     lang = w.get("lang")
-    label = TOOL_NAMES.get(w.get("tool", "sniper"), t(lang, "watch"))
-    head = f"👁 <b>{html.escape(w['collection'])}</b> · {label}"
+    name, _, icon = alertcard.tool_of(w.get("tool"))
+    head = f"{icon} <b>{name} · {html.escape(w['collection'])}</b>"
     if len(lots) == 1:
         lot = lots[0]
         ctx = context(w, lot, idx) if idx else {}
@@ -301,19 +316,89 @@ def _caption(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex
     return "\n".join(lines)
 
 
+def _pct(x) -> str:
+    """«−19.0%» с настоящим минусом (на карточке дефис выглядит обрубком)."""
+    return f"{x:+.1f}%".replace("-", "−")
+
+
+def _headline(w: dict, lot: NFTListing, ctx: dict) -> tuple[str, str]:
+    """Главная цифра карточки и пояснение к ней (на языке человека)."""
+    lang, tool = w.get("lang"), w.get("tool", "sniper")
+    if tool == "arb" and "arb" in ctx:
+        market, _, pct = ctx["arb"]
+        return _pct(pct), t(lang, "card_arb", m=market)
+    if tool == "rares":
+        pct = f"{ctx['vs_floor'][0]:+.1f}" if "vs_floor" in ctx else "?"
+        return str(ctx.get("rarity") or "RARE"), t(lang, "card_rare", pct=pct)
+    if tool == "black" and "vs_floor" in ctx:
+        pct, floor = ctx["vs_floor"]
+        return _pct(pct), t(lang, "card_floor", floor=_num(floor))
+    if tool == "numbers":
+        n = number_of(lot)
+        p = Decimal(str((w.get("params") or {}).get("max_price") or 0))
+        return (f"#{n}" if n else "#"), t(lang, "card_number", p=_num(p))
+    if tool == "sniper" and w.get("mode") == "cheaper" and w.get("price"):
+        was = Decimal(str(w["price"]))
+        return _pct((lot.price_ton - was) / was * 100), t(lang, "card_cheaper", was=_num(was))
+    if "vs_model" in ctx:
+        pct, floor = ctx["vs_model"]
+        return _pct(pct), t(lang, "card_model", floor=_num(floor))
+    if tool == "sniper" and w.get("mode") == "price" and w.get("price"):
+        return f"≤ {_num(Decimal(str(w['price'])))}", t(lang, "card_your", p=_num(Decimal(str(w["price"]))))
+    return "NEW", t(lang, "card_new")
+
+
+def _card_lot(w: dict, lot: NFTListing, image) -> alertcard.Lot:
+    n = number_of(lot)
+    sub = " · ".join(x for x in (lot.attributes.get("Backdrop"), lot.attributes.get("Symbol")) if x)
+    return alertcard.Lot(collection=w["collection"], number=f"#{n}" if n else lot.name, model=lot.model or "",
+                         sub=sub, price=_num(lot.price_ton), market=lot.marketplace.value, image=image)
+
+
+async def _card(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> bytes | None:
+    """Фирменная карточка (alertcard). Любая ошибка — None: сообщение уйдёт по-старому."""
+    try:
+        shown = lots[:4]
+        images = await asyncio.gather(*(alertcard.gift_image(lot.image_url) for lot in shown))
+        cards = [_card_lot(w, lot, img) for lot, img in zip(shown, images, strict=True)]
+        words = (w.get("lang") or "en") in alertcard.CARD_LANGS
+        if len(lots) == 1:
+            big, what = _headline(w, lots[0], context(w, lots[0], idx) if idx else {})
+            card = alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards)
+            return await asyncio.to_thread(alertcard.render_lot, card)
+        card = alertcard.Card(w.get("tool", "sniper"), "", "", cards, total=len(lots))
+        return await asyncio.to_thread(alertcard.render_summary, card)
+    except Exception as e:
+        log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
+        return None
+
+
+async def _send_plain(payload: dict, single: NFTListing | None, caption: str) -> dict:
+    """Без карточки — как до 13.12: фото лота по ссылке или просто текст."""
+    if single and single.image_url:
+        r = await _bot("sendPhoto", {**payload, "photo": single.image_url, "caption": caption})
+        if r.get("ok") or r.get("error_code") != 400:
+            return r
+    return await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
+
+
 async def _send(w: dict, lots: list[NFTListing], first: bool = False, idx: LotIndex | None = None,
                 checked: bool = False) -> bool:
-    """Одно сообщение о лотах слежки. False — писать некуда (человек заблокировал бота)."""
+    """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
+    (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
     caption = _caption(w, lots, first, idx, checked)
+    card = await _card(w, lots, idx)
     for attempt in range(2):
-        if single and single.image_url:
-            r = await _bot("sendPhoto", {**payload, "photo": single.image_url, "caption": caption})
-            if not r.get("ok") and r.get("error_code") == 400:      # картинку не взял — без неё
-                r = await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
+        if card:
+            r = await _bot_photo({**payload, "caption": caption}, card)
+            if not r.get("ok") and r.get("error_code") == 400:      # карточку не взял — по-старому
+                log.warning(f"карточка слежки {w['id']} не принята: {r.get('description')}")
+                card = None
+                r = await _send_plain(payload, single, caption)
         else:
-            r = await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
+            r = await _send_plain(payload, single, caption)
         if r.get("ok"):
             return True
         if r.get("error_code") == 403:
@@ -463,6 +548,24 @@ def dip_event(points: list[tuple[float, Decimal]], window: int, drop: int, now: 
     return None
 
 
+async def _dip_card(w: dict, name: str, idx: LotIndex, peak: Decimal, cur: Decimal, pct: Decimal,
+                    window: int, now: float) -> bytes | None:
+    """Карточка Floor drop: было → стало, линия флора за окно, самый дешёвый лот сейчас."""
+    try:
+        if not idx.lots:
+            return None
+        lot = idx.lots[0]
+        image = await alertcard.gift_image(lot.image_url)
+        points = [float(f) for ts, f in _floors.get(name, []) if now - ts <= window]
+        words = (w.get("lang") or "en") in alertcard.CARD_LANGS
+        what = t(w.get("lang"), "card_dip", window=t(w.get("lang"), f"w{window}")) if words else ""
+        card = alertcard.Card("dip", f"−{pct:.1f}%", what, [_card_lot(w, lot, image)])
+        return await asyncio.to_thread(alertcard.render_dip, card, _num(peak), _num(cur), points)
+    except Exception as e:
+        log.warning(f"карточка Floor drop {w.get('id')}: {type(e).__name__}: {e!r}")
+        return None
+
+
 async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
     p = w.get("params") or {}
     window, drop = int(p.get("window") or 3600), int(p.get("drop") or 10)
@@ -480,11 +583,15 @@ async def _dip(w: dict, name: str, idx: LotIndex, now: float) -> None:
         return
     lang = w.get("lang")
     pct = (peak - cur) / peak * 100
-    text = (f"👁 <b>{html.escape(name)}</b> · {TOOL_NAMES['dip']}\n"
+    tname, _, icon = alertcard.tool_of("dip")
+    text = (f"{icon} <b>{tname} · {html.escape(name)}</b>\n"
             f"<b>{t(lang, 'dip_title', pct=f'{pct:.1f}', window=t(lang, f'w{window}'))}</b>\n"
             + t(lang, "dip_line", was=_num(peak), now=_num(cur)))
-    r = await _bot("sendMessage", {"chat_id": w["user_id"], "text": text, "parse_mode": "HTML",
-                                   "reply_markup": _buttons(w, None)})
+    payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, None)}
+    card = await _dip_card(w, name, idx, peak, cur, pct, window, now)
+    r = await _bot_photo({**payload, "caption": text}, card) if card else {"ok": False, "error_code": 400}
+    if not r.get("ok") and r.get("error_code") == 400:          # без карточки — текстом, как раньше
+        r = await _bot("sendMessage", {**payload, "text": text})
     if r.get("error_code") == 403:
         await asyncio.to_thread(watches.block_user, w["user_id"])
         return

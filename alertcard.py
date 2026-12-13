@@ -1,0 +1,319 @@
+"""Фирменная карточка уведомления слежки — стиль B (выбор пользователя 13.12.2026).
+
+Вместо голого фото лота бот присылает картинку 1080×1080 в стиле Overwatch и в цвете
+инструмента: чип инструмента, подарок, крупная цена, маркет и плашка с главной цифрой
+(«−19.0% к флору модели», «+11.6% после комиссий»). В Telegram у текста цвет не задать —
+цвет инструмента живёт только здесь, в картинке.
+
+Три вида:
+  * render_lot     — один лот (все инструменты, кроме Floor drop);
+  * render_summary — несколько лотов разом: сетка до 4 подарков, остальное — «+N»;
+  * render_dip     — Floor drop: было → стало, линия флора за окно, самый дешёвый лот.
+
+Слова на карточке — только для языков, которые знает шрифт (CARD_LANGS: латиница и кириллица).
+Для остальных (zh, ar, fa) на карточке только цифры и названия, а пояснение идёт в подпись
+(watcher._caption). Шрифты — в assets/fonts (OFL, лицензии рядом).
+
+Рисование — синхронное (Pillow, ~0.1 с): вызывать через asyncio.to_thread. Картинки подарков
+качает gift_image (CDN маркета, не API GetGems — лимит не тратит).
+"""
+import io
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import aiohttp
+from PIL import Image, ImageDraw, ImageFont
+
+import net
+
+log = logging.getLogger("AlertCard")
+
+FONTS = Path(__file__).parent / "assets" / "fonts"
+S = 1080                      # сторона карточки, px
+M = 54                        # поля
+CARD_LANGS = {"en", "ru", "tr"}
+GIFT_TIMEOUT = 6              # с — ждать картинку подарка
+GIFT_MAX_BYTES = 3_000_000
+
+# id → (имя на карточке, цвет, значок в подписи). Цвета — как у плиток в приложении
+# (frontend/src/pages/equipment/tools.js), чтобы инструмент узнавался и там, и тут.
+TOOLS = {
+    "sniper":  ("SNIPER", "#34e07a", "🎯"),
+    "model":   ("UNDER MODEL", "#38bdf8", "📐"),
+    "arb":     ("ARBITRAGE", "#facc15", "⚖️"),
+    "rares":   ("RARES", "#e879f9", "💎"),
+    "black":   ("BLACK HUNTER", "#e8efe9", "🖤"),
+    "dip":     ("FLOOR DROP", "#f87171", "📉"),
+    "numbers": ("NUMBERS", "#fb923c", "🔢"),
+}
+
+
+def tool_of(tool_id: str | None) -> tuple[str, str, str]:
+    return TOOLS.get(tool_id or "sniper", TOOLS["sniper"])
+
+
+@dataclass
+class Lot:
+    """Что карточке нужно знать о лоте."""
+    collection: str
+    number: str               # «#115884»
+    model: str
+    sub: str                  # «Green · Nordic Wolf»
+    price: str                # «12.95»
+    market: str               # «Portals»
+    image: Image.Image | None = None
+
+
+@dataclass
+class Card:
+    tool: str                 # id инструмента
+    big: str                  # главная цифра: «−4.1%», «#777»
+    what: str = ""            # пояснение к ней (пусто — языка нет в шрифте)
+    lots: list[Lot] = field(default_factory=list)
+    total: int = 0            # сводка: сколько лотов всего (на карточке — до 4)
+
+
+# ── шрифты и мелочи ─────────────────────────────────────────────────────
+
+_font_cache: dict = {}
+
+
+def _font(name: str, size: int, weight: int | None = None) -> ImageFont.FreeTypeFont:
+    key = (name, size, weight)
+    if key not in _font_cache:
+        f = ImageFont.truetype(str(FONTS / name), size)
+        if weight:
+            f.set_variation_by_axes([weight])
+        _font_cache[key] = f
+    return _font_cache[key]
+
+
+def chakra(size): return _font("ChakraPetch-Bold.ttf", size)
+def manrope(size, w=700): return _font("Manrope[wght].ttf", size, w)
+def mono(size, w=700): return _font("JetBrainsMono[wght].ttf", size, w)
+
+
+def _rgb(h: str) -> tuple[int, int, int]:
+    n = int(h.lstrip("#"), 16)
+    return n >> 16, (n >> 8) & 255, n & 255
+
+
+def _spaced(d: ImageDraw.ImageDraw, xy, text: str, font, fill, spacing: int) -> float:
+    """Текст с разрядкой; возвращает x конца."""
+    x, y = xy
+    for ch in text:
+        d.text((x, y), ch, font=font, fill=fill)
+        x += d.textlength(ch, font=font) + spacing
+    return x
+
+
+def _spaced_len(d, text: str, font, spacing: int) -> float:
+    return sum(d.textlength(ch, font=font) + spacing for ch in text) - spacing
+
+
+def _cut(x0, y0, x1, y1, c):
+    """Многоугольник с двумя срезанными углами — как плашки в приложении."""
+    return [(x0 + c, y0), (x1, y0), (x1, y1 - c), (x1 - c, y1), (x0, y1), (x0, y0 + c)]
+
+
+def _wrap(d, text: str, font, width: float, max_lines: int = 3) -> list[str]:
+    lines, cur = [], ""
+    for word in text.split():
+        t = (cur + " " + word).strip()
+        if d.textlength(t, font=font) <= width or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:                      # не влезло — режем с многоточием
+        lines = lines[:max_lines]
+        while lines[-1] and d.textlength(lines[-1] + "…", font=font) > width:
+            lines[-1] = lines[-1][:-1]
+        lines[-1] += "…"
+    return lines
+
+
+def _fit(d, text: str, sizes: tuple[int, ...], width: float, font=chakra):
+    """Самый крупный размер шрифта, при котором текст влезает в ширину."""
+    for s in sizes:
+        f = font(s)
+        if d.textlength(text, font=f) <= width:
+            return f
+    return font(sizes[-1])
+
+
+# ── основа: фон, чип, подпись бренда ────────────────────────────────────
+
+def _base(tool: str) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, int]]:
+    name, hexcolor, _ = tool_of(tool)
+    color = _rgb(hexcolor)
+    img = Image.new("RGB", (S, S), (11, 11, 16))
+    # пятно цвета инструмента справа сверху
+    glow = Image.radial_gradient("L").resize((S * 2, S * 2))
+    glow = glow.crop((S // 2 - 300, S // 2 + 160, S // 2 - 300 + S, S // 2 + 160 + S))
+    glow = glow.point(lambda v: int((255 - v) * 0.30))
+    img.paste(Image.new("RGB", (S, S), color), (0, 0), glow)
+    d = ImageDraw.Draw(img, "RGBA")
+    for y in range(24, S, 48):                       # точечная сетка, как на главной
+        for x in range(24, S, 48):
+            d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(255, 255, 255, 14))
+    f = chakra(40)
+    tw = _spaced_len(d, name, f, 6)
+    d.polygon(_cut(M, M, M + 98 + tw, 128, 18), fill=color + (30,), outline=color + (130,))
+    d.ellipse((M + 26, 82, M + 50, 106), fill=color)
+    _spaced(d, (M + 68, 68), name, f, color, 6)
+    fm = mono(30)
+    _spaced(d, (S - M - _spaced_len(d, "OVERWATCH", fm, 5), 78), "OVERWATCH", fm, (255, 255, 255, 100), 5)
+    return img, d, color
+
+
+def _gift(img, d, gift: Image.Image | None, x, y, size, color, radius=40):
+    """Подарок в скруглённой рамке; нет картинки — пустая рамка цвета инструмента."""
+    d.rounded_rectangle((x - 4, y + 24, x + size + 4, y + size + 34), radius + 4, fill=(0, 0, 0, 110))
+    if gift is not None:
+        g = gift.convert("RGB").resize((size, size), Image.LANCZOS)
+        mask = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius, fill=255)
+        img.paste(g, (x, y), mask)
+    else:
+        d.rounded_rectangle((x, y, x + size, y + size), radius, fill=color + (24,))
+    d.rounded_rectangle((x - 2, y - 2, x + size + 2, y + size + 2), radius + 2, outline=color + (140,), width=3)
+
+
+def _price_row(d, price: str, market: str, y: int):
+    fp = _fit(d, price, (150, 130, 110, 96), S - 2 * M - 360)
+    d.text((M, y), price, font=fp, fill=(255, 255, 255))
+    px = M + d.textlength(price, font=fp) + 24
+    d.text((px, y + fp.size - 70), "TON", font=chakra(54), fill=(255, 255, 255, 140))
+    mk = market.upper()
+    fm = mono(34)
+    _spaced(d, (S - M - _spaced_len(d, mk, fm, 6), y + fp.size - 52), mk, fm, (255, 255, 255, 160), 6)
+
+
+def _badge(d, card: Card, color):
+    """Плашка снизу: главная цифра цветом инструмента и пояснение."""
+    fb, fw = chakra(58), manrope(38, 650)
+    bw = d.textlength(card.big, font=fb)
+    lines = _wrap(d, card.what, fw, S - 2 * M - bw - 80, max_lines=2) if card.what else []
+    bh = max(96, 40 + 46 * len(lines))
+    by = S - M - bh
+    d.rectangle((M, by, S - M, S - M), fill=color + (30,), outline=color + (130,), width=3)
+    d.text((M + 30, by + bh / 2 - 34), card.big, font=fb, fill=color)
+    ty = by + bh / 2 - 23 * len(lines)
+    for line in lines:
+        d.text((M + 30 + bw + 30, ty), line, font=fw, fill=(255, 255, 255, 215))
+        ty += 46
+
+
+def _out(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=92, optimize=True)     # Telegram всё равно пережмёт в JPEG
+    return buf.getvalue()
+
+
+def _left_column(d, lot: Lot, top: str, x0: int, width: int, y: int = 200) -> int:
+    """Слева от подарка: коллекция, крупно номер (или «было → стало»), модель, фон."""
+    d.text((x0, y), lot.collection, font=manrope(42, 700), fill=(255, 255, 255, 150))
+    y += 58
+    fn = _fit(d, top, (76, 64, 54, 46), width)
+    for line in _wrap(d, top, fn, width, max_lines=2):
+        d.text((x0, y), line, font=fn, fill=(255, 255, 255))
+        y += fn.size + 8
+    y += 16
+    for line in _wrap(d, lot.model, manrope(40, 650), width, max_lines=2):
+        d.text((x0, y), line, font=manrope(40, 650), fill=(255, 255, 255, 200))
+        y += 50
+    for line in _wrap(d, lot.sub, manrope(36, 550), width, max_lines=2):
+        d.text((x0, y), line, font=manrope(36, 550), fill=(255, 255, 255, 130))
+        y += 46
+    return y
+
+
+# ── три вида карточек ───────────────────────────────────────────────────
+
+def render_lot(card: Card) -> bytes:
+    lot = card.lots[0]
+    img, d, color = _base(card.tool)
+    gx, gy, gs = S - M - 500, 176, 500
+    _gift(img, d, lot.image, gx, gy, gs, color)
+    _left_column(d, lot, lot.number, M, gx - M - 30)
+    _price_row(d, lot.price, lot.market, 720)
+    _badge(d, card, color)
+    return _out(img)
+
+
+def render_summary(card: Card) -> bytes:
+    """Несколько лотов: сетка 2×2, у каждого цена и маркет; больше 4 — «+N» на последнем."""
+    img, d, color = _base(card.tool)
+    lots = card.lots[:4]
+    first = lots[0]
+    d.text((M, 168), first.collection, font=manrope(42, 700), fill=(255, 255, 255, 170))
+    cnt = f"×{card.total or len(card.lots)}"
+    fc = chakra(64)
+    d.text((S - M - d.textlength(cnt, font=fc), 156), cnt, font=fc, fill=color)
+    tile, cols, rows = 290, (M, S // 2 + 10), (250, 650)
+    for i, lot in enumerate(lots):
+        x, y = cols[i % 2], rows[i // 2]
+        _gift(img, d, lot.image, x, y, tile, color, radius=28)
+        # номер — сверху, маркет — снизу, прямо на картинке (под ней — только цена)
+        d.text((x + 16, y + 14), lot.number, font=mono(26), fill=(255, 255, 255, 235),
+               stroke_width=3, stroke_fill=(0, 0, 0, 170))
+        d.text((x + 16, y + tile - 44), lot.market.upper(), font=mono(24), fill=(255, 255, 255, 220),
+               stroke_width=3, stroke_fill=(0, 0, 0, 170))
+        fp = _fit(d, lot.price, (64, 56, 48), S // 2 - M - 110)
+        d.text((x, y + tile + 14), lot.price, font=fp, fill=(255, 255, 255))
+        d.text((x + d.textlength(lot.price, font=fp) + 12, y + tile + 14 + fp.size - 34), "TON",
+               font=chakra(30), fill=(255, 255, 255, 140))
+    more = (card.total or len(card.lots)) - len(lots)
+    if more > 0:
+        x, y = cols[1], rows[1]
+        d.rounded_rectangle((x + tile - 110, y + 12, x + tile - 12, y + 70), 20, fill=(0, 0, 0, 170))
+        d.text((x + tile - 96, y + 16), f"+{more}", font=chakra(44), fill=color)
+    return _out(img)
+
+
+def render_dip(card: Card, was: str, now: str, points: list[float]) -> bytes:
+    """Floor drop: было → стало крупно, линия флора за окно, справа — самый дешёвый лот."""
+    lot = card.lots[0]
+    img, d, color = _base(card.tool)
+    gx, gy, gs = S - M - 420, 176, 420
+    _gift(img, d, lot.image, gx, gy, gs, color)
+    width = gx - M - 30
+    y = _left_column(d, Lot(lot.collection, "", "", "", "", ""), f"{was} → {now}", M, width)
+    # линия флора: от пика к сейчас, область под ней — цветом инструмента
+    if len(points) >= 2:
+        x0, x1, y0, y1 = M, M + width, max(y + 20, 470), 650
+        lo, hi = min(points), max(points)
+        span = (hi - lo) or 1
+        pts = [(x0 + (x1 - x0) * i / (len(points) - 1), y1 - (p - lo) / span * (y1 - y0)) for i, p in enumerate(points)]
+        d.polygon(pts + [(x1, y1), (x0, y1)], fill=color + (40,))
+        d.line(pts, fill=color, width=5, joint="curve")
+        d.ellipse((pts[-1][0] - 10, pts[-1][1] - 10, pts[-1][0] + 10, pts[-1][1] + 10), fill=color)
+    _price_row(d, lot.price, lot.market, 720)
+    _badge(d, card, color)
+    return _out(img)
+
+
+# ── картинка подарка ────────────────────────────────────────────────────
+
+async def gift_image(url: str | None) -> Image.Image | None:
+    """Картинка подарка с CDN маркета; не вышло — None (карточка нарисует пустую рамку)."""
+    if not url or not url.startswith("https://"):
+        return None
+    try:
+        async with net.session().get(url, headers=net.BROWSER_UA,
+                                     timeout=aiohttp.ClientTimeout(total=GIFT_TIMEOUT)) as r:
+            if r.status != 200:
+                return None
+            data = await r.content.read(GIFT_MAX_BYTES + 1)
+        if len(data) > GIFT_MAX_BYTES:
+            return None
+        img = Image.open(io.BytesIO(data))
+        img.load()
+        return img
+    except Exception as e:
+        log.info(f"картинка подарка {url[:60]}…: {type(e).__name__}")
+        return None

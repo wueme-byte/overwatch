@@ -1,0 +1,110 @@
+"""Фирменная карточка уведомления (alertcard.py) и отправка ею (watcher._send), 13.12.2026."""
+import asyncio
+import io
+from decimal import Decimal
+
+from PIL import Image
+
+import alertcard
+import watcher
+from models import Marketplace
+from tests.test_watches import W, lot
+from watch_match import LotIndex
+
+
+def _img(data: bytes) -> Image.Image:
+    im = Image.open(io.BytesIO(data))
+    assert im.format == "JPEG" and im.size == (alertcard.S, alertcard.S)
+    return im
+
+
+def _lot(image=None, **kw):
+    d = dict(collection="Myth Masks", number="#115884", model="No Face Hunter", sub="Green · Nordic Wolf",
+             price="12.95", market="Portals", image=image)
+    d.update(kw)
+    return alertcard.Lot(**d)
+
+
+def test_every_tool_renders_with_and_without_picture():
+    gift = Image.new("RGB", (500, 500), (90, 140, 90))
+    for tool in alertcard.TOOLS:
+        _img(alertcard.render_lot(alertcard.Card(tool, "−19.0%", "к флору модели 29.5 TON", [_lot(gift)])))
+    _img(alertcard.render_lot(alertcard.Card("sniper", "NEW", "", [_lot(None)])))      # картинки нет
+
+
+def test_long_words_do_not_break_the_card():
+    long = _lot(None, collection="Extremely Long Collection Name", model="A Very Very Long Model Name Indeed",
+                sub="Some Backdrop · Some Symbol With Long Name", price="1234567.89")
+    _img(alertcard.render_lot(alertcard.Card("arb", "+11.6%", "продажа на Portals, после комиссий " * 4, [long])))
+
+
+def test_summary_and_dip():
+    lots = [_lot(None, number=f"#{i}", price=str(10 + i)) for i in range(4)]
+    _img(alertcard.render_summary(alertcard.Card("sniper", "", "", lots, total=9)))
+    _img(alertcard.render_dip(alertcard.Card("dip", "−9.8%", "флор за 1 час", [_lot(None)]),
+                              "9050", "8159", [9050, 9000, 8800, 8400, 8159]))
+
+
+def _capture(monkeypatch, photo_reply=None):
+    sent = {"photo": [], "bot": []}
+
+    async def bot_photo(payload, image):
+        sent["photo"].append((payload, image))
+        return photo_reply or {"ok": True}
+
+    async def bot(method, payload):
+        sent["bot"].append((method, payload))
+        return {"ok": True}
+
+    async def no_image(url):
+        return None
+    monkeypatch.setattr(watcher, "_bot_photo", bot_photo)
+    monkeypatch.setattr(watcher, "_bot", bot)
+    monkeypatch.setattr(alertcard, "gift_image", no_image)
+    return sent
+
+
+def test_send_uses_the_card(make_listing, monkeypatch):
+    sent = _capture(monkeypatch)
+    a = lot(make_listing, "a", "9.0")
+    idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
+    w = {**W(mode="price", price=12.0, tool="model"), "lang": "ru"}
+    assert asyncio.run(watcher._send(w, [a], idx=idx))
+    payload, image = sent["photo"][0]
+    _img(image)
+    assert payload["caption"].startswith("📐 <b>UNDER MODEL · Myth Masks</b>")
+    buy, stop = payload["reply_markup"]["inline_keyboard"][0][0], payload["reply_markup"]["inline_keyboard"][1][1]
+    assert buy["style"] == "success" and stop["style"] == "danger"
+    assert not sent["bot"]
+
+
+def test_card_failure_falls_back_to_the_old_message(make_listing, monkeypatch):
+    sent = _capture(monkeypatch)
+
+    def boom(card):
+        raise RuntimeError("no fonts")
+    monkeypatch.setattr(alertcard, "render_lot", boom)
+    a = lot(make_listing, "a", "9.0")
+    assert asyncio.run(watcher._send({**W(), "lang": "en"}, [a]))
+    assert not sent["photo"] and sent["bot"][0][0] in ("sendPhoto", "sendMessage")
+
+
+def test_rejected_card_is_resent_the_old_way(make_listing, monkeypatch):
+    sent = _capture(monkeypatch, photo_reply={"ok": False, "error_code": 400, "description": "bad photo"})
+    a = lot(make_listing, "a", "9.0")
+    assert asyncio.run(watcher._send({**W(), "lang": "en"}, [a]))
+    assert len(sent["photo"]) == 1 and len(sent["bot"]) == 1
+
+
+def test_headlines_per_tool(make_listing):
+    a = lot(make_listing, "a", "9.0")
+    b = lot(make_listing, "b", "10", market=Marketplace.MRKT)
+    idx = LotIndex([a, b, lot(make_listing, "c", "11")])
+    ru = lambda **kw: {**W(**kw), "lang": "ru"}
+    assert watcher._headline(ru(mode="cheaper", price=10.0), a, {}) == ("−10.0%", "дешевле 10 TON")
+    assert watcher._headline(ru(tool="model"), a, {"vs_model": (Decimal("-19"), Decimal("29.5"))}) \
+        == ("−19.0%", "к флору модели 29.5 TON")
+    assert watcher._headline(ru(tool="arb"), a, {"arb": ("Portals", Decimal("12"), Decimal("11.6"))}) \
+        == ("+11.6%", "продажа на Portals, после комиссий")
+    assert watcher._headline(ru(tool="numbers", params={"max_price": 200}), a, {})[1] == "ваш максимум 200 TON"
+    assert watcher._headline(ru(), a, {}) == ("NEW", "новый лот")

@@ -9,6 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
+        "card_your": "below your {p} TON", "card_cheaper": "cheaper than {was} TON", "card_model": "vs model floor {floor} TON", "card_floor": "vs collection floor {floor} TON", "card_arb": "selling on {m}, after fees", "card_rare": "rarity · {pct}% vs collection floor", "card_number": "your max {p} TON", "card_new": "new listing", "card_dip": "floor in {window}",
         "arb": "Floor on {m} {floor} TON · {pct}% after fees", "rare": "{rarity} rarity", "special": "Special number #{n} · your max {p} TON", "dip_title": "Floor down {pct}% in {window}", "dip_line": "{was} → {now} TON", "w900": "15 min", "w3600": "1 hour", "w86400": "24 hours",
         "watch": "watch", "on": "on",
         "first_one": "Already for sale when you started watching",
@@ -24,6 +25,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
+        "card_your": "ниже вашей цены {p} TON", "card_cheaper": "дешевле {was} TON", "card_model": "к флору модели {floor} TON", "card_floor": "к флору коллекции {floor} TON", "card_arb": "продажа на {m}, после комиссий", "card_rare": "редкость · {pct}% к флору коллекции", "card_number": "ваш максимум {p} TON", "card_new": "новый лот", "card_dip": "флор за {window}",
         "arb": "Флор на {m} {floor} TON · {pct}% после комиссий", "rare": "редкость {rarity}", "special": "Особый номер #{n} · ваш максимум {p} TON", "dip_title": "Флор упал на {pct}% за {window}", "dip_line": "{was} → {now} TON", "w900": "15 мин", "w3600": "1 час", "w86400": "24 часа",
         "watch": "слежка", "on": "на",
         "first_one": "Уже был в продаже, когда вы начали следить",
@@ -54,6 +56,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
+        "card_your": "fiyatınız {p} TON'un altında", "card_cheaper": "{was} TON'dan ucuz", "card_model": "model tabanı {floor} TON'a göre", "card_floor": "koleksiyon tabanı {floor} TON'a göre", "card_arb": "{m} satışı, komisyon sonrası", "card_rare": "nadirlik · koleksiyon tabanına göre %{pct}", "card_number": "azami fiyatınız {p} TON", "card_new": "yeni ilan", "card_dip": "{window} içinde taban",
         "arb": "{m} tabanı {floor} TON · komisyon sonrası {pct}%", "rare": "nadirlik {rarity}", "special": "Özel numara #{n} · azami fiyatınız {p} TON", "dip_title": "Taban {window} içinde %{pct} düştü", "dip_line": "{was} → {now} TON", "w900": "15 dk", "w3600": "1 saat", "w86400": "24 saat",
         "watch": "takip", "on": "—",
         "first_one": "Takibe başladığınızda zaten satıştaydı",
