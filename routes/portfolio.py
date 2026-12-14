@@ -5,6 +5,7 @@ import base64
 import logging
 import secrets
 
+import aiohttp
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
@@ -72,6 +73,30 @@ def _caption(p: sharecard.Portfolio) -> str:
     return f"💎 My Telegram gifts: {total} GRAM{ch}\nHow much are yours worth? 👇"
 
 
+async def _upload(uid: int, jpg: bytes) -> str | None:
+    """Загрузить карточку в Telegram и получить file_id: отправляем её человеку в чат с ботом без звука
+    и сразу удаляем. По ссылке (photo_url) Telegram в отправленном сообщении показывал картинку
+    с серым низом (14.12.2026) — уже загруженная приходит целой. Не вышло — None."""
+    base = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/"
+    form = aiohttp.FormData()
+    form.add_field("chat_id", str(uid))
+    form.add_field("disable_notification", "true")
+    form.add_field("photo", jpg, filename="overwatch.jpg", content_type="image/jpeg")
+    try:
+        async with net.session().post(base + "sendPhoto", data=form, timeout=aiohttp.ClientTimeout(total=30)) as r:
+            ans = await r.json(content_type=None)
+        if not ans.get("ok"):
+            log.info(f"share upload: {ans.get('description')}")
+            return None
+        msg = ans["result"]
+        async with net.session().post(base + "deleteMessage", json={"chat_id": uid, "message_id": msg["message_id"]}) as r:
+            await r.read()
+        return msg["photo"][-1]["file_id"]
+    except Exception as e:
+        log.warning(f"share upload: {type(e).__name__}: {e!r}")
+        return None
+
+
 @router.post("/hq/share")
 async def share(body: HqRequest):
     """Поделиться портфелем: рисуем карточку (sharecard), кладём её по случайной ссылке
@@ -86,13 +111,15 @@ async def share(body: HqRequest):
         p = await sharecard.from_hq(data, user.get("username") or user.get("first_name") or "")
         jpg = await asyncio.to_thread(sharecard.render, p)
         token = secrets.token_urlsafe(12)
-        await redis.setex(f"share:{token}", SHARE_TTL, base64.b64encode(jpg).decode())
-        url = f"{tuning.PUBLIC_API_URL}/share/{token}.jpg"
-        result = {
-            "type": "photo", "id": token, "photo_url": url, "thumbnail_url": url,
-            "photo_width": 1080, "photo_height": 1080, "caption": _caption(p),
-            "reply_markup": {"inline_keyboard": [[{"text": "Open Overwatch", "url": APP_LINK.format(param="share")}]]},
-        }
+        result = {"type": "photo", "id": token, "caption": _caption(p),
+                  "reply_markup": {"inline_keyboard": [[{"text": "Open Overwatch", "url": APP_LINK.format(param="share")}]]}}
+        file_id = await _upload(uid, jpg)
+        if file_id:                         # картинка уже лежит в Telegram — сообщение приходит целым
+            result["photo_file_id"] = file_id
+        else:                               # бот не может написать человеку — пусть Telegram скачает по ссылке
+            await redis.setex(f"share:{token}", SHARE_TTL, base64.b64encode(jpg).decode())
+            url = f"{tuning.PUBLIC_API_URL}/share/{token}.jpg"
+            result.update(photo_url=url, thumbnail_url=url, photo_width=1080, photo_height=1080)
         api = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/savePreparedInlineMessage"
         async with net.session().post(api, json={"user_id": uid, "result": result, "allow_user_chats": True,
                                                   "allow_group_chats": True, "allow_channel_chats": True}) as r:

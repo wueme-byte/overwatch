@@ -78,3 +78,34 @@ def test_share_prepares_message_and_serves_image(monkeypatch):
     assert img.media_type == "image/jpeg" and img.body == base64.b64decode(r.kv[f"share:{token}"])
     with pytest.raises(route.HTTPException):            # второй раз сразу — слишком часто
         asyncio.run(route.share(route.HqRequest()))
+
+
+def test_share_uses_uploaded_photo_when_possible(monkeypatch):
+    r = Redis()
+    sent = {}
+
+    async def get_hq(redis, uid, orch):
+        return DATA
+
+    async def upload(uid, jpg):
+        return "FILE123"
+
+    class Resp:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self, content_type=None): return {"ok": True, "result": {"id": "PREP2"}}
+
+    class Session:
+        def post(self, url, json):
+            sent.update(json)
+            return Resp()
+
+    monkeypatch.setattr(route, "redis", r)
+    monkeypatch.setattr(route.hq, "get_hq", get_hq)
+    monkeypatch.setattr(route, "_upload", upload)
+    monkeypatch.setattr(route.net, "session", lambda: Session())
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 43, raising=False)
+    assert asyncio.run(route.share(route.HqRequest())) == {"id": "PREP2"}
+    res = sent["result"]
+    assert res["photo_file_id"] == "FILE123" and "photo_url" not in res
+    assert not any(k.startswith("share:") and "gap" not in k for k in r.kv)     # картинку по ссылке не храним
