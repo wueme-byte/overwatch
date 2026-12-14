@@ -393,44 +393,18 @@
 /* ── слежек нет: приглашение в Equipment (14.12, OverwatchInvite.jsx) — в янтарных цветах Equipment ── */
 .hqi {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%;
-  margin-top: 10px; padding: 18px 16px 16px; cursor: pointer; color: inherit; font: inherit; text-align: center; overflow: hidden;
-  background:
-    repeating-linear-gradient(0deg, rgba(255,181,71,.035) 0 1px, transparent 1px 4px),
-    radial-gradient(90% 60% at 50% 0%, rgba(255,181,71,.12), transparent 70%), #0a0703;
+  margin-top: 10px; padding: 20px 16px 16px; cursor: pointer; color: inherit; font: inherit; text-align: center; overflow: hidden;
+  background: repeating-linear-gradient(0deg, rgba(255,181,71,.03) 0 1px, transparent 1px 4px),
+    radial-gradient(90% 60% at 50% 0%, rgba(255,181,71,.14), transparent 70%), #0a0703;
   border: 1px solid rgba(255,181,71,.45);
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
   -webkit-tap-highlight-color: transparent;
 }
 .hqi:active { background-color: rgba(255,181,71,.08); }
-.hqi-radar { position: relative; width: 168px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,181,71,.1), transparent 70%); }
-.hqi-radar > svg { position: absolute; inset: 0; fill: none; stroke: rgba(255,181,71,.28); stroke-width: .5; }
-.hqi-radar > svg circle:first-child { stroke: rgba(255,181,71,.5); stroke-dasharray: 2 3; }
-.hqi-sweep {
-  position: absolute; inset: 2%; border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 300deg, rgba(255,181,71,.05) 300deg, rgba(255,181,71,.5) 359deg, rgba(255,224,160,.9) 360deg);
-  animation: hqi-sweep linear infinite;
-}
-@keyframes hqi-sweep { to { transform: rotate(1turn); } }
-.hqi-core { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; translate: -50% -50%; border-radius: 50%; background: #ffb547; box-shadow: 0 0 12px #ffb547; }
-.hqi-blip {
-  position: absolute; width: 26px; height: 26px; translate: -50% -50%; display: grid; place-items: center; border-radius: 50%;
-  background: #0d0803; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); color: var(--c); opacity: .35;
-  animation: hqi-blip ease-out infinite;
-}
-.hqi-blip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-@keyframes hqi-blip {
-  0% { opacity: 1; transform: scale(1.25); box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 70%, transparent), 0 0 16px var(--c); border-color: var(--c); }
-  30% { box-shadow: 0 0 0 10px transparent, 0 0 6px color-mix(in srgb, var(--c) 40%, transparent); }
-  60%, 100% { opacity: .35; transform: scale(1); box-shadow: 0 0 0 0 transparent; }
-}
+.hqi svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .hqi-txt { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .hqi-txt b { font: 700 15px 'Chakra Petch', sans-serif; letter-spacing: .14em; color: #ffb547; text-shadow: 0 0 14px rgba(255,181,71,.45); }
-.hqi-txt > span:not(.hqi-tags) { max-width: 290px; font: 500 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #b5a58c; }
-.hqi-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 4px; }
-.hqi-tags em {
-  font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; letter-spacing: .14em; padding: 3px 6px;
-  color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); border-radius: 4px;
-}
+.hqi-txt > span { max-width: 300px; font: 500 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #b5a58c; }
 .hqi-cta {
   position: relative; overflow: hidden; width: 100%; padding: 13px 0; border-radius: 8px;
   font: 700 14px 'Chakra Petch', sans-serif; letter-spacing: .16em; color: #1a0f00;
@@ -443,3 +417,19 @@
 }
 @keyframes hqi-pulse { 50% { box-shadow: 0 0 36px rgba(255,181,71,.6), inset 0 -3px 0 rgba(0,0,0,.2); } }
 @keyframes hqi-shine { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+
+/* веер карт инструментов — раскрывается при появлении, потом карты по очереди «вздыхают» */
+.hqi-fan { position: relative; width: 100%; height: 128px; }
+.hqi-card {
+  position: absolute; left: 50%; bottom: 22px; width: 56px; height: 84px; margin-left: -28px; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  color: var(--c); background: linear-gradient(170deg, color-mix(in srgb, var(--c) 22%, #14100a), #0d0905 75%);
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+  box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 14px color-mix(in srgb, var(--c) 25%, transparent), inset 0 1px 0 rgba(255,255,255,.12);
+  transform-origin: 50% 100%; transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r));
+  animation: hqi-deal .7s var(--d) backwards cubic-bezier(.2,.9,.3,1.2), hqi-breathe 3.5s calc(1s + var(--d) * 4) ease-in-out infinite;
+}
+.hqi-card svg { width: 24px; height: 24px; filter: drop-shadow(0 0 6px var(--c)); }
+.hqi-card b { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; }
+@keyframes hqi-deal { from { transform: translateX(0) translateY(30px) rotate(0); opacity: 0; } }
+@keyframes hqi-breathe { 0%, 70%, 100% { transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r)); } 80% { transform: translateX(var(--x)) translateY(calc(var(--y) - 14px)) rotate(var(--r)); } }
