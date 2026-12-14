@@ -5,6 +5,6 @@
 export const SELL_MARKETS = [
   { id: 'Telegram', name: 'Telegram', tag: 'OFFICIAL', url: gift => `https://t.me/nft/${gift.slug}` },
   { id: 'Portals', name: 'Portals', tag: 'MARKET', url: () => 'https://t.me/portals/market?startapp=dc1lu2-ref_gameXxhy-to_games' },
-  // у MRKT нет реф-программы на сам маркет (их рефка открывает игры) — обычная ссылка
-  { id: 'MRKT', name: 'MRKT', tag: 'MARKET', url: () => 'https://t.me/mrkt/app' },
+  // рефки Portals и MRKT открывают их игры, а не сам маркет — решение владельца 14.12: оставить так
+  { id: 'MRKT', name: 'MRKT', tag: 'MARKET', url: () => 'https://t.me/mrkt/app?startapp=2040212139and768openpvpand768utm_event=cboy_event_2040212139' },
 ]
