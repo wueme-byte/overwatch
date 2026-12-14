@@ -135,6 +135,18 @@ function Body({ d }) {
         </section>
       </div>
 
+      {/* п.13: разбор чужих страниц за сегодня — t.me, Fragment, маркет Telegram (parsehealth.py) */}
+      {d.parsing && Object.keys(d.parsing).length > 0 && (
+        <section className="st-card st-small">
+          <span className="st-label">РАЗБОР СТРАНИЦ · СЕГОДНЯ</span>
+          {Object.entries(d.parsing).map(([kind, s]) => (
+            <span key={kind} className={`st-mono ${s.bad >= 5 && s.bad / (s.ok + s.bad) >= 0.3 ? 'warn' : 'dim'}`}>
+              {kind}: ✓ {s.ok} · ✕ {s.bad}
+            </span>
+          ))}
+        </section>
+      )}
+
       <div className="st-foot st-mono dim">
         <span>api {d.system.api_mb} МБ</span>
         <span>watcher {d.system.watcher_mb} МБ</span>

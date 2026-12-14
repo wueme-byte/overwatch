@@ -8,6 +8,7 @@
   * loading  — какие коллекции грузятся прямо сейчас и сколько секунд;
   * events   — лента событий GetGems (events.py): отставание и итоги сверки;
   * system   — память api и watcher, память сервера, маркет Telegram;
+  * parsing  — сколько раз за сегодня разобрали / не разобрали t.me, Fragment, маркет Telegram (parsehealth);
   * warnings — короткие предупреждения, если что-то из этого не в норме.
 
 Пороги предупреждений — здесь, константами. Сбор только читает Redis и память процесса:
@@ -18,6 +19,7 @@ import time
 
 import events
 import net
+import parsehealth
 import watches
 
 BEAT_KEY = "watch:beat"      # пишет watcher._heartbeat: at, rss, col:<имя>
@@ -89,7 +91,8 @@ async def collect(redis, orchestrator) -> dict:
               "host_total_mb": total, "host_used_mb": total - avail,
               "telegram": telegram_market.enabled}
 
-    warnings = []
+    parsing = await parsehealth.today(redis)
+    warnings = parsehealth.warnings(parsing)
     for r in rows:
         if r["copy_age"] is not None and r["copy_age"] > COPY_WARN:
             warnings.append(f"{r['tool']} · {r['collection']}: копия {r['copy_age'] // 60} мин — уведомления опаздывают")
@@ -113,5 +116,6 @@ async def collect(redis, orchestrator) -> dict:
         "loading": [{"collection": c, "secs": round(t)} for c, t in sorted(orchestrator.loading().items(), key=lambda x: -x[1])],
         "events": ev,
         "system": system,
+        "parsing": parsing,
         "warnings": warnings,
     }

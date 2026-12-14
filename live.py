@@ -47,6 +47,7 @@ from firstpage import first_page, dropped
 from giftnames import tme_slug
 from jobs import start_once
 import logging
+import parsehealth
 log = logging.getLogger("Live")
 
 
@@ -230,12 +231,15 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
                 if resp.status == 200:
                     page = await resp.content.read(200_000)
                     if b"<th>Model</th>" in page:
+                        await parsehealth.note("tme_page", True)
                         return False               # настоящая страница подарка — жив
-                    # заглушка «Collectible Gift»: t.me тормозит, ничего не знаем
+                    # заглушка «Collectible Gift»: t.me тормозит (или поменял разметку — п.13)
+                    await parsehealth.note("tme_page", False)
                     _tme_pause_until = time.monotonic() + TME_COOLDOWN
                     log.info(f"t.me stub — pause {TME_COOLDOWN}s")
                     return None
                 if resp.status in (301, 302) and "telegram.org" in resp.headers.get("Location", ""):
+                    await parsehealth.note("tme_page", True)
                     return True
                 if resp.status == 429 or resp.status >= 500:
                     _tme_pause_until = time.monotonic() + TME_COOLDOWN

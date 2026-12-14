@@ -9,6 +9,7 @@ import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
 import badgifts
+import parsehealth
 import events
 import net
 from jobs import start_once
@@ -348,6 +349,8 @@ class NFTOrchestrator:
         for s in sources.SOURCES:
             asked = s.name in jobs
             res = got[s.name] if asked else []
+            if asked and s.keep_last_good:          # п.13: ответил ли маркет (Fragment, Telegram)
+                await parsehealth.note(s.name, not isinstance(res, Exception), self.redis)
             if s.keep_last_good:
                 res = await self._with_last_good(s.keep_last_good, s.name, collection_slug, display_name,
                                                  res, asked)

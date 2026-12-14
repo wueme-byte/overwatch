@@ -30,6 +30,7 @@ import aiohttp
 from PIL import Image, ImageDraw, ImageFont
 
 import net
+import parsehealth
 
 log = logging.getLogger("AlertCard")
 
@@ -392,6 +393,7 @@ async def _tme_image_url(name: str) -> str | None:
             if r.status == 200:
                 m = re.search(r'og:image"\s+content="(https://[^"]+)"', await r.text())
                 url = m.group(1) if m else None
+                await parsehealth.note("tme_image", url is not None)
     except Exception as e:
         log.warning(f"страница t.me {name}: {type(e).__name__}")
         return None                      # сбой сети — не запоминаем, спросим в следующий раз
