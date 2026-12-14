@@ -19,5 +19,9 @@ export function watchAppActive() {
     tg?.onEvent?.('activated', () => { telegramActive = true; update() })
     tg?.onEvent?.('deactivated', () => { telegramActive = false; update() })
   } catch { /* старый Telegram без этих событий — остаётся только visibilitychange */ }
+  // 14.12.2026: Telegram иногда не присылает activated после deactivated — пауза «залипала»,
+  // анимации стояли (кнопка «поделиться» в Portfolio застывала невидимой). Касание экрана —
+  // верный знак, что приложение открыто: снимаем паузу.
+  window.addEventListener('pointerdown', () => { if (!telegramActive) { telegramActive = true; update() } }, { passive: true })
   update()
 }
