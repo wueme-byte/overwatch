@@ -23,6 +23,7 @@ import catalog
 import net
 import sprites
 import stats
+import watchdog
 from common import orchestrator, redis
 from fetchers.telegram import telegram_market
 from floor import floor_loop
@@ -87,7 +88,10 @@ async def lifespan(app: FastAPI):
     watch_task = None if settings.WATCHER_SEPARATE else asyncio.create_task(watch_loop())
     # лента событий GetGems — пока в теневом режиме: только сверка с полными загрузками (events.py)
     events_task = asyncio.create_task(events_loop(redis, catalog.collections_list)) if settings.EVENTS_SHADOW else None
+    # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
+    watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     yield
+    watchdog_task.cancel()
     await telegram_market.stop()
     supply_task.cancel()
     floor_task.cancel()
