@@ -148,6 +148,23 @@ async def list_watches(body: Auth):
             "max": watches.MAX_PER_USER}
 
 
+def _tool_setup(body: NewWatch, models: list[str], backdrops: list[str]) -> tuple:
+    """Инструмент (не Sniper): его фильтры, маркеты и настройки — одинаково при создании и правке.
+    → (модели, фоны, маркеты, params)."""
+    params = _tool_params(body.tool, body.params)
+    if body.tool == "target":
+        models, backdrops = models[:1], backdrops[:1]   # модель и фон цели — по ним маркет Telegram отдаёт её лоты
+    elif body.tool == "black":
+        backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
+        models = []
+    elif body.tool == "model":
+        backdrops = []                          # 13.12: модели — как в Search; пусто — все модели
+    else:
+        models, backdrops = [], []
+    markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)
+    return models, backdrops, markets, params
+
+
 @router.post("/watches")
 async def create_watch(body: NewWatch):
     user = _user(body)
@@ -155,23 +172,12 @@ async def create_watch(body: NewWatch):
     name = await catalog.canon_collection(body.collection)
     models, backdrops = _clean(body.models), _clean(body.backdrops)
     if body.tool != "sniper":
-        # Model floor / Black hunter: своё условие в params, фильтры — только свои
-        params = _tool_params(body.tool, body.params)
+        models, backdrops, markets, params = _tool_setup(body, models, backdrops)
         if body.tool == "target":
-            # модель и фон цели — по ним маркет Telegram отдаёт её лоты (watch_lots._telegram)
-            models, backdrops = models[:1], backdrops[:1]
             mine = await asyncio.to_thread(watches.of_user, user_id)
             same = next((w for w in mine if w.get("tool") == "target" and (w.get("params") or {}).get("name") == params["name"]), None)
             if same:
                 return same                     # эта цель уже стоит
-        elif body.tool == "black":
-            backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
-            models = []
-        elif body.tool == "model":
-            backdrops = []                      # 13.12: модели — как в Search; пусто — все модели
-        else:
-            models, backdrops = [], []
-        markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)
         try:
             return await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
                                            None, body.tool, params, lang)
@@ -233,6 +239,21 @@ async def set_state(watch_id: int, body: WatchState):
     if not await asyncio.to_thread(watches.set_active, watch_id, _user_id(body), body.active):
         raise HTTPException(status_code=404, detail="Not found")
     return {"ok": True}
+
+
+@router.post("/watches/{watch_id}/update")
+async def update_watch(watch_id: int, body: NewWatch):
+    """Новые настройки той же слежки инструмента (EDIT в карточке инструмента, 14.12.2026).
+    Инструмент поменять нельзя; Sniper правится в Search, TARGET — заново из Search."""
+    user_id = _user_id(body)
+    w = await asyncio.to_thread(watches.get, watch_id)
+    if not w or w["user_id"] != user_id:
+        raise HTTPException(status_code=404, detail="Not found")
+    if (w.get("tool") or "sniper") in ("sniper", "target") or body.tool != w["tool"]:
+        raise HTTPException(status_code=422, detail="This watch is set up in Search")
+    name = await catalog.canon_collection(body.collection)
+    models, backdrops, markets, params = _tool_setup(body, _clean(body.models), _clean(body.backdrops))
+    return await asyncio.to_thread(watches.update, watch_id, user_id, name, models, backdrops, markets, params)
 
 
 @router.post("/watches/{watch_id}/delete")

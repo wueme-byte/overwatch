@@ -559,3 +559,23 @@ def test_api_under_model_keeps_models(api, monkeypatch):
     w = asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model", models=["Pink Crush"],
                                                       backdrops=["Black"], params={"under": "20%"})))
     assert w["models"] == ["Pink Crush"] and w["backdrops"] == [] and w["params"] == {"under": 20}
+
+
+def test_edit_changes_the_same_watch(tmp_path, monkeypatch):
+    """EDIT в карточке инструмента (14.12): меняет эту же слежку, а не создаёт вторую."""
+    from routes import watches as route
+    monkeypatch.setattr(watches, "DB_PATH", str(tmp_path / "e.db"))
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 9, raising=False)
+
+    async def canon(name):
+        return name
+    monkeypatch.setattr(route.catalog, "canon_collection", canon)
+    a = asyncio.run(route.create_watch(route.NewWatch(collection="Plush Pepes", tool="model", params={"under": "10%"})))
+    watches.remember(a["id"], {"x": 1.0}, {}, 1.0)
+    b = asyncio.run(route.update_watch(a["id"], route.NewWatch(collection="Plush Pepes", tool="model", models=["Eggplant"], params={"under": "20%"})))
+    assert b["id"] == a["id"] and b["params"] == {"under": 20} and b["models"] == ["Eggplant"]
+    assert len(watches.of_user(9)) == 1 and watches.lots_of(a["id"])            # та же коллекция — память цела
+    c = asyncio.run(route.update_watch(a["id"], route.NewWatch(collection="Lol Pops", tool="model", params={"under": "20%"})))
+    assert c["collection"] == "Lol Pops" and watches.lots_of(a["id"]) == {}      # другая — память старой не нужна
+    with pytest.raises(route.HTTPException):                                     # инструмент не меняется
+        asyncio.run(route.update_watch(a["id"], route.NewWatch(collection="Lol Pops", tool="black")))

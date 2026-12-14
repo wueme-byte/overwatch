@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { watchLine } from './watchLine'
 import Emblem from './Emblem'
 import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo'
 
@@ -36,7 +37,7 @@ function Flags({ lang, onPick }) {
   )
 }
 
-function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
+function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] }) {
   const navigate = useNavigate()
   const info = TOOL_INFO[t.id]
   const text = textFor(t.id, lang)
@@ -70,6 +71,19 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
       <div style={{ padding: '9px 11px', borderRadius: 12, background: 'rgba(0,0,0,.35)', font: `500 11.5px/1.5 ${MONO}`, color: 'rgba(255,255,255,.7)' }}>
         {ui.eg} <span style={{ color: '#fff' }}>{info.example[0]}</span><br /><b style={{ color: c }}>{info.example[1]}</b>
       </div>
+      {/* 14.12: свои слежки этого инструмента — EDIT меняет именно эту (раньше «Change settings» создавал вторую) */}
+      {!info.search && mine.length > 0 && (
+        <div className="eq-mine">
+          <span className="eq-mine-h">YOURS · {mine.length}</span>
+          {mine.map(w => (
+            <button key={w.id} className="eq-mine-row" onClick={() => onConfigure(t.id, w)}>
+              <i className={w.active && !w.blocked ? 'on' : ''} />
+              <span><b>{w.collection}</b><small>{watchLine(w)}</small></span>
+              <em>EDIT ›</em>
+            </button>
+          ))}
+        </div>
+      )}
       {info.search ? (
         <button className="eq-info-go" onClick={() => navigate('/search', { state: { tool: t.id } })}>{ui.search}</button>
       ) : (
@@ -77,19 +91,19 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
           </svg>
-          {isOn ? ui.change : ui.configure}
+          {mine.length ? ui.another : ui.configure}
         </button>
       )}
       {isOn && !info.search && (
         <button onClick={() => onTurnOff(t.id)} style={{ background: 'none', border: 0, color: 'rgba(255,255,255,.55)', font: '600 13px "Manrope Variable", Manrope, sans-serif', cursor: 'pointer' }}>
-          {ui.off}
+          {mine.length > 1 ? `${ui.off} · ${mine.length}` : ui.off}
         </button>
       )}
     </div>
   )
 }
 
-export default function ToolPicker({ tools, on, selected, onSelect, onClose, onConfigure, onTurnOff }) {
+export default function ToolPicker({ tools, on, selected, onSelect, onClose, onConfigure, onTurnOff, watches = [] }) {
   const t = tools.find(x => x.id === selected)
   const [lang, setLangState] = useState(initialLang)
   const setLang = id => { setLangState(id); saveLang(id) }
@@ -101,7 +115,8 @@ export default function ToolPicker({ tools, on, selected, onSelect, onClose, onC
         style={{ '--c': t?.color || '#ffb547' }}>×</button>
       <div className="eq-picker-body">
         {t
-          ? <InfoCard t={t} isOn={on.has(t.id)} lang={lang} setLang={setLang} onConfigure={onConfigure} onTurnOff={onTurnOff} />
+          ? <InfoCard t={t} isOn={on.has(t.id)} lang={lang} setLang={setLang} onConfigure={onConfigure} onTurnOff={onTurnOff}
+            mine={watches.filter(w => (w.tool || 'sniper') === t.id)} />
           : <span className="eq-picker-hint">PICK A TOOL</span>}
         <div className="eq-tiles">
           {tools.map((x, i) => (

@@ -128,12 +128,12 @@ export const LANGS = [
 ]
 
 export const UI = {
-  en: { configure: 'Configure', change: 'Change settings', search: 'Set up in Search ›', off: 'Turn off', eg: 'e.g.' },
-  ru: { configure: 'Настроить', change: 'Изменить настройки', search: 'Настроить в Search ›', off: 'Выключить', eg: 'например' },
-  zh: { configure: '配置', change: '修改设置', search: '在 Search 中设置 ›', off: '关闭', eg: '例如' },
-  tr: { configure: 'Ayarla', change: 'Ayarları değiştir', search: 'Search’te ayarla ›', off: 'Kapat', eg: 'örn.' },
-  ar: { configure: 'إعداد', change: 'تغيير الإعدادات', search: 'الإعداد في Search ›', off: 'إيقاف', eg: 'مثال' },
-  fa: { configure: 'تنظیم', change: 'تغییر تنظیمات', search: 'تنظیم در Search ›', off: 'خاموش کردن', eg: 'مثلاً' },
+  en: { configure: 'Configure', search: 'Set up in Search ›', off: 'Turn off', another: '+ Add another', eg: 'e.g.' },
+  ru: { configure: 'Настроить', search: 'Настроить в Search ›', off: 'Выключить', another: '+ Добавить ещё', eg: 'например' },
+  zh: { configure: '配置', search: '在 Search 中设置 ›', off: '关闭', another: '+ 再添加一个', eg: '例如' },
+  tr: { configure: 'Ayarla', search: 'Search’te ayarla ›', off: 'Kapat', another: '+ Bir tane daha ekle', eg: 'örn.' },
+  ar: { configure: 'إعداد', search: 'الإعداد في Search ›', off: 'إيقاف', another: '+ أضف آخر', eg: 'مثال' },
+  fa: { configure: 'تنظیم', search: 'تنظیم در Search ›', off: 'خاموش کردن', another: '+ یکی دیگر اضافه کنید', eg: 'مثلاً' },
 }
 
 const TR_TEXT = {

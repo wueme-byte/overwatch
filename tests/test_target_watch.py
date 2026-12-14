@@ -102,3 +102,4 @@ def test_route_creates_one_target_per_gift(tmp_path, monkeypatch):
     assert asyncio.run(route.create_watch(body))["id"] == a["id"]          # та же цель — не вторая слежка
     with pytest.raises(route.HTTPException):
         asyncio.run(route.create_watch(route.NewWatch(collection="Hoarse Horses", tool="target", params={"name": "no number"})))
+

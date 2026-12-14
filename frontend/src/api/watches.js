@@ -45,6 +45,9 @@ export const setWatchActive = (id, active) => post(`/watches/${id}/state`, { act
 
 export const deleteWatch = id => post(`/watches/${id}/delete`)
 
+/** Новые настройки той же слежки инструмента (EDIT в карточке инструмента, 14.12). */
+export const updateWatch = (id, w) => post(`/watches/${id}/update`, w)
+
 /** Человек снова разрешил сообщения — слежки, замершие после блокировки бота, оживают. */
 export const unblockWatches = () => post('/watches/unblock')
 

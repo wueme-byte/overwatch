@@ -166,6 +166,24 @@ def set_active(watch_id: int, user_id: int, active: bool, path: str | None = Non
         return cur.rowcount > 0
 
 
+def update(watch_id: int, user_id: int, collection: str, models: list[str], backdrops: list[str],
+           markets: list[str], params: dict, path: str | None = None) -> dict | None:
+    """Новые настройки той же слежки (14.12.2026, «EDIT» в карточке инструмента): раньше «Change
+    settings» создавал вторую слежку. Другая коллекция — память о лотах старой больше не нужна.
+    None — нет такой слежки у этого человека."""
+    with _connect(path) as con:
+        old = con.execute("SELECT collection FROM watches WHERE id = ? AND user_id = ?", (watch_id, user_id)).fetchone()
+        if not old:
+            return None
+        con.execute("UPDATE watches SET collection = ?, models = ?, backdrops = ?, markets = ?, params = ? WHERE id = ?",
+                    (collection, json.dumps(models, ensure_ascii=False), json.dumps(backdrops, ensure_ascii=False),
+                     json.dumps(markets), json.dumps(params, ensure_ascii=False), watch_id))
+        if old["collection"] != collection:
+            con.execute("DELETE FROM watch_lots WHERE watch_id = ?", (watch_id,))
+            con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"dip:{watch_id}", f"target:{watch_id}"))
+        return _row(con.execute("SELECT * FROM watches WHERE id = ?", (watch_id,)).fetchone())
+
+
 def set_tool_active(user_id: int, tool: str, active: bool, path: str | None = None) -> int:
     """Все слежки человека с этим инструментом — включить / выключить. → сколько изменено."""
     with _connect(path) as con:

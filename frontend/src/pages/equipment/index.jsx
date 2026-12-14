@@ -8,7 +8,7 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import ToolPicker, { ToolTile } from './ToolPicker'
 import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
-import { MARKETS, canWatch, createWatch, listWatches, setToolActive } from '../../api/watches'
+import { MARKETS, canWatch, createWatch, deleteWatch, listWatches, setToolActive, updateWatch } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
 import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
@@ -77,16 +77,18 @@ export default function Equipment() {
     setPicking(true)
   }
 
-  async function deploy(id, values) {
+  // editing — слежка, которую правят (EDIT в карточке инструмента, 14.12): сохраняем в неё же
+  async function deploy(id, values, editing = null) {
     const next = { ...cfg, [id]: values }
     setCfg(next)
     save(CFG, next)
     if (TOOL_INFO[id].server) {
       // настоящая слежка на сервере; ошибку покажет шторка (ToolConfig)
-      await createWatch({
+      const w = {
         tool: id, collection: values.collection, markets: values.markets || MARKETS,
         backdrops: values.backdrops || [], models: values.models || [], params: values,
-      })
+      }
+      await (editing ? updateWatch(editing.id, w) : createWatch(w))
       await reloadWatches()
     } else {
       setTool(id, true)
@@ -94,7 +96,7 @@ export default function Equipment() {
     setConfiguring(null)
     setPicking(false)
     const t = TOOLS.find(x => x.id === id)
-    setToast(`${t.name} is on`)
+    setToast(editing ? `${t.name} updated` : `${t.name} is on`)
     setTimeout(() => setToast(''), 2600)
   }
 
@@ -222,8 +224,8 @@ export default function Equipment() {
         <RecentHits />
       </div>
       {picking && (
-        <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected}
-          onClose={() => setPicking(false)} onConfigure={setConfiguring}
+        <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected} watches={watchItems || []}
+          onClose={() => setPicking(false)} onConfigure={(id, w = null) => setConfiguring({ id, watch: w })}
           onTurnOff={async id => {
             if (TOOL_INFO[id].server) {
               try { await setToolActive(id, false) } catch { notify(FAILED); return }   // не выключился — так и скажем
@@ -234,8 +236,13 @@ export default function Equipment() {
           }} />
       )}
       {configuring && (
-        <ToolConfig t={TOOLS.find(x => x.id === configuring)} saved={cfg[configuring]}
-          onClose={() => setConfiguring(null)} onDeploy={values => deploy(configuring, values)} />
+        <ToolConfig t={TOOLS.find(x => x.id === configuring.id)} saved={cfg[configuring.id]} editing={configuring.watch}
+          onClose={() => setConfiguring(null)} onDeploy={values => deploy(configuring.id, values, configuring.watch)}
+          onDelete={async () => {
+            try { await deleteWatch(configuring.watch.id) } catch { notify(FAILED); return }
+            await reloadWatches()
+            setConfiguring(null)
+          }} />
       )}
       {toast && <div className="eq-toast" role="status">{toast}</div>}
     </div>

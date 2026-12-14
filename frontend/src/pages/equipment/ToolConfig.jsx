@@ -6,6 +6,8 @@ import ModelPicker from './ModelPicker'
 import Emblem from './Emblem'
 import CollectionPicker from './CollectionPicker'
 import { TOOL_INFO } from './toolInfo'
+import { formOfWatch } from './watchForm'
+import ConfirmDelete from './ConfirmDelete'
 import { notify } from '../../lib/notify'
 
 // Шторка настроек инструмента (11.12.2026): как «Overwatch this search», только в цвете
@@ -30,12 +32,14 @@ function initial(fields, saved) {
   return v
 }
 
-export default function ToolConfig({ t, saved, onClose, onDeploy }) {
+export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy, onDelete }) {
   const fields = TOOL_INFO[t.id].config
   const live = !!TOOL_INFO[t.id].server
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [v, setV] = useState(() => initial(fields, saved))
+  // EDIT (14.12): поля — настройки этой слежки; иначе — то, что человек выбирал в прошлый раз
+  const [v, setV] = useState(() => initial(fields, editing ? formOfWatch(editing) : saved))
+  const [asking, setAsking] = useState(false)       // «удалить эту слежку?»
   const [help, setHelp] = useState(null)       // у какого поля открыта подсказка «i»
   const [cols, setCols] = useState(colsCache || [])
   const sheetRef = useRef(null)
@@ -86,7 +90,7 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
           {/* 13.12: живая эмблема, как на плитке инструмента (был старый значок из tools.js) */}
           <Emblem t={t} size={28} live />
           <b style={{ fontSize: 20 }}>{t.name}</b>
-          <span style={{ marginLeft: 'auto', font: `700 10px ${MONO}`, letterSpacing: '.12em', color: c }}>CONFIG</span>
+          <span style={{ marginLeft: 'auto', font: `700 10px ${MONO}`, letterSpacing: '.12em', color: c }}>{editing ? 'EDIT' : 'CONFIG'}</span>
         </div>
 
         {fields.map(f => (
@@ -125,7 +129,14 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
         ))}
 
         <button disabled={!ready || busy} onClick={deploy} className="eq-deploy"
-          style={ready ? { background: c } : undefined}>{busy ? 'Deploying…' : `Deploy ${t.name}`}</button>
+          style={ready ? { background: c } : undefined}>{busy ? 'Saving…' : editing ? 'Save' : `Deploy ${t.name}`}</button>
+        {editing && (
+          <button onClick={() => setAsking(true)} className="eq-sheet-del">Delete this watch</button>
+        )}
+        {asking && (
+          <ConfirmDelete tool={t} collection={editing.collection} onCancel={() => setAsking(false)}
+            onConfirm={() => { setAsking(false); onDelete() }} />
+        )}
         <span style={{ textAlign: 'center', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.45)' }}>
           {live ? 'Checked every 30 s · the bot pings you in Telegram'
             : `Your setup is saved — ${t.name} starts pinging you as soon as it goes live`}
