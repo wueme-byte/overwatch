@@ -141,8 +141,8 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
-        if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась
-            blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p in sold))}")
+        if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась и как давно последняя
+            blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))}")
         listed = lot.attributes.get("listed_at")
         if listed and 0 < time.time() - listed < 900:     # шаг 9: как быстро нашли (время выставления — из ленты)
             blocks.append(f"⚡ {t(lang, 'fast', n=max(1, round(time.time() - listed)))}")
@@ -167,6 +167,16 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
     blocks.append("<blockquote>" + "\n".join(rows) + "</blockquote>"
                   + (f"\n{t(lang, 'more', n=len(lots) - 5)}" if len(lots) > 5 else ""))
     return "\n\n".join(blocks)
+
+
+def _ago(lang: str | None, ts: float) -> str:
+    """«3 ч назад» / «2 дн. назад» на языке человека."""
+    s = max(0, time.time() - ts)
+    if s < 3600:
+        return t(lang, "ago_m", n=max(1, int(s // 60)))
+    if s < 86400:
+        return t(lang, "ago_h", n=int(s // 3600))
+    return t(lang, "ago_d", n=int(s // 86400))
 
 
 def _pct(x) -> str:

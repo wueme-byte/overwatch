@@ -18,7 +18,8 @@ log = logging.getLogger("Sales")
 
 KEEP = 10
 TTL = 30 * 86400
-SHOW_MIN = 2          # меньше двух продаж — не показываем (одна продажа ни о чём не говорит)
+SHOW_MIN = 1          # 14.12: продажи одной модели редки (Loot Bags: 9 продаж на 100 событий, ни одной
+                      # модели дважды) — показываем и одну, но с тем, как давно она была
 
 
 def key(name: str | None, model: str | None) -> str | None:
@@ -41,8 +42,8 @@ async def record(redis, name: str | None, model: str | None, price, ts: float | 
         log.debug(f"продажа {k}: {e!r}")
 
 
-async def recent(redis, name: str | None, model: str | None, n: int = 3) -> list[Decimal]:
-    """Последние n продаж модели, новые первыми; меньше SHOW_MIN — пусто."""
+async def recent(redis, name: str | None, model: str | None, n: int = 3) -> list[tuple[Decimal, float]]:
+    """Последние n продаж модели [(цена, когда)], новые первыми; меньше SHOW_MIN — пусто."""
     k = key(name, model)
     if not k:
         return []
@@ -52,8 +53,9 @@ async def recent(redis, name: str | None, model: str | None, n: int = 3) -> list
         return []
     out = []
     for m in raw:
+        price, _, ts = str(m).partition("|")
         try:
-            out.append(Decimal(str(m).split("|")[0]))
-        except InvalidOperation:
+            out.append((Decimal(price), float(ts or 0)))
+        except (InvalidOperation, ValueError):
             continue
     return out if len(out) >= SHOW_MIN else []

@@ -36,10 +36,10 @@ def test_record_and_recent():
     r = Z()
     assert asyncio.run(sales.recent(r, "Myth Mask #1", "Pink Crush")) == []
     asyncio.run(sales.record(r, "Myth Mask #1", "Pink Crush", D("14.2"), 100))
-    assert asyncio.run(sales.recent(r, "Myth Mask #9", "Pink Crush")) == []          # одной продажи мало
+    assert asyncio.run(sales.recent(r, "Myth Mask #9", "Pink Crush")) == [(D("14.2"), 100.0)]   # и одна продажа — с её временем
     asyncio.run(sales.record(r, "Myth Mask #7", "Pink Crush", D("13.9"), 200))
     asyncio.run(sales.record(r, "Myth Mask #8", "Other", D("99"), 300))               # другая модель — не в счёт
-    assert asyncio.run(sales.recent(r, "Myth Mask #2", "Pink Crush")) == [D("13.9"), D("14.2")]
+    assert asyncio.run(sales.recent(r, "Myth Mask #2", "Pink Crush")) == [(D("13.9"), 200.0), (D("14.2"), 100.0)]
     for i in range(15):
         asyncio.run(sales.record(r, "Myth Mask #1", "Pink Crush", D("10"), 1000 + i))
     assert len(r.z[sales.key("Myth Mask", "Pink Crush")]) == sales.KEEP                # храним последние 10
@@ -50,5 +50,6 @@ def test_caption_shows_recent_sales(make_listing):
     lot = make_listing(model="Pink Crush", name="Myth Mask #1")
     w = {"collection": "Myth Masks", "tool": "model", "lang": "ru", "mode": "tool", "price": None,
          "models": [], "backdrops": [], "markets": [], "params": {}}
-    text = _caption(w, [lot], None, False, None, [D("14.2"), D("13.9")])
-    assert "🧾 продажи Pink Crush недавно: 14.2 · 13.9 GRAM" in text
+    import time
+    text = _caption(w, [lot], None, False, None, [(D("14.2"), time.time() - 3 * 3600), (D("13.9"), time.time() - 86400)])
+    assert "🧾 продажи Pink Crush: 14.2 · 13.9 GRAM · последняя 3 ч назад" in text
