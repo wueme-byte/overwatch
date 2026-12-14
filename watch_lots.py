@@ -18,6 +18,7 @@ import badgifts
 import events
 import net
 import refresh
+import sales
 from common import orchestrator, redis
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
@@ -123,8 +124,10 @@ async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]
     из ленты. Ошибётся лента (0.3 %) — лот GetGems перед сообщением всё равно проверяется (_verify),
     а следующая полная загрузка всё выправит."""
     puts, gones = await events.pending(redis, name)
-    for addr, (kind, _) in gones.items():
+    for addr, (kind, ts) in gones.items():
         lot = by_addr.get(addr)
+        if lot and kind == "sold" and lot.currency == "TON":
+            await sales.record(redis, lot.name, lot.model, lot.price_ton, ts / 1000)   # шаг 11
         # снятие с GetGems не трогает лот того же подарка на MRKT/Portals; продажа и сжигание — трогают
         if lot and (kind != "cancelSale" or lot.marketplace is Marketplace.GETGEMS):
             del by_addr[addr]

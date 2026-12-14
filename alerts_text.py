@@ -9,6 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
+        "sales": "last sales of {model}: {list} GRAM",
         "night_title": "Found overnight: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Not interested", "muted": "OK — this lot won't come again", "targeted": "TARGET locked — I'll report every move of this gift", "target_full": "You already have 5 overwatches — remove one in Equipment", "fast": "found {n} s after listing", "gone_lot": "This lot is no longer known",
         "also": "Also matches: {list}",
@@ -29,6 +30,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
+        "sales": "продажи {model} недавно: {list} GRAM",
         "night_title": "За ночь нашли: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Не интересно", "muted": "Понял — об этом лоте больше не пишу", "targeted": "TARGET взят — сообщу о каждом движении этого подарка", "target_full": "У тебя уже 5 слежек — убери одну в Equipment", "fast": "нашли через {n} с после выставления", "gone_lot": "Этот лот уже не найти",
         "also": "Подходит и под: {list}",
@@ -49,6 +51,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: за неделю ничего не подошло",
     },
     "zh": {
+        "sales": "{model} 最近成交：{list} GRAM",
         "night_title": "夜间：{n} 个发现",
         "btn_target": "🔴 TARGET", "btn_mute": "不感兴趣", "muted": "好的——不再推送此拍品", "targeted": "已锁定 TARGET——将报告这件礼物的每个动向", "target_full": "你已有 5 个监控——请在 Equipment 中删除一个", "fast": "上架后 {n} 秒发现", "gone_lot": "找不到此拍品了",
         "also": "也符合：{list}",
@@ -68,6 +71,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
+        "sales": "{model} son satışlar: {list} GRAM",
         "night_title": "Gece boyunca: {n} bulgu",
         "btn_target": "🔴 TARGET", "btn_mute": "İlgilenmiyorum", "muted": "Tamam — bu lot bir daha gelmeyecek", "targeted": "TARGET kilitlendi — bu hediyenin her hareketini bildireceğim", "target_full": "Zaten 5 takibin var — Equipment’te birini kaldır", "fast": "listelendikten {n} sn sonra bulundu", "gone_lot": "Bu lot artık bulunamıyor",
         "also": "Şuna da uyuyor: {list}",
@@ -88,6 +92,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: bu hafta uygun ürün yok",
     },
     "ar": {
+        "sales": "آخر مبيعات {model}: {list} GRAM",
         "night_title": "خلال الليل: {n} من الاكتشافات",
         "btn_target": "🔴 TARGET", "btn_mute": "غير مهتم", "muted": "حسنًا — لن تصلك هذه القطعة مجددًا", "targeted": "تم تثبيت TARGET — سأبلغك بكل تحرّك لهذه الهدية", "target_full": "لديك 5 مراقبات بالفعل — احذف واحدة في Equipment", "fast": "وُجدت بعد {n} ث من العرض", "gone_lot": "لم تعد هذه القطعة متاحة",
         "also": "يطابق أيضًا: {list}",
@@ -107,6 +112,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: لا شيء مطابق هذا الأسبوع",
     },
     "fa": {
+        "sales": "فروش‌های اخیر {model}: {list} GRAM",
         "night_title": "در طول شب: {n} یافته",
         "btn_target": "🔴 TARGET", "btn_mute": "علاقه ندارم", "muted": "باشه — این لات دیگر ارسال نمی‌شود", "targeted": "TARGET قفل شد — هر حرکت این هدیه را گزارش می‌کنم", "target_full": "شما ۵ پایش دارید — یکی را در Equipment حذف کنید", "fast": "{n} ثانیه پس از عرضه پیدا شد", "gone_lot": "این لات دیگر پیدا نمی‌شود",
         "also": "همچنین مطابق: {list}",

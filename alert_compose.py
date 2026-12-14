@@ -119,7 +119,7 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
 
 
 def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False,
-             also: list[str] | None = None) -> str:
+             also: list[str] | None = None, sold: list | None = None) -> str:
     """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
     шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
     Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
@@ -141,6 +141,8 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
+        if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась
+            blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p in sold))}")
         listed = lot.attributes.get("listed_at")
         if listed and 0 < time.time() - listed < 900:     # шаг 9: как быстро нашли (время выставления — из ленты)
             blocks.append(f"⚡ {t(lang, 'fast', n=max(1, round(time.time() - listed)))}")

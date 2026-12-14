@@ -6,13 +6,16 @@ import json
 import logging
 import time
 from collections import OrderedDict
+from contextlib import suppress
 
 import aiohttp
 
 import alertcard
 import net
 import quiet
+import sales
 import watches
+from common import redis
 from config.settings import settings
 from models import NFTListing
 from watch_match import LotIndex
@@ -136,7 +139,11 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
                 "backdrop": single.attributes.get("Backdrop"), "t": time.time()}, ensure_ascii=False))
         except Exception as e:
             log.warning(f"лот для кнопок {w.get('id')}: {type(e).__name__}")
-    caption = _caption(w, lots, idx, checked, also)
+    sold = []
+    if single and single.model:
+        with suppress(Exception):
+            sold = await sales.recent(redis, single.name, single.model)
+    caption = _caption(w, lots, idx, checked, also, sold)
     try:
         spec = _card_spec(w, lots, idx)
     except Exception as e:

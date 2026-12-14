@@ -48,6 +48,7 @@ from giftnames import tme_slug
 from jobs import start_once
 import logging
 import parsehealth
+import sales
 log = logging.getLogger("Live")
 
 
@@ -334,6 +335,7 @@ async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> 
             mapping[_burned_member(addr)] = FOREVER
         elif st == SOLD:
             mapping[_sold_member(addr, price)] = until
+            await sales.record(redis, it.get("name"), it.get("model"), price)   # шаг 11: для «последних продаж»
         elif st == GONE:
             mapping[_gone_member(addr, price)] = until
     try:
