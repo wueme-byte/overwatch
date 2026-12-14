@@ -1,6 +1,6 @@
 import telegramLogo from '../../../assets/markets/telegram.svg'
-import frog from '../../../assets/markets/portals-frog.png'
-import santa from '../../../assets/markets/mrkt-santa.png'
+import frog from '../../../assets/markets/portals-frog.webp'
+import santa from '../../../assets/markets/mrkt-santa.webp'
 import garland from '../../../assets/markets/mrkt-garland.jpg'
 import snow from '../../../assets/markets/mrkt-snow.jpg'
 
