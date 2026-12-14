@@ -51,6 +51,7 @@ import net
 import sources
 import target_watch
 import watches
+import events
 from events import WAKE_KEY
 from common import orchestrator, redis
 from status import BEAT_KEY, rss_mb
@@ -73,6 +74,8 @@ log = logging.getLogger("Watch")
 
 TICK = tuning.TICK   # с — как часто смотрим, каким коллекциям пора на проверку
 SLOW_EVERY = tuning.SLOW_EVERY   # с — обычная коллекция
+ACTIVITY_UNIT = 10        # столько событий за час — коллекция «весит» вдвое больше тихой (intervals, шаг 8)
+MAX_CHECK_EVERY = 600     # с — даже самую тихую коллекцию проверяем не реже
 FAST_TOOLS = {"sniper", "model", "black", "rares", "numbers", "arb"}   # где решают секунды; список меняется здесь
 FP_PER_5MIN = tuning.FP_PER_5MIN   # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
 MAX_SINGLE = tuning.MAX_SINGLE   # больше подходящих за раз — одно сообщение-сводка
@@ -127,22 +130,27 @@ def candidates(w: dict, found: list[NFTListing], memory: dict[str, dict], first:
 
 # ── откуда лоты ──────────────────────────────────────────────────────────
 
-def intervals(groups: dict[str, list[dict]]) -> dict[str, float]:
+def intervals(groups: dict[str, list[dict]], activity: dict[str, int] | None = None) -> dict[str, float]:
     """Как часто проверять каждую коллекцию (с). Все вместе — не больше FP_PER_5MIN запросов
     первой страницы за 5 минут. Сначала всем SLOW_EVERY; что осталось от бюджета — быстрым
-    коллекциям, по убыванию числа быстрых слежек, до FAST_EVERY. Не хватает даже на
-    SLOW_EVERY — все поровну реже."""
+    коллекциям, по убыванию числа быстрых слежек (при равенстве — где больше событий), до FAST_EVERY.
+    Не хватает даже на SLOW_EVERY — бюджет делится по живости (шаг 8 чек-листа, 14.12.2026):
+    activity — событий ленты GetGems за последний час-два (events.activity); тихие коллекции
+    проверяются реже, живые — чаще. Без событий — все поровну, как раньше."""
     if not groups:
         return {}
+    act = activity or {}
     slow_cost = 300 / SLOW_EVERY
     if len(groups) * slow_cost > FP_PER_5MIN:
-        every = 300 * len(groups) / FP_PER_5MIN
-        return {name: every for name in groups}
+        weight = {name: 1 + act.get(name, 0) / ACTIVITY_UNIT for name in groups}
+        total = sum(weight.values())
+        return {name: max(float(SLOW_EVERY), min(MAX_CHECK_EVERY, 300 * total / (FP_PER_5MIN * w)))
+                for name, w in weight.items()}
     out = {name: float(SLOW_EVERY) for name in groups}
     room = FP_PER_5MIN - len(groups) * slow_cost
-    fast = sorted(((sum(w.get("tool", "sniper") in FAST_TOOLS for w in g), name) for name, g in groups.items()),
-                  reverse=True)
-    for count, name in fast:
+    fast = sorted(((sum(w.get("tool", "sniper") in FAST_TOOLS for w in g), act.get(name, 0), name)
+                   for name, g in groups.items()), reverse=True)
+    for count, _, name in fast:
         if not count or room <= 0:
             break
         extra = min(room, 300 / FAST_EVERY - slow_cost)
@@ -336,7 +344,11 @@ async def check_once() -> int:
     cache: dict = {}
     sem = asyncio.Semaphore(PARALLEL)
     # каким коллекциям пора: у каждой свой интервал (шаг 12 — быстрые инструменты)
-    every = intervals(by_col)
+    try:
+        act = await events.activity(redis)
+    except Exception:
+        act = {}
+    every = intervals(by_col, act)
     mono = time.monotonic()
     due = {n: g for n, g in by_col.items() if mono - _checked.get(n, 0) >= every[n] - 0.5}
     for n in due:

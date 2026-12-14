@@ -55,6 +55,7 @@ REPORT_EVERY = 600            # с — итоги в лог
 PRICE_TOL = Decimal("0.005")  # цены «совпали», если разница меньше 0.5 %
 
 LAST_KEY = "ev:last"
+ACT_KEY = "ev:act:{}"     # hash коллекция → событий за час (номер часа) — живость коллекции для слежки (шаг 8)
 WAKE_KEY = "watch:wake"   # set коллекций, где лента только что что-то увидела — слежка проверит их сразу (шаг 5, 14.12)
 PUT_KEY = "ev:put:{}"
 GONE_KEY = "ev:gone:{}"
@@ -112,6 +113,9 @@ async def remember(redis, ev: dict, names: dict[str, str]) -> bool:
     pipe.expire(gone, MEMO_TTL)
     pipe.hincrby(STATS_KEY, f"ev_{kind}", 1)
     pipe.sadd(WAKE_KEY, name)        # разбудить слежку этой коллекции, не дожидаясь её очереди
+    hour = ACT_KEY.format(int(ts / 1000 // 3600) if ts else int(time.time() // 3600))
+    pipe.hincrby(hour, name, 1)
+    pipe.expire(hour, 3 * 3600)
     pipe.expire(WAKE_KEY, 600)
     await pipe.execute()
     return True
@@ -201,6 +205,19 @@ async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> 
         pipe.hset(gg, mapping={a: str(p) for a, p in now_map.items()})
         pipe.expire(gg, MEMO_TTL)
     await pipe.execute()
+
+
+async def activity(redis) -> dict[str, int]:
+    """Событий ленты по коллекциям за этот и прошлый час (для расписания слежки, шаг 8)."""
+    h = int(time.time() // 3600)
+    pipe = redis.pipeline()
+    pipe.hgetall(ACT_KEY.format(h))
+    pipe.hgetall(ACT_KEY.format(h - 1))
+    out: dict[str, int] = {}
+    for part in await pipe.execute():
+        for name, n in (part or {}).items():
+            out[name] = out.get(name, 0) + int(n)
+    return out
 
 
 async def pending(redis, name: str) -> tuple[dict[str, tuple[Decimal, int]], dict[str, tuple[str, int]]]:

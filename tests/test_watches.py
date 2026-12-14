@@ -207,7 +207,7 @@ def fake_watch_env(db, make_listing, monkeypatch):
     monkeypatch.setattr(watcher, "_lots", fake_lots)
     monkeypatch.setattr(watcher, "_telegram", fake_tg)
     monkeypatch.setattr(watcher, "_send", fake_send)
-    monkeypatch.setattr(watcher, "intervals", lambda groups: {n: 0 for n in groups})   # каждый вызов — проверка
+    monkeypatch.setattr(watcher, "intervals", lambda groups, act=None: {n: 0 for n in groups})   # каждый вызов — проверка
     monkeypatch.setattr(watcher, "_verified_at", [])
     monkeypatch.setattr(firstpage, "_sale_price", fake_price)
     return state
@@ -636,7 +636,7 @@ def test_woken_collection_is_checked_now_without_a_new_first_page(monkeypatch):
     monkeypatch.setattr(watcher, "_collection", collection)
     monkeypatch.setattr(watcher, "redis", R())
     monkeypatch.setattr(watcher.watches, "running", lambda now: [{**W(id=1, collection="Myth Masks"), "tool": "sniper"}])
-    monkeypatch.setattr(watcher, "intervals", lambda groups: {n: 999 for n in groups})   # по расписанию — не пора
+    monkeypatch.setattr(watcher, "intervals", lambda groups, act=None: {n: 999 for n in groups})   # по расписанию — не пора
     monkeypatch.setattr(watcher, "_checked", {"Myth Masks": watcher.time.monotonic()})
 
     async def beat(names):
@@ -648,3 +648,13 @@ def test_woken_collection_is_checked_now_without_a_new_first_page(monkeypatch):
     monkeypatch.setattr(watcher, "_refresh_due", nothing)
     asyncio.run(watcher.check_once())
     assert checked == [("Myth Masks", False)]
+
+
+def test_busy_collections_get_more_of_the_first_page_budget():
+    """Шаг 8 (14.12): бюджета не хватает всем — живые коллекции (больше событий) проверяются чаще тихих."""
+    many = {str(i): [{"tool": "sniper"}] for i in range(13)}
+    iv = watcher.intervals(many, {"0": 100})
+    assert iv["0"] == watcher.SLOW_EVERY and iv["1"] > 32.5            # живой — чаще, тихие — немного реже
+    assert all(iv[n] <= watcher.MAX_CHECK_EVERY for n in many)
+    # бюджет не превышен: запросов за 5 минут не больше FP_PER_5MIN
+    assert sum(300 / t for t in iv.values()) <= watcher.FP_PER_5MIN + 1e-6
