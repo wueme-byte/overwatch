@@ -29,19 +29,24 @@ def _num(d: Decimal) -> str:
     return f"{d.quantize(Decimal('0.01')).normalize():f}"
 
 
+def _gram(d: Decimal) -> str:
+    """Цена в подписи сообщения: «200 💎 GRAM» (14.12.2026: голое «200» было непонятно, в чём)."""
+    return f"{_num(d)} 💎 GRAM"
+
+
 def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
     lang = w.get("lang")
     if w.get("tool") == "model" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
-        return t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor))
+        return t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_gram(floor))
     if w.get("tool") == "black" and "vs_black" in ctx:
         pct, floor = ctx["vs_black"]
         bg = html.escape(lot.attributes.get("Backdrop") or "")
-        return t(lang, "vs_black", pct=f"{pct:+.1f}", floor=_num(floor), bg=bg)
+        return t(lang, "vs_black", pct=f"{pct:+.1f}", floor=_gram(floor), bg=bg)
     if w.get("tool") == "rares" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         return (t(lang, "rare", rarity=html.escape(ctx.get("rarity") or "?")) + "\n"
-                + t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
+                + t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_gram(floor)))
     if w.get("tool") == "arb" and "arb" in ctx:
         market, floor, pct = ctx["arb"]
         return t(lang, "arb", m=market, floor=_num(floor), pct=f"{pct:+.1f}")
@@ -49,9 +54,9 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
         return t(lang, "special", n=number_of(lot), p=_num(Decimal(str((w.get("params") or {}).get("max_price") or 0))))
     if w["mode"] == "cheaper" and w["price"] is not None:
         was = Decimal(str(w["price"]))
-        return t(lang, "cheaper", was=_num(was), pct=f"{(lot.price_ton - was) / was * 100:.1f}")
+        return t(lang, "cheaper", was=_gram(was), pct=f"{(lot.price_ton - was) / was * 100:.1f}")
     if w["mode"] == "price" and w["price"] is not None:
-        return t(lang, "your_price", p=_num(Decimal(str(w["price"]))))
+        return t(lang, "your_price", p=_gram(Decimal(str(w["price"]))))
     return t(lang, "new_listing")
 
 
@@ -72,10 +77,10 @@ def _why(w: dict, ctx: dict) -> str:
     lang, parts = w.get("lang"), []
     if w.get("tool", "sniper") == "sniper" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
-        parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_num(floor)))
+        parts.append(t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_gram(floor)))
     if w.get("tool") in ("rares", "numbers") and "vs_floor" in ctx:     # насколько это близко к обычным лотам
         pct, floor = ctx["vs_floor"]
-        parts.append(t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_num(floor)))
+        parts.append(t(lang, "vs_floor", pct=f"{pct:+.1f}", floor=_gram(floor)))
     if w.get("tool") not in ("black", "rares", "arb", "numbers") and ctx.get("on_sale"):
         parts.append(t(lang, "on_sale", n=ctx["on_sale"]))
     return "\n".join(parts) if w.get("tool") == "rares" else " · ".join(parts)

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { watchLine } from './watchLine'
 import Emblem from './Emblem'
 import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo'
+import { canWatch, setWatchLang } from '../../api/watches'
 
 // «+ Добавить инструмент» (11.12.2026, смесь макетов A и B):
 //   * весь экран темнеет, светятся только инструменты (как в A);
@@ -106,7 +107,11 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] })
 export default function ToolPicker({ tools, on, selected, onSelect, onClose, onConfigure, onTurnOff, watches = [] }) {
   const t = tools.find(x => x.id === selected)
   const [lang, setLangState] = useState(initialLang)
-  const setLang = id => { setLangState(id); saveLang(id) }
+  // флаг — и язык сообщений бота: всех уже поставленных слежек и новых (14.12.2026)
+  const setLang = id => {
+    setLangState(id); saveLang(id)
+    if (canWatch()) setWatchLang(id).catch(() => {})
+  }
   return (
     <div className="eq-picker" role="dialog" aria-label="Pick a tool">
       <button className="eq-picker-bg" aria-label="Close" onClick={onClose} />

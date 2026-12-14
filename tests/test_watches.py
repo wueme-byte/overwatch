@@ -136,8 +136,20 @@ def test_alert_text_languages(make_listing):
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
     cap = watcher._caption({**W(mode="price", price=12.0), "lang": "ru"}, [a], idx=idx, checked=True)
-    assert "Ваша цена 12" in cap and "от флора модели 10" in cap and "таких в продаже: 3" in cap
+    # 14.12: у цены в подписи — «💎 GRAM», у количества — «шт.»
+    assert "Ваша цена 12 💎 GRAM" in cap and "от флора модели 10 💎 GRAM" in cap and "таких в продаже: 3 шт." in cap
     assert "цена проверена только что" in cap
+    en = watcher._caption({**W(mode="price", price=12.0), "lang": "en"}, [a], idx=idx, checked=True)
+    assert "vs model floor 10 💎 GRAM" in en and "3 of this model on sale" in en
+
+
+def test_set_lang_changes_all_watches_of_user(db):
+    """14.12: флаг в Equipment — язык сообщений всех слежек человека, чужие не трогаем."""
+    a = watches.add(7, "Myth Masks", [], [], ["GetGems"], "any", None, lang="ru")
+    b = watches.add(7, "Plush Pepes", [], [], ["GetGems"], "any", None, lang="ru")
+    c = watches.add(8, "Myth Masks", [], [], ["GetGems"], "any", None, lang="ru")
+    assert watches.set_lang(7, "en") == 2
+    assert [watches.get(x["id"])["lang"] for x in (a, b, c)] == ["en", "en", "ru"]
 
 
 def test_candidates_rules(make_listing):

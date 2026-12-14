@@ -295,6 +295,13 @@ def prefs_of(user_id: int, path: str | None = None) -> dict:
     return dict(r) if r else {"user_id": user_id, "quiet_on": 0, "quiet_from": 23, "quiet_to": 8, "tz_min": 0}
 
 
+def set_lang(user_id: int, lang: str, path: str | None = None) -> int:
+    """Язык сообщений всех слежек человека — флаг на карточке инструмента в Equipment (14.12.2026).
+    → сколько слежек поменяли."""
+    with _connect(path) as con:
+        return con.execute("UPDATE watches SET lang = ? WHERE user_id = ?", (lang, user_id)).rowcount
+
+
 def set_prefs(user_id: int, quiet_on: bool, quiet_from: int, quiet_to: int, tz_min: int, path: str | None = None) -> dict:
     with _connect(path) as con:
         con.execute(
