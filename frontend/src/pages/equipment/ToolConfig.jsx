@@ -6,6 +6,7 @@ import ModelPicker from './ModelPicker'
 import Emblem from './Emblem'
 import CollectionPicker from './CollectionPicker'
 import { TOOL_INFO } from './toolInfo'
+import { notify } from '../../lib/notify'
 
 // Шторка настроек инструмента (11.12.2026): как «Overwatch this search», только в цвете
 // инструмента. Поля — из toolInfo.js (config). Смахнуть вниз — закрыть (useSheetDrag).
@@ -44,7 +45,8 @@ export default function ToolConfig({ t, saved, onClose, onDeploy }) {
   useEffect(() => {
     if (colsCache) return
     let alive = true
-    fetchCollections().then(list => { colsCache = list; if (alive) setCols(list) }).catch(() => {})
+    fetchCollections().then(list => { colsCache = list; if (alive) setCols(list) })
+      .catch(() => alive && notify('Couldn’t load collections — close and open this again'))
     return () => { alive = false }
   }, [])
 

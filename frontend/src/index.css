@@ -174,3 +174,10 @@ img, svg {
 /* 13.12 (п.4 списка улучшений): приложение свёрнуто в плашку Telegram или вкладка скрыта —
    все анимации стоят (lib/appActive.js ставит класс), чтобы не тратить батарею впустую */
 .ow-paused *, .ow-paused *::before, .ow-paused *::after { animation-play-state: paused !important; }
+
+/* lib/notify.js + components/Toaster.jsx (13.12, п.11): «не прошло — попробуй ещё раз» */
+.ow-toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 200;
+  padding: 13px 16px; border-radius: 14px; background: #1c1220; border: 1px solid rgba(248,113,113,.55);
+  color: #fff; font: 600 13px/1.4 'Manrope Variable', Manrope, sans-serif; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}

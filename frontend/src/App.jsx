@@ -9,6 +9,7 @@ import Maintenance from './pages/maintenance'
 import { checkAccess } from './api/access'
 import ErrorBoundary from './components/ErrorBoundary'
 import StartParam from './components/StartParam'
+import Toaster from './components/Toaster'
 
 // Штаб (бета) грузится отдельным файлом: остальным пользователям он не нужен
 const Hq = lazy(() => import('./pages/hq'))
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/status" element={<Suspense fallback={null}><Status /></Suspense>} />
           <Route path="*" element={<ToHome />} />
         </Routes>
+        <Toaster />
       </ErrorBoundary>
     </BrowserRouter>
   )

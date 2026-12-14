@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { askWriteAccess, canWatch, deleteWatch, listWatches, prepareWatchSearch, setWatchActive, unblockWatches } from '../../api/watches'
 import WatchRow from './WatchRow'
+import { FAILED, notify } from '../../lib/notify'
 
 // Слежки в Equipment (11.12.2026): плашка = слежка. Глаз — включить / пауза.
 //   sniper — сохранённый поиск («Overwatch this search» на экране коллекции); тап — открыть его в Search;
@@ -22,6 +23,7 @@ export default function Watches({ items, setItems }) {
       await setWatchActive(w.id, !w.active)
     } catch {
       setItems(prev => prev.map(x => x.id === w.id ? { ...x, active: w.active } : x))
+      notify(FAILED)
     }
   }
 
@@ -32,6 +34,7 @@ export default function Watches({ items, setItems }) {
       await deleteWatch(w.id)
     } catch {
       setItems(prev => [...prev, w].sort((a, b) => a.id - b.id))
+      notify(FAILED)
     }
   }
 
@@ -41,7 +44,7 @@ export default function Watches({ items, setItems }) {
     try {
       await unblockWatches()
       setItems((await listWatches()).items)
-    } catch { /* не вышло — строка останется */ }
+    } catch { notify(FAILED) }       // не вышло — строка останется, человек видит почему
   }
 
   function open(w) {

@@ -14,6 +14,7 @@ import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
+import { FAILED, notify } from '../../lib/notify'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -219,7 +220,10 @@ export default function Equipment() {
         <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected}
           onClose={() => setPicking(false)} onConfigure={setConfiguring}
           onTurnOff={async id => {
-            if (TOOL_INFO[id].server) { await setToolActive(id, false).catch(() => {}); await reloadWatches() }
+            if (TOOL_INFO[id].server) {
+              try { await setToolActive(id, false) } catch { notify(FAILED); return }   // не выключился — так и скажем
+              await reloadWatches()
+            }
             setTool(id, false)
             setPicking(false)
           }} />
