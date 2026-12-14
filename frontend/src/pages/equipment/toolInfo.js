@@ -31,7 +31,7 @@ export const TOOL_INFO = {
   },
   target: {
     about: 'Lock onto one gift and hear about its every move: price cut or raise, a new market, sold, back on sale.',
-    steps: ['Open a collection in Search', 'Hold the lot you want for half a second', 'Pick what to catch and tap LOCK TARGET'],
+    steps: ['Open a collection in Search', 'Hold the lot you want for a second or so', 'Pick what to catch and tap LOCK TARGET'],
     example: ['Toy Bear #4410 · MRKT', '▼ 9.80 → 9.20 TON (−6%)'],
     search: true,
   },
@@ -139,7 +139,7 @@ export const UI = {
 const TR_TEXT = {
   ru: {
     target: ["Возьмите один подарок в цель и узнавайте о каждом его движении: снижение или рост цены, другой маркет, продажа, снова в продаже.",
-      ["Откройте коллекцию в Search", "Зажмите нужный лот на полсекунды", "Выберите, что ловить, и нажмите LOCK TARGET"]],
+      ["Откройте коллекцию в Search", "Зажмите нужный лот примерно на секунду", "Выберите, что ловить, и нажмите LOCK TARGET"]],
     sniper: ["Сохраните поиск и задайте цену. Когда подходящий лот выставят по ней или дешевле, бот пришлёт ссылку.",
       ["Выберите коллекцию, модели и фоны в Search", "Нажмите «Overwatch this search» и задайте цену", "Бот пришлёт лот с кнопками Open lot · Pause · Stop"]],
     model: ["Пишет, когда подарок выставлен дешевле самого дешёвого лота той же модели. Обычно это ошибка продавца или срочная продажа.",
@@ -157,7 +157,7 @@ const TR_TEXT = {
   },
   zh: {
     target: ["锁定一件礼物，掌握它的每个动向：降价或涨价、换市场、售出、重新上架。",
-      ["在 Search 中打开一个系列", "按住想要的拍品半秒", "选择要追踪的事件并点击 LOCK TARGET"]],
+      ["在 Search 中打开一个系列", "按住想要的拍品约一秒", "选择要追踪的事件并点击 LOCK TARGET"]],
     sniper: ["保存搜索并设置价格。有符合条件的拍品以该价格或更低价格上架时，机器人会发来链接。",
       ["在 Search 中选择系列、模型和背景", "点击 “Overwatch this search” 并设置价格", "机器人发来拍品，附带 Open lot · Pause · Stop 按钮"]],
     model: ["当礼物的挂价低于同模型其他拍品的最低价时通知您。通常是卖家失误或急售。",
@@ -175,7 +175,7 @@ const TR_TEXT = {
   },
   tr: {
     target: ["Tek bir hediyeyi hedefe al ve her hareketini öğren: fiyat düşüşü veya artışı, yeni pazar, satış, yeniden satışta.",
-      ["Search’te bir koleksiyon aç", "İstediğin lota yarım saniye basılı tut", "Neyi yakalayacağını seç ve LOCK TARGET’a dokun"]],
+      ["Search’te bir koleksiyon aç", "İstediğin lota bir saniye kadar basılı tut", "Neyi yakalayacağını seç ve LOCK TARGET’a dokun"]],
     sniper: ["Bir aramayı kaydedin ve fiyatınızı belirleyin. Uygun bir ürün bu fiyata veya daha ucuza listelendiğinde bot size bağlantıyı gönderir.",
       ["Search’te koleksiyon, model ve arka planları seçin", "“Overwatch this search”e dokunun ve fiyatınızı belirleyin", "Bot ürünü Open lot · Pause · Stop düğmeleriyle gönderir"]],
     model: ["Bir hediye, aynı modelin diğer en ucuz ürününden daha ucuza listelendiğinde haber verir. Genellikle satıcı hatası ya da acil satıştır.",
@@ -193,7 +193,7 @@ const TR_TEXT = {
   },
   ar: {
     target: ["اختر هدية واحدة هدفًا واعرف كل تحرّك لها: خفض السعر أو رفعه، سوق آخر، البيع، العودة إلى البيع.",
-      ["افتح مجموعة في Search", "اضغط مطولًا على القطعة نصف ثانية", "اختر ما تريد رصده واضغط LOCK TARGET"]],
+      ["افتح مجموعة في Search", "اضغط مطولًا على القطعة نحو ثانية", "اختر ما تريد رصده واضغط LOCK TARGET"]],
     sniper: ["احفظ بحثًا وحدد سعرك. عندما تُعرض قطعة مطابقة بهذا السعر أو أقل، يرسل لك البوت الرابط.",
       ["اختر المجموعة والنماذج والخلفيات في Search", "اضغط “Overwatch this search” وحدد سعرك", "يرسل البوت القطعة مع أزرار Open lot · Pause · Stop"]],
     model: ["ينبّهك عندما تُعرض هدية بأقل من أرخص قطعة أخرى من النموذج نفسه. غالبًا خطأ من البائع أو بيع مستعجل.",
@@ -211,7 +211,7 @@ const TR_TEXT = {
   },
   fa: {
     target: ["یک هدیه را هدف بگیرید و از هر حرکتش باخبر شوید: کاهش یا افزایش قیمت، بازار دیگر، فروش، عرضهٔ دوباره.",
-      ["یک کلکسیون را در Search باز کنید", "روی لات موردنظر نیم ثانیه نگه دارید", "انتخاب کنید چه چیزی را بگیرد و LOCK TARGET را بزنید"]],
+      ["یک کلکسیون را در Search باز کنید", "روی لات موردنظر حدود یک ثانیه نگه دارید", "انتخاب کنید چه چیزی را بگیرد و LOCK TARGET را بزنید"]],
     sniper: ["یک جست‌وجو را ذخیره و قیمتتان را تعیین کنید. وقتی آیتم مناسبی با همین قیمت یا ارزان‌تر عرضه شود، ربات لینکش را می‌فرستد.",
       ["در Search مجموعه، مدل‌ها و پس‌زمینه‌ها را انتخاب کنید", "روی “Overwatch this search” بزنید و قیمت را تعیین کنید", "ربات آیتم را با دکمه‌های Open lot · Pause · Stop می‌فرستد"]],
     model: ["وقتی هدیه‌ای ارزان‌تر از ارزان‌ترین آیتم دیگرِ همان مدل عرضه شود خبرتان می‌کند. معمولاً اشتباه فروشنده یا فروش فوری است.",
