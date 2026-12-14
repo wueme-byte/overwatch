@@ -55,6 +55,7 @@ REPORT_EVERY = 600            # с — итоги в лог
 PRICE_TOL = Decimal("0.005")  # цены «совпали», если разница меньше 0.5 %
 
 LAST_KEY = "ev:last"
+WAKE_KEY = "watch:wake"   # set коллекций, где лента только что что-то увидела — слежка проверит их сразу (шаг 5, 14.12)
 PUT_KEY = "ev:put:{}"
 GONE_KEY = "ev:gone:{}"
 GG_KEY = "ev:gg:{}"
@@ -110,6 +111,8 @@ async def remember(redis, ev: dict, names: dict[str, str]) -> bool:
     pipe.expire(put, MEMO_TTL)
     pipe.expire(gone, MEMO_TTL)
     pipe.hincrby(STATS_KEY, f"ev_{kind}", 1)
+    pipe.sadd(WAKE_KEY, name)        # разбудить слежку этой коллекции, не дожидаясь её очереди
+    pipe.expire(WAKE_KEY, 600)
     await pipe.execute()
     return True
 

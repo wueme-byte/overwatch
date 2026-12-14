@@ -189,7 +189,7 @@ def test_lot_memory_and_message_log(db):
 def fake_watch_env(db, make_listing, monkeypatch):
     state = {"lots": [], "sent": [], "ok": True, "prices": {}}
 
-    async def fake_lots(name):
+    async def fake_lots(name, fresh_page=True):
         return state["lots"]
 
     async def fake_tg(w, col):
@@ -509,7 +509,7 @@ def test_pass_does_not_wait_for_a_collection_without_copy(monkeypatch):
     monkeypatch.setattr(watcher.orchestrator, "has_copy", no_copy)
     monkeypatch.setattr(watcher.orchestrator, "prefetch", lambda name: started.append(name))
 
-    async def collection(name, group, cache, now):
+    async def collection(name, group, cache, now, fresh_page=True):
         checked.append(name)
         return []
     monkeypatch.setattr(watcher, "_collection", collection)
@@ -620,3 +620,31 @@ def test_one_lot_one_message_per_person():
     assert p1.ok == [lot_a] and p2.ok == [lot_b] and p2.shared == [lot_a]
     assert p3.ok == [lot_a]                                  # другой человек — своё сообщение
     assert also == {(7, "a"): ["model"]}
+
+
+def test_woken_collection_is_checked_now_without_a_new_first_page(monkeypatch):
+    """Шаг 5 (14.12): лента разбудила коллекцию — её проверяем сразу, но первую страницу не запрашиваем."""
+    checked = []
+
+    async def collection(name, group, cache, now, fresh_page=True):
+        checked.append((name, fresh_page))
+        return []
+
+    class R:
+        async def spop(self, k, n):
+            return ["Myth Masks"]
+    monkeypatch.setattr(watcher, "_collection", collection)
+    monkeypatch.setattr(watcher, "redis", R())
+    monkeypatch.setattr(watcher.watches, "running", lambda now: [{**W(id=1, collection="Myth Masks"), "tool": "sniper"}])
+    monkeypatch.setattr(watcher, "intervals", lambda groups: {n: 999 for n in groups})   # по расписанию — не пора
+    monkeypatch.setattr(watcher, "_checked", {"Myth Masks": watcher.time.monotonic()})
+
+    async def beat(names):
+        return None
+    monkeypatch.setattr(watcher, "_heartbeat", beat)
+
+    async def nothing(by_col):
+        return None
+    monkeypatch.setattr(watcher, "_refresh_due", nothing)
+    asyncio.run(watcher.check_once())
+    assert checked == [("Myth Masks", False)]

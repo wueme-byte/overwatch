@@ -39,6 +39,7 @@ target_watch.py (TARGET — один подарок, 14.12; решение «ч�
 Их имена по-прежнему доступны как watcher.<имя>.
 """
 import asyncio
+from contextlib import suppress
 import logging
 import time
 from collections import defaultdict
@@ -50,6 +51,7 @@ import net
 import sources
 import target_watch
 import watches
+from events import WAKE_KEY
 from common import orchestrator, redis
 from status import BEAT_KEY, rss_mb
 from models import Marketplace, NFTListing
@@ -259,8 +261,8 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
     return plan
 
 
-async def _collection(name: str, group: list[dict], cache: dict, now: float) -> list[Plan]:
-    lots = await _lots(name)
+async def _collection(name: str, group: list[dict], cache: dict, now: float, fresh_page: bool = True) -> list[Plan]:
+    lots = await _lots(name, fresh_page)
     col_addr = lots[0].collection_address if lots else ""
     rarity = {}
     if any(w.get("tool") == "rares" for w in group):
@@ -339,6 +341,13 @@ async def check_once() -> int:
     due = {n: g for n, g in by_col.items() if mono - _checked.get(n, 0) >= every[n] - 0.5}
     for n in due:
         _checked[n] = mono
+    # шаг 5 (14.12): лента GetGems что-то увидела — коллекцию проверяем сейчас же, но без нового
+    # запроса первой страницы (лимит тот же; событие уже лежит поверх копии)
+    woken = set()
+    with suppress(Exception):
+        woken = {n for n in await redis.spop(WAKE_KEY, 100) or [] if n in by_col and n not in due}
+    for n in woken:
+        due[n] = by_col[n]
 
     checked_ok: list[str] = []
 
@@ -350,7 +359,7 @@ async def check_once() -> int:
             return []
         async with sem:
             try:
-                plans = await asyncio.wait_for(_collection(name, group, cache, now), COLLECTION_TIMEOUT)
+                plans = await asyncio.wait_for(_collection(name, group, cache, now, name not in woken), COLLECTION_TIMEOUT)
                 checked_ok.append(name)
                 return plans
             except Exception as e:
@@ -463,4 +472,14 @@ async def watch_loop() -> None:
             raise
         except Exception as e:
             log.warning(f"проход: {type(e).__name__}: {e!r}")
-        await asyncio.sleep(max(1.0, TICK - (time.monotonic() - t0)))
+        await _nap(TICK - (time.monotonic() - t0))
+
+
+async def _nap(seconds: float) -> None:
+    """Пауза между проходами; кончается раньше, если лента разбудила коллекцию (шаг 5)."""
+    end = time.monotonic() + max(1.0, seconds)
+    while time.monotonic() < end:
+        await asyncio.sleep(1.0)
+        with suppress(Exception):
+            if await redis.scard(WAKE_KEY):
+                return

@@ -42,6 +42,9 @@ class HashRedis:
     async def exists(self, k):
         return int(bool(self.d.get(k)))
 
+    async def sadd(self, k, *vals):
+        self.d.setdefault(k, set()).update(vals)
+
     def pipeline(self):
         r, ops = self, []
 
@@ -208,3 +211,12 @@ def test_overlay_one_card_per_gift(monkeypatch, make_listing):
     got, _ = _overlay(monkeypatch, make_listing, copy,
                       puts={"G1": (Decimal("9"), 1), "G2": (Decimal("9"), 1)}, details=details)
     assert set(got) == {"F1", "G2"}   # #77 дешевле на Fragment — остаётся он; #78 на GetGems дешевле — карточка GetGems
+
+
+
+def test_event_wakes_its_collection(make_listing):
+    """Шаг 5 (14.12): событие ленты будит слежку своей коллекции (watch:wake)."""
+    r = HashRedis()
+    asyncio.run(r.hset(events.GG_KEY.format("Myth Masks"), {"x": "1"}))     # база сверки есть
+    asyncio.run(events.remember(r, ev("putUpForSale", "a", 1000, price=5), NAMES))
+    assert r.d[events.WAKE_KEY] == {"Myth Masks"}

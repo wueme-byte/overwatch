@@ -61,9 +61,10 @@ _refreshing: dict[str, asyncio.Task] = {}   # идущие обновления 
 GG_SIDE = {"GetGems", "MRKT", "Portals"}    # эти лоты приходят из выдачи GetGems — их число и есть цена
 
 
-async def _lots(name: str) -> list[NFTListing]:
+async def _lots(name: str, fresh_page: bool = True) -> list[NFTListing]:
     """Все известные лоты коллекции: копия как есть (обновляет её расписание — _refresh_due) +
-    свежая первая страница поверх."""
+    свежая первая страница поверх. fresh_page=False — проверка, которую разбудила лента (шаг 5):
+    новые события уже в копии через _apply_events, первую страницу берём прошлую, без запроса."""
     full = await orchestrator.read_copy(name)
     _sizes[name] = sum(1 for lot in full if lot.marketplace.value in GG_SIDE)
     col_addr = full[0].collection_address if full else ""
@@ -74,7 +75,7 @@ async def _lots(name: str) -> list[NFTListing]:
         except Exception as e:                       # лента — только ускорение: без неё как раньше
             log.warning(f"лента {name}: {type(e).__name__}: {e!r}")
     if col_addr:
-        for lot in await _first_page(name, col_addr):
+        for lot in (await _first_page(name, col_addr) if fresh_page else _fp_lots.get(name, [])):
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in badgifts.clean(list(by_addr.values())) if not (hidden and is_hidden(lot, hidden))]
