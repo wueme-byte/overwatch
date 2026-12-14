@@ -10,6 +10,7 @@ import Dec from './components/Dec'
 import GiftList from './components/GiftList'
 import Intel from './components/Intel'
 import Overwatches from './components/Overwatches'
+import Trade from './components/Trade'
 import { collectionSlices, giftColor } from './fmt'
 import './hq.css'
 
@@ -152,6 +153,8 @@ export default function Hq() {
                 change={data.change} count={data.gifts.length} series={data.series}
                 selected={picked} onSelect={setPicked} />
             </div>
+            {/* выбран подарок — BUY / SELL (14.12) */}
+            <Trade slice={slices.find(s => s.key === picked)} gifts={data.gifts} />
             {data.gifts.length > 0 && (
               <div className="hq-plates">
                 <button className="hq-plate" onClick={() => setSheet('list')}>

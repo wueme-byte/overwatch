@@ -240,3 +240,41 @@
   background: none; border: 1px dashed rgba(52,224,122,.35);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
+
+/* ── BUY / SELL под кольцом (14.12.2026, Trade.jsx): крупно и ярко, как на трейдинг-площадках ── */
+.hqt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; animation: hqt-in .25s ease-out; }
+@keyframes hqt-in { from { opacity: 0; transform: translateY(6px); } }
+.hqt-btn {
+  height: 48px; border: 0; border-radius: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  font: 700 17px 'Chakra Petch', sans-serif; letter-spacing: .14em; transition: transform .08s, filter .15s;
+}
+.hqt-btn:active { transform: scale(.97); filter: brightness(.9); }
+.hqt-btn.buy { background: #4ade80; color: #04140a; box-shadow: 0 0 22px rgba(74,222,128,.28), inset 0 -3px 0 rgba(0,0,0,.18); }
+.hqt-btn.sell { background: #f05252; color: #1a0303; box-shadow: 0 0 22px rgba(240,82,82,.26), inset 0 -3px 0 rgba(0,0,0,.2); }
+.hqt-btn.no { background: #1a1f27; color: #a3acb8; border: 1px solid #2a313c; }
+.hqt-btn.wide { width: 100%; margin-top: 10px; height: 44px; font-size: 14px; }
+
+.hqt-veil {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0,0,0,.6); opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s;
+}
+.hqt-veil.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+.hqt-sheet {
+  width: 100%; max-width: 480px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  background: #0c0f14; border-top: 1px solid rgba(52,224,122,.35); border-radius: 18px 18px 0 0;
+  transform: translateY(100%); transition: transform .25s cubic-bezier(.2,.8,.2,1);
+}
+.hqt-veil.on .hqt-sheet { transform: none; }
+.hqt-q { margin: 10px 0 16px; font: 500 16px/1.4 'Chakra Petch', sans-serif; color: #d6dbe2; }
+.hqt-q b { color: #fff; }
+.hqt-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hqt-mk {
+  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px;
+  background: #141921; border: 1px solid #222a35; color: #d6dbe2; text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+.hqt-mk:active { background: #1b222c; }
+.hqt-mk img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; }
+.hqt-mk span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.hqt-mk b { font: 700 15px 'Chakra Petch', sans-serif; letter-spacing: .06em; color: #fff; }
+.hqt-mk small { font: 500 11px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; margin-top: 2px; }
+.hqt-mk svg { color: #f05252; flex: none; }
