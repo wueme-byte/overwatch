@@ -1,5 +1,6 @@
 """Кнопки под сообщением слежки (watcher.py): «Pause 1 h», «Stop watching», «Turn back on»,
-с 14.12 — «🔴 TARGET» и «Не интересно» под лотом (on_lot_button).
+с 14.12 — «🔴 TARGET» и «Не интересно» под лотом (on_lot_button). С 14.12 (вечер) в новых
+сообщениях только TARGET и «остановить»; пауза и «Не интересно» работают у старых сообщений.
 
 callback_data: w:p:<id> — пауза на час, w:s:<id> — выключить, w:r:<id> — включить снова.
 Меняем правило в data/watches.db (та же база, что у API) и вторую строку кнопок.
@@ -38,8 +39,7 @@ async def on_watch_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         note, row = t(lang, "stopped"), [InlineKeyboardButton(t(lang, "turn_on"), callback_data=f"w:r:{watch_id}")]
     else:
         ok = await asyncio.to_thread(watches.set_active, watch_id, user_id, True)
-        note, row = t(lang, "again"), [InlineKeyboardButton(t(lang, "btn_pause"), callback_data=f"w:p:{watch_id}"),
-                                       InlineKeyboardButton(t(lang, "btn_stop"), callback_data=f"w:s:{watch_id}")]
+        note, row = t(lang, "again"), [InlineKeyboardButton(t(lang, "btn_stop"), callback_data=f"w:s:{watch_id}")]
     if not ok:
         await q.answer(t(lang, "deleted"), show_alert=False)
         return
@@ -95,7 +95,9 @@ async def on_lot_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if note != "target_full":
         with suppress(Exception):   # кнопки этого ряда больше не нужны
             rows = [list(r) for r in (q.message.reply_markup.inline_keyboard if q.message.reply_markup else [])]
-            keep = [r for r in rows if not any((b.callback_data or "").startswith(("w:t:", "w:x:")) for b in r)]
+            # убираем только TARGET и «Не интересно» (в старых сообщениях); «остановить» в том же ряду остаётся
+            rows = [[b for b in r if not (b.callback_data or "").startswith(("w:t:", "w:x:"))] for r in rows]
+            keep = [r for r in rows if r]
             await q.edit_message_reply_markup(InlineKeyboardMarkup(keep))
 
 

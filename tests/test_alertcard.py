@@ -79,8 +79,8 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     rows = payload["reply_markup"]["inline_keyboard"]
     buy, stop = rows[0][0], rows[-1][1]
     assert buy["style"] == "success" and stop["style"] == "danger"
-    # шаг 9 (14.12): под лотом — «🔴 TARGET» и «Не интересно»
-    assert rows[1][0]["callback_data"].startswith(f"w:t:{w['id']}:") and rows[1][1]["text"] == "Не интересно"
+    # 14.12 вечер: два ряда — купить/открыть и «🔴 TARGET»/«остановить» (без паузы и «Не интересно»)
+    assert len(rows) == 2 and [b["callback_data"][:4] for b in rows[1]] == ["w:t:", "w:s:"]
     assert not sent["bot"]
 
 

@@ -108,12 +108,13 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param)}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
-    # шаг 9 (14.12): под лотом — взять его в TARGET или больше о нём не писать (не у самих целей и не у Floor drop)
+    # второй ряд: TARGET (под лотом, не у самих целей и не у Floor drop) и «остановить».
+    # 14.12 владелец: «Пауза 1 ч» и «Не интересно» лишние — убраны (старые сообщения с ними работают)
+    row = []
     if lot and lot.nft_address and w.get("tool") not in ("target", "dip"):
-        rows.append([{"text": t(lang, "btn_target"), "callback_data": f"w:t:{w['id']}:{lot_ref(lot.nft_address)}"},
-                     {"text": t(lang, "btn_mute"), "callback_data": f"w:x:{w['id']}:{lot_ref(lot.nft_address)}"}])
-    rows.append([{"text": t(lang, "btn_pause"), "callback_data": f"w:p:{w['id']}"},
-                 {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"}])
+        row.append({"text": t(lang, "btn_target"), "callback_data": f"w:t:{w['id']}:{lot_ref(lot.nft_address)}"})
+    row.append({"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"})
+    rows.append(row)
     return {"inline_keyboard": rows}
 
 
