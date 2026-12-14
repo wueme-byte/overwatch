@@ -677,6 +677,20 @@ def test_lot_buttons_mute_and_target(tmp_path, monkeypatch, make_listing):
     assert [x["tool"] for x in watches.of_user(7)].count("target") == 1
 
 
+
+def test_target_button_respects_the_limit_of_five(tmp_path, monkeypatch):
+    """14.12: TARGET из сообщения — такая же слежка, как в приложении: при 5 слежках шестую не ставим."""
+    from bot import watch_buttons as wb
+    monkeypatch.setattr(watches, "DB_PATH", str(tmp_path / "f.db"))
+    for i in range(watches.MAX_PER_USER):
+        watches.add(7, f"Col {i}", [], [], list(watches.MARKETS), "any", None)
+    info = {"addr": "a", "name": "Myth Mask #7", "collection": "Myth Masks", "model": "Pink Crush", "backdrop": None}
+    assert wb._target_for(7, info, "ru") == "target_full"
+    assert len(watches.of_user(7)) == watches.MAX_PER_USER                    # шестая не появилась
+    watches.set_active(watches.of_user(7)[0]["id"], 7, False)                # выключенная тоже занимает место
+    assert wb._target_for(7, info, "ru") == "target_full"
+
+
 def test_open_in_overwatch_points_at_the_lot(tmp_path, monkeypatch, make_listing):
     """14.12: «Открыть в Overwatch» под лотом открывает сам лот (startapp=l<ref>, GET /lot/<ref>)."""
     import alert_compose
