@@ -14,11 +14,13 @@ import asyncio
 import html
 import json
 import logging
+from dataclasses import replace
 from decimal import Decimal
 
 import alert_send
 import alertcard
 import events
+import sources
 import watch_lots
 import watches
 from alert_compose import _buttons, _card_lot, _num, _pct
@@ -30,6 +32,29 @@ from models import Marketplace, NFTListing
 from target import Event, Seen, locate, step, wanted
 
 log = logging.getLogger("Watch")
+
+# Шаг 6 чек-листа (14.12.2026): дорогой лот MRKT / Portals / GetGems виден только в полной копии
+# коллекции, а большие коллекции копируются раз в 1–30 минут. Поэтому каждую цель на этих маркетах
+# раз в FAST_EVERY секунд проверяем напрямую — одной страницей лота (/nft, как перепроверка перед
+# сообщением), не больше FAST_PER_MIN таких запросов в минуту на всех. Целей много — каждая реже.
+FAST_EVERY = 150
+FAST_PER_MIN = 10
+GG_SIDE = {"GetGems", "MRKT", "Portals"}
+_fast_at: dict[int, float] = {}         # слежка → когда проверяли её лот напрямую
+_fast_slots: list[float] = []
+
+
+def _fast_due(wid: int, now: float) -> bool:
+    """Пора ли проверить цель напрямую и есть ли на это место в минутном бюджете."""
+    if now - _fast_at.get(wid, 0) < FAST_EVERY:
+        return False
+    while _fast_slots and now - _fast_slots[0] > 60:
+        _fast_slots.pop(0)
+    if len(_fast_slots) >= FAST_PER_MIN:
+        return False
+    _fast_slots.append(now)
+    _fast_at[wid] = now
+    return True
 
 
 async def _why_gone(name: str, addr: str | None) -> tuple[str, Decimal | None] | None:
@@ -117,6 +142,35 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
     return True
 
 
+_OFF = object()     # прямая проверка: лота нет в продаже
+
+
+async def _look(w: dict, gift: str, prev: Seen | None, lot: NFTListing | None, now: float):
+    """Прямая проверка лота цели (шаг 6). → (лот с ценой прямо сейчас | _OFF | None — не проверяли,
+    снят ли он точно). Только у целей на GetGems / MRKT / Portals в TON, раз в FAST_EVERY."""
+    if not (prev and prev.on and prev.addr and prev.cur == "TON" and prev.market in GG_SIDE):
+        return None, False
+    base = lot if lot is not None and lot.nft_address == prev.addr else None
+    if lot is not None and base is None:
+        return None, False                       # подарок уже на другом маркете — это видно и так
+    if not _fast_due(w["id"], now):
+        return None, False
+    ghost = base or NFTListing(
+        uid=f"getgems:{prev.addr}", name=gift, collection_name=w["collection"], collection_address="",
+        nft_address=prev.addr, price_nano=0, price_ton=prev.price or Decimal(0), price_usd=None,
+        marketplace=_market(prev.market), listing_url=f"https://getgems.io/nft/{prev.addr}", image_url=None,
+        fetched_at=now, model=(w.get("models") or [None])[0])
+    try:
+        price = await sources.checker_for(ghost.marketplace).check(ghost)
+    except Exception as e:
+        log.info(f"TARGET {w['id']}: прямая проверка: {type(e).__name__}")
+        return None, False
+    if price is None:
+        return _OFF, True                        # на этих маркетах больше не продаётся
+    p = Decimal(price)
+    return replace(ghost, price_ton=p, price_nano=int(p * 10**9), fetched_at=now), False
+
+
 async def check(w: dict, name: str, lots: list[NFTListing], col_addr: str, verify, now: float) -> None:
     """Одна проверка цели. verify(lots) → (ok, failed, later) — общая проверка лотов слежки
     (watcher._verify): перепроверяем, только когда собираемся о чём-то написать."""
@@ -125,12 +179,17 @@ async def check(w: dict, name: str, lots: list[NFTListing], col_addr: str, verif
     key = f"target:{w['id']}"
     prev = Seen.load(json.loads(await asyncio.to_thread(watches.meta_get, key) or "null"))
     lot = locate(lots + await watch_lots._telegram(w, col_addr), gift)
-    if lot is not None and prev is not None and step(prev, lot)[1]:
+    looked, off = await _look(w, gift, prev, lot, now)
+    if looked:
+        lot = looked if looked is not _OFF else None
+    if lot is not None and prev is not None and not off and looked is None and step(prev, lot)[1]:
         ok, _, later = await verify([lot])          # собираемся написать — сначала проверяем лот
         if later:
             return                                   # проверить не успели — решим в следующий раз
         lot = ok[0] if ok else None
-    gone = await _why_gone(name, prev.addr) if lot is None and prev is not None and prev.on else None
+    gone = None
+    if lot is None and prev is not None and prev.on:
+        gone = await _why_gone(name, prev.addr) or (("off", None) if off else None)
     state, evs = step(prev, lot, gone)
     if state != prev:
         await asyncio.to_thread(watches.meta_set, key, json.dumps(state.dump()))

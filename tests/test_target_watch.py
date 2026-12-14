@@ -39,6 +39,7 @@ def env(tmp_path, monkeypatch, make_listing):
     monkeypatch.setattr(tw.events, "pending", no_pending)
     monkeypatch.setattr(tw, "hidden_set", hidden_set)
     monkeypatch.setattr(tw.alertcard, "gift_image", no_image)
+    monkeypatch.setattr(tw, "_fast_due", lambda wid, now: False)    # прямая проверка — в своём тесте
     w = watches.add(7, "Hoarse Horses", ["Kintsugi"], ["Carrot Juice"], list(watches.MARKETS), "tool", None,
                     tool="target", params={"name": NAME, "addr": "a1", "events": ["drop", "rise", "move", "gone", "back"]}, lang="ru")
 
@@ -103,3 +104,20 @@ def test_route_creates_one_target_per_gift(tmp_path, monkeypatch):
     with pytest.raises(route.HTTPException):
         asyncio.run(route.create_watch(route.NewWatch(collection="Hoarse Horses", tool="target", params={"name": "no number"})))
 
+
+
+
+def test_direct_check_sees_price_and_removal_between_copies(env, monkeypatch):
+    """Шаг 6 (14.12): дорогой лот не попал в копию — цель всё равно видит новую цену и снятие сама."""
+    answers = iter(["130", None])
+
+    class Checker:
+        async def check(self, lot):
+            return next(answers)
+    monkeypatch.setattr(tw, "_fast_due", lambda wid, now: True)
+    monkeypatch.setattr(tw.sources, "checker_for", lambda market: Checker())
+    env.run([env.lot("142")])                       # запомнили (первая проверка — без прямой)
+    env.run([])                                     # в копии лота нет, а напрямую — 130
+    assert "Подешевел: 142 → 130" in env.sent[-1] and env.verified == []   # прямой ответ не перепроверяем
+    env.run([])                                     # напрямую: больше не продаётся — сразу «снят»
+    assert "Снят с продажи" in env.sent[-1]
