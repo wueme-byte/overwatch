@@ -58,6 +58,7 @@ TOOLS = {
     "black":   ("BLACK HUNTER", "#e8efe9", "🖤"),
     "dip":     ("FLOOR DROP", "#f87171", "📉"),
     "numbers": ("NUMBERS", "#fb923c", "🔢"),
+    "target":  ("TARGET", "#ff4d5e", "🔴"),   # 14.12: один подарок (🎯 уже у Sniper)
 }
 
 

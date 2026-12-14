@@ -32,7 +32,7 @@ MAX_PER_USER = 5      # слежек на человека (13.12.2026: мень
 FLOOR_KEEP = 86400    # историю флора храним сутки (самое длинное окно Floor drop)
 DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
-TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip", "arb")
+TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip", "arb", "target")   # target — 14.12, один подарок (target.py)
 MARKETS = ("GetGems", "MRKT", "Portals", "Fragment", "Telegram")
 
 SCHEMA = """
@@ -186,6 +186,8 @@ def delete(watch_id: int, user_id: int, path: str | None = None) -> bool:
         cur = con.execute("DELETE FROM watches WHERE id = ? AND user_id = ?", (watch_id, user_id))
         if cur.rowcount:
             con.execute("DELETE FROM watch_lots WHERE watch_id = ?", (watch_id,))
+            # память Floor drop и TARGET о слежке (meta) — тоже больше не нужна
+            con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"dip:{watch_id}", f"target:{watch_id}"))
         return cur.rowcount > 0
 
 
@@ -325,13 +327,14 @@ def week_report(now: float | None = None, path: str | None = None) -> dict[int, 
     out: dict[int, list[dict]] = {}
     with _connect(path) as con:
         rows = con.execute(
-            "SELECT w.id, w.user_id, w.collection, w.tool, w.lang, w.week_min, w.week_min_at, "
+            "SELECT w.id, w.user_id, w.collection, w.tool, w.lang, w.params, w.week_min, w.week_min_at, "
             "(SELECT COUNT(*) FROM watch_hits h WHERE h.watch_id = w.id AND h.t > ?) AS hits "
             "FROM watches w WHERE w.active = 1 AND w.blocked = 0", (since,)).fetchall()
     for r in rows:
         fresh_min = r["week_min"] if (r["week_min_at"] or 0) > since else None
         out.setdefault(r["user_id"], []).append(
-            {"collection": r["collection"], "tool": r["tool"], "lang": r["lang"], "hits": r["hits"], "week_min": fresh_min})
+            {"collection": r["collection"], "tool": r["tool"], "lang": r["lang"], "hits": r["hits"], "week_min": fresh_min,
+             "target": (json.loads(r["params"] or "{}") or {}).get("name") if r["tool"] == "target" else None})
     return out
 
 

@@ -6,6 +6,9 @@
 // оранжевый), чтобы инструмент узнавался с одного взгляда.
 //   short — метка в логе и стойке на картинке карточки (EquipmentVisual)
 //   icon  — путь SVG 24×24, обводкой
+// TARGET (14.12.2026) включается здесь, одной строкой: и плитка в Equipment, и долгое нажатие в Search
+export const TARGET_ON = import.meta.env.DEV
+
 const ALL = [
   { id: 'sniper', short: 'SNP', name: 'Sniper', color: '#34e07a', what: 'Your search, watched 24/7',
     icon: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 2v4M12 18v4M2 12h4M18 12h4' },
@@ -23,7 +26,7 @@ const ALL = [
     icon: 'M5 9h14M5 15h14M10 4L8 20M16 4l-2 16' },
   // 14.12: один конкретный подарок — ставится в Search долгим нажатием на лот (значок — мишень,
   // не прицел: прицел у Sniper). dev — пока сервер не готов, только в разработке
-  { id: 'target', short: 'TGT', name: 'TARGET', color: '#ff4d5e', what: 'One gift, every move', dev: true,
+  { id: 'target', short: 'TGT', name: 'TARGET', color: '#ff4d5e', what: 'One gift, every move', dev: !TARGET_ON,
     icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM12 11a1 1 0 100 2 1 1 0 000-2z' },
 ]
 

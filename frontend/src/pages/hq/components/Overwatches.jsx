@@ -35,7 +35,7 @@ export default function Overwatches({ onOpenEquipment, onOpenSearch }) {
         <div className="hqo-list">
           {items.map(w => (
             <WatchRow key={w.id} w={w} readOnly onOpen={() => {
-              prepareWatchSearch(w.tool === 'sniper' || !w.tool ? w : { ...w, models: [], backdrops: w.tool === 'black' ? w.backdrops : [] })
+              prepareWatchSearch(w)
               onOpenSearch()
             }} />
           ))}

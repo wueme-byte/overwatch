@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 import catalog
+import target
 import watch_lots   # 13.12: не весь модуль слежки — только то, откуда она берёт лоты
 import watches
 from config.settings import settings
@@ -38,7 +39,7 @@ class NewWatch(Auth):
     markets: list[str] = Field(default_factory=lambda: list(watches.MARKETS), max_length=5)
     mode: str = Field("tool", pattern="^(cheaper|price|any|tool)$")
     price: float | None = Field(None, gt=0, lt=1_000_000)   # только для mode=price
-    tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip|arb)$")
+    tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip|arb|target)$")
     params: dict = Field(default_factory=dict)              # настройки инструмента, см. _tool_params
 
 
@@ -47,7 +48,7 @@ class WatchState(Auth):
 
 
 class ToolState(Auth):
-    tool: str = Field(..., pattern="^(sniper|model|black|rares|numbers|dip|arb)$")
+    tool: str = Field(..., pattern="^(sniper|model|black|rares|numbers|dip|arb|target)$")
     active: bool
 
 
@@ -112,6 +113,19 @@ def _tool_params(tool: str, params: dict) -> dict:
         prices = {"any": 0, "5 ton": 5, "20 ton": 20}
         raw = str(params.get("minPrice", params.get("min_price", "Any"))).strip().lower()
         return {"gap": _percent(params.get("gap"), (5, 8, 12), 8), "min_price": prices.get(raw, 0)}
+    if tool == "target":
+        # 14.12: один подарок — имя «Hoarse Horse #2546» (по нему цель видна на любом маркете), адрес лота,
+        # что ловить (target.EVENTS) и «подешевел — только ниже» (under)
+        name = str(params.get("name") or "").strip()[:100]
+        if "#" not in name:
+            raise HTTPException(status_code=422, detail="Pick a lot to target")
+        events = [e for e in (params.get("events") or []) if e in target.EVENTS] or list(target.EVENTS)
+        try:
+            under = float(str(params.get("under") or 0).replace(",", "."))
+        except ValueError:
+            under = 0
+        return {"name": name, "addr": str(params.get("addr") or "")[:100], "events": events,
+                "under": round(under, 4) if 0 < under < 1_000_000 else None}
     if tool == "dip":
         windows = {"15 min": 900, "1 hour": 3600, "24 hours": 86400}
         return {"drop": _percent(params.get("drop"), (5, 10, 20), 10),
@@ -142,7 +156,15 @@ async def create_watch(body: NewWatch):
     models, backdrops = _clean(body.models), _clean(body.backdrops)
     if body.tool != "sniper":
         # Model floor / Black hunter: своё условие в params, фильтры — только свои
-        if body.tool == "black":
+        params = _tool_params(body.tool, body.params)
+        if body.tool == "target":
+            # модель и фон цели — по ним маркет Telegram отдаёт её лоты (watch_lots._telegram)
+            models, backdrops = models[:1], backdrops[:1]
+            mine = await asyncio.to_thread(watches.of_user, user_id)
+            same = next((w for w in mine if w.get("tool") == "target" and (w.get("params") or {}).get("name") == params["name"]), None)
+            if same:
+                return same                     # эта цель уже стоит
+        elif body.tool == "black":
             backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
             models = []
         elif body.tool == "model":
@@ -152,7 +174,7 @@ async def create_watch(body: NewWatch):
         markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)
         try:
             return await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
-                                           None, body.tool, _tool_params(body.tool, body.params), lang)
+                                           None, body.tool, params, lang)
         except watches.LimitReached:
             raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
     if body.mode == "tool":

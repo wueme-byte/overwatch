@@ -34,7 +34,8 @@ VERIFY_PER_MIN в минуту на всех.
 13.12.2026 (п.2 списка улучшений после аудита): файл разделён. Здесь — цикл слежки и решения
 «кому что писать» (candidates, intervals, _verify, _plan, _collection, check_once, watch_loop).
 Остальное — рядом: watch_lots.py (откуда лоты), alert_compose.py (текст и карточка),
-alert_send.py (отправка в Telegram), floor_drop.py (Floor drop), weekly.py (недельный отчёт).
+alert_send.py (отправка в Telegram), floor_drop.py (Floor drop), weekly.py (недельный отчёт),
+target_watch.py (TARGET — один подарок, 14.12; решение «что изменилось» — target.py).
 Их имена по-прежнему доступны как watcher.<имя>.
 """
 import asyncio
@@ -47,6 +48,7 @@ from decimal import Decimal
 
 import net
 import sources
+import target_watch
 import watches
 from common import orchestrator, redis
 from status import BEAT_KEY, rss_mb
@@ -249,6 +251,10 @@ async def _collection(name: str, group: list[dict], cache: dict, now: float) -> 
         try:
             if w.get("tool") == "dip":
                 await _dip(w, name, idx, now)          # Floor drop — не про лоты, про флор
+                continue
+            if w.get("tool") == "target":              # TARGET — один подарок (target_watch.py)
+                await target_watch.check(w, name, lots, col_addr,
+                                         lambda found, w=w: _verify(w, found, idx, cache), now)
                 continue
             plans.append(await _plan(w, idx, col_addr, cache, now))
         except Exception as e:

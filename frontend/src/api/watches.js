@@ -68,6 +68,10 @@ export function askWriteAccess() {
 /** Подготовить экран Search к поиску слежки: коллекция откроется сама, с её моделями и фонами
  *  (api/savedSearch.js). Дальше — navigate('/search'). */
 export function prepareWatchSearch(w) {
-  saveFilters(w.collection, w.models, w.backdrops)
+  // фильтры Search — свои у Sniper и TARGET (модель и фон цели); Black hunter — только его фоны;
+  // у остальных инструментов — вся коллекция
+  const tool = w.tool || 'sniper'
+  const keep = tool === 'sniper' || tool === 'target'
+  saveFilters(w.collection, keep ? w.models : [], keep || tool === 'black' ? w.backdrops : [])
   setLast(w.collection)
 }

@@ -10,6 +10,11 @@ const listText = (arr, any) => !arr.length ? any
   : arr.length <= 2 ? arr.join(', ') : `${arr.length} ${any.split(' ')[1]}s`
 
 export function watchLine(w) {
+  if (w.tool === 'target') {
+    const p = w.params || {}
+    const what = (p.events || []).length >= 5 ? 'every move' : (p.events || []).join(', ')
+    return `${(p.name || '').replace(/^.* (#\d+)$/, '$1')} · ${what}${p.under ? ` · cuts under ${fmt(p.under)} TON` : ''}`
+  }
   if (w.tool === 'model') {
     return `${listText(w.models || [], 'any model')} · ${w.params?.under ?? 10}%+ under its model floor`
   }

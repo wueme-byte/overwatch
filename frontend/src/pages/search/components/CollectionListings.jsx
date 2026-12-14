@@ -19,8 +19,9 @@ import TargetHint from './target/TargetHint'
 import { useTargetHint } from './target/useTargetHint'
 import './target/target.css'
 
-// TARGET (14.12.2026): пока сервер не готов — только в разработке
-const TARGET_ON = import.meta.env.DEV
+import { TARGET_ON } from '../../equipment/tools'
+import { askWriteAccess, canWatch, createWatch, listWatches } from '../../../api/watches'
+import { FAILED, notify } from '../../../lib/notify'
 
 // Экран коллекции: данные, фильтры, живое сгорание и добор снизу.
 // Вёрстка шапки, списков фильтров и состояний — в ./collection/ (В8).
@@ -125,7 +126,35 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
 
   // TARGET: долгое нажатие на карточку → прицел → шторка «что ловить» (components/target)
   const [targetItem, setTargetItem] = useState(null)
-  const [targeted, setTargeted] = useState(() => new Map())     // имя подарка → только что захвачен
+  const [myWatches, setMyWatches] = useState([])                 // слежки человека: цели этой коллекции — в уголках
+  const [fresh, setFresh] = useState(null)                       // только что захваченный подарок — вспышка
+  useEffect(() => {
+    if (!TARGET_ON || !canWatch()) return
+    let alive = true
+    listWatches().then(r => alive && setMyWatches(r.items)).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const targeted = useMemo(() => new Set(myWatches.filter(w => w.tool === 'target' && w.collection === col.name)
+    .map(w => w.params?.name)), [myWatches, col.name])
+
+  async function lockTarget(item, { events, under }) {
+    const allowed = await askWriteAccess()             // как «Overwatch this search»: без разрешения бот не напишет
+    try {
+      const w = await createWatch({
+        tool: 'target', collection: col.name,
+        models: item.model ? [item.model] : [], backdrops: item.attributes?.Backdrop ? [item.attributes.Backdrop] : [],
+        params: { name: item.name, addr: item.nft_address, events, under },
+      })
+      setMyWatches(prev => [...prev.filter(x => x.id !== w.id), w])
+      setTargetItem(null)
+      setFresh(item.name)
+      setTimeout(() => setFresh(f => (f === item.name ? null : f)), 700)
+      hint.close()
+      if (!allowed) notify('Messages are off — allow them in the Overwatch bot chat to get pings')
+    } catch (e) {
+      notify(e.status === 409 ? 'You already have 5 overwatches — remove one in Equipment' : FAILED)
+    }
+  }
   const { press, handlers: targetHandlers } = useTargetPress({
     enabled: TARGET_ON,
     onLock: addr => { const it = (items || []).find(x => x.nft_address === addr); if (it) setTargetItem(it) },
@@ -279,7 +308,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}
                   onFateDone={onFateDone}
-                  targeted={targeted.has(item.name) ? (targeted.get(item.name) ? 'fresh' : 'on') : null}
+                  targeted={targeted.has(item.name) ? (fresh === item.name ? 'fresh' : 'on') : null}
                 />
               ))
             )}
@@ -294,14 +323,8 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
         hidden={!items || loading || !!error} />
 
       {targetItem && (
-        <TargetSheet item={targetItem} count={0} onClose={() => setTargetItem(null)}
-          onLock={async () => {
-            // прототип: пока без сервера — только отметка на экране
-            hint.close()
-            setTargeted(m => new Map(m).set(targetItem.name, true))
-            setTargetItem(null)
-            setTimeout(() => setTargeted(m => new Map(m).set(targetItem.name, false)), 700)
-          }} />
+        <TargetSheet item={targetItem} count={myWatches.length} onClose={() => setTargetItem(null)}
+          onLock={opts => lockTarget(targetItem, opts)} />
       )}
 
       <style>{`

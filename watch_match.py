@@ -259,6 +259,8 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
         return ex is not None and ex[2] >= lot.price_ton * (1 + _pct(p.get("gap"), "8%"))
     if tool == "dip":
         return False
+    if tool == "target":
+        return True                             # цель — её лот при любой цене (что изменилось — target.step)
     if w["price"] is None or w["mode"] == "any":
         return True
     limit = Decimal(str(w["price"]))

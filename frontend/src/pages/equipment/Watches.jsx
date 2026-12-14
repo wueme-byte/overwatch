@@ -48,7 +48,7 @@ export default function Watches({ items, setItems }) {
   }
 
   function open(w) {
-    prepareWatchSearch(w.tool === 'sniper' || !w.tool ? w : { ...w, models: [], backdrops: w.tool === 'black' ? w.backdrops : [] })
+    prepareWatchSearch(w)
     navigate('/search')
   }
 

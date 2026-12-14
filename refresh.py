@@ -26,7 +26,7 @@ from config import tuning   # «ручки» — в одном месте (п.10
 BUDGET = tuning.REFRESH_BUDGET / 300   # запросов в секунду на обновления копий для слежек (из ~85 фона за 5 мин)
 MIN_EVERY = tuning.REFRESH_MIN_EVERY   # с — чаще не обновляем даже крошечные коллекции
 MAX_EVERY = tuning.REFRESH_MAX_EVERY   # с — реже не бывает даже у огромных
-DEEP_TOOLS = {"model", "rares", "arb", "numbers", "black"}
+DEEP_TOOLS = {"model", "rares", "arb", "numbers", "black", "target"}
 DEEP_WEIGHT = 1.0
 LIGHT_WEIGHT = 0.3
 

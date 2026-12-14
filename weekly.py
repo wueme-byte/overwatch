@@ -21,14 +21,15 @@ KYIV = ZoneInfo("Europe/Kyiv")
 WEEKLY_AT = (6, 12)               # недельный отчёт: воскресенье (weekday 6), с 12:00 по Киеву
 # названия — как в приложении (frontend/src/pages/equipment/tools.js); 12.12: Model floor → Under model,
 # Floor break → Floor drop
-TOOL_NAMES = {"model": "Under model", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor drop", "arb": "Arbitrage"}
+TOOL_NAMES = {"model": "Under model", "black": "Black hunter", "rares": "Rares", "numbers": "Numbers", "dip": "Floor drop", "arb": "Arbitrage",
+              "target": "TARGET"}
 
 
 def _week_lines(items: list[dict]) -> tuple[str, list[str]]:
     lang = items[0]["lang"]
     lines = []
     for it in items:
-        name = (alertcard.collection_emoji(it["collection"]) + html.escape(it["collection"])
+        name = (alertcard.collection_emoji(it["collection"]) + html.escape(it.get("target") or it["collection"])
                 + (f" · {TOOL_NAMES[it['tool']]}" if it["tool"] in TOOL_NAMES else ""))
         if it["hits"]:
             lines.append(t(lang, "week_hits", name=name, n=it["hits"]))
