@@ -93,13 +93,17 @@ export default function Home() {
     return () => mq.removeEventListener('change', on)
   }, [])
   const L = short ? COMPACT : REGULAR
-  // Штаб (бета): сервер отвечает данными только тем, кому он открыт, — им и показываем вход.
-  // Остальные получают отказ, и главная у них не меняется.
-  const [hqOpen, setHqOpen] = useState(false)
+  // Вход в Portfolio. 14.12 (владелец: область появлялась позже остального): в Telegram показываем
+  // его сразу — Portfolio открыт всем, у кого есть подпись Telegram; данные грузятся в фоне, а если
+  // нажать раньше, ожидание закроют скан отпечатка и «DECRYPTING…» в самом Portfolio. Прячем, только
+  // если сервер отказал (401/403). Вне Telegram подписи нет — входа нет, как раньше.
+  const [hqOpen, setHqOpen] = useState(() => !!window.Telegram?.WebApp?.initData)
 
   useEffect(() => {
     let alive = true
-    fetchHq().then(() => alive && setHqOpen(true)).catch(() => {})
+    fetchHq().then(() => alive && setHqOpen(true)).catch(e => {
+      if (alive && (e.status === 401 || e.status === 403)) setHqOpen(false)
+    })
     return () => { alive = false }
   }, [])
 
