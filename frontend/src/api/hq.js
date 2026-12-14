@@ -44,3 +44,20 @@ export function tgAgent() {
     username: u?.username ? `@${u.username}` : (u?.first_name || ''),
   }
 }
+
+// Поделиться портфелем (14.12.2026): сервер рисует карточку и готовит сообщение Telegram
+// (routes/portfolio.share) → id для WebApp.shareMessage. Ошибка несёт status (429 — слишком часто).
+export async function prepareShare() {
+  const init_data = window.Telegram?.WebApp?.initData || null
+  const res = await apiFetch(`/hq/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ init_data }),
+  })
+  if (!res.ok) {
+    const err = new Error('Share failed')
+    err.status = res.status
+    throw err
+  }
+  return (await res.json()).id
+}

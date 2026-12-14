@@ -10,6 +10,7 @@ import Dec from './components/Dec'
 import GiftList from './components/GiftList'
 import Intel from './components/Intel'
 import Overwatches from './components/Overwatches'
+import ShareButton from './components/ShareButton'
 import Trade from './components/Trade'
 import { collectionSlices, giftColor } from './fmt'
 import './hq.css'
@@ -135,6 +136,7 @@ export default function Hq() {
           </button>
           <b className="hq-cp"><Dec text="PORTFOLIO" delay={250} /></b>
           <span className="hq-un">{agent.username}</span>
+          {data && data.gifts.length > 0 && <ShareButton />}
         </div>
 
         {data ? (

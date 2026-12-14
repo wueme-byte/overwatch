@@ -41,6 +41,19 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+/* «поделиться» в шапке (14.12, ShareButton.jsx) */
+.hq-share {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; padding: 0;
+  color: #04140a; background: linear-gradient(180deg, #5cf09a, #22c564); border: 0;
+  box-shadow: 0 0 16px rgba(52,224,122,.4); -webkit-tap-highlight-color: transparent; transition: transform .1s;
+  animation: hq-share-in .5s 1.2s backwards cubic-bezier(.2,.9,.3,1.4);
+}
+@keyframes hq-share-in { from { transform: scale(0) rotate(-40deg); } }
+.hq-share svg { margin: 1px 1px 0 0; }
+.hq-share:active { transform: scale(.94); }
+.hq-share.busy { opacity: .6; animation: hq-share-wait .8s ease-in-out infinite; }
+@keyframes hq-share-wait { 50% { transform: scale(.9); } }
+
 .hq-ringwrap { display: flex; justify-content: center; margin: 2px -20px 0; }
 .hq-extra { text-align: center; margin-top: 6px; font-size: 9px; letter-spacing: .12em; }
 .hq-empty { text-align: center; color: #7c8593; font-size: 12px; margin-top: 8px; }
