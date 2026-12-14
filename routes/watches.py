@@ -9,6 +9,7 @@
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
 import asyncio
+import time
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException
@@ -18,6 +19,7 @@ import catalog
 import target
 import watch_lots   # 13.12: не весь модуль слежки — только то, откуда она берёт лоты
 import watches
+from common import redis
 from config.settings import settings
 from alerts_text import lang_of
 from stats import verify_init_data
@@ -25,6 +27,10 @@ from stats import verify_init_data
 router = APIRouter()
 
 CHEAPEST_WAIT = 8     # с — дольше слежку «дешевле, чем сейчас» не создаём, просим повторить
+# 14.12 (шаг 3 чек-листа): новая слежка на новой коллекции запускает её полную загрузку — создавать
+# и удалять слежки по кругу значило бы съедать фоновый лимит GetGems. Создать или перенести на
+# другую коллекцию — не больше SETUPS_PER_HOUR раз в час на человека (обычному человеку хватает с запасом)
+SETUPS_PER_HOUR = 20
 
 
 class Auth(BaseModel):
@@ -65,6 +71,19 @@ def _user(body: Auth) -> dict:
 
 def _user_id(body: Auth) -> int:
     return _user(body)["id"]
+
+
+async def _setup_slot(user_id: int) -> None:
+    """Ещё одна новая слежка (или перенос на другую коллекцию) в этот час; больше — 429."""
+    key = f"wsetup:{user_id}:{int(time.time() // 3600)}"
+    try:
+        n = await redis.incr(key)
+        if n == 1:
+            await redis.expire(key, 3600)
+    except Exception:
+        return                          # Redis недоступен — не мешаем человеку
+    if n > SETUPS_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Too many new watches this hour — try again later")
 
 
 def _percent(v, options: tuple[int, ...], default: int) -> int:
@@ -170,6 +189,7 @@ async def create_watch(body: NewWatch):
     user = _user(body)
     user_id, lang = user["id"], lang_of(user.get("language_code"))
     name = await catalog.canon_collection(body.collection)
+    await _setup_slot(user_id)
     models, backdrops = _clean(body.models), _clean(body.backdrops)
     if body.tool != "sniper":
         models, backdrops, markets, params = _tool_setup(body, models, backdrops)
@@ -252,6 +272,8 @@ async def update_watch(watch_id: int, body: NewWatch):
     if (w.get("tool") or "sniper") in ("sniper", "target") or body.tool != w["tool"]:
         raise HTTPException(status_code=422, detail="This watch is set up in Search")
     name = await catalog.canon_collection(body.collection)
+    if name != w["collection"]:
+        await _setup_slot(user_id)      # другая коллекция — та же загрузка, что у новой слежки
     models, backdrops, markets, params = _tool_setup(body, _clean(body.models), _clean(body.backdrops))
     return await asyncio.to_thread(watches.update, watch_id, user_id, name, models, backdrops, markets, params)
 

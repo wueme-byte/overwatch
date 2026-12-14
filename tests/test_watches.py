@@ -579,3 +579,29 @@ def test_edit_changes_the_same_watch(tmp_path, monkeypatch):
     assert c["collection"] == "Lol Pops" and watches.lots_of(a["id"]) == {}      # другая — память старой не нужна
     with pytest.raises(route.HTTPException):                                     # инструмент не меняется
         asyncio.run(route.update_watch(a["id"], route.NewWatch(collection="Lol Pops", tool="black")))
+
+
+def test_new_watches_per_hour_are_capped(tmp_path, monkeypatch):
+    """Шаг 3 (14.12): создавать слежки по кругу нельзя — не больше SETUPS_PER_HOUR в час."""
+    monkeypatch.setattr(watches, "DB_PATH", str(tmp_path / "c.db"))
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 9, raising=False)
+    monkeypatch.setattr(route, "SETUPS_PER_HOUR", 2)
+    monkeypatch.setattr(watches, "DEDUP_SECONDS", -1)
+
+    class R:
+        n = 0
+        async def incr(self, k):
+            R.n += 1
+            return R.n
+        async def expire(self, k, t): pass
+    monkeypatch.setattr(route, "redis", R())
+
+    async def canon(name):
+        return name
+    monkeypatch.setattr(route.catalog, "canon_collection", canon)
+    body = route.NewWatch(collection="Plush Pepes", tool="model", params={"under": "10%"})
+    asyncio.run(route.create_watch(body))
+    asyncio.run(route.create_watch(body))
+    with pytest.raises(route.HTTPException) as e:
+        asyncio.run(route.create_watch(body))
+    assert e.value.status_code == 429

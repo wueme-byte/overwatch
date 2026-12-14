@@ -152,7 +152,8 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
       hint.close()
       if (!allowed) notify('Messages are off — allow them in the Overwatch bot chat to get pings')
     } catch (e) {
-      notify(e.status === 409 ? 'You already have 5 overwatches — remove one in Equipment' : FAILED)
+      notify(e.status === 409 ? 'You already have 5 overwatches — remove one in Equipment'
+        : e.status === 429 ? 'Too many new watches this hour — try again later' : FAILED)
     }
   }
   const { press, handlers: targetHandlers } = useTargetPress({
