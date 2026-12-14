@@ -10,7 +10,7 @@ import useSheetDrag from '../../../../hooks/useSheetDrag'
 // сохраняет ровно этот поиск (коллекция + модели + фоны) как слежку; сервер проверяет её
 // раз в 30 с и бот пишет в чат (watcher.py). Уже следим за этим поиском — «Watching».
 // Шторка: что ловить — три варианта, заранее ничего не выбрано (решение пользователя),
-// и маркеты. Вне Telegram (нет подписи) кнопки нет.
+// и маркеты. Вне Telegram (нет подписи) кнопки нет. С 14.12 — только когда выбрана модель или цвет.
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const VIOLET = '#a78bfa'
@@ -42,10 +42,16 @@ export default function WatchBar({ collection, models, backdrops, cheapest, hidd
 
   if (!allowed || all === null || hidden) return null
   const mine = all.find(w => sameSearch(w, collection, models, backdrops))
+  // 14.12 (владелец): следить за всей коллекцией (сотни лотов) смысла нет — кнопка появляется, когда
+  // выбрана модель или цвет. Уже есть слежка за этим поиском (хоть и без фильтров) — кнопка видна, чтобы её править
+  if (!mine && !models.length && !backdrops.length) return null
 
   return (
     <>
-      <div style={{ position: 'relative', zIndex: 12, padding: '8px 12px calc(12px + env(safe-area-inset-bottom))' }}>
+      {/* появляется снизу, когда выбрали модель или цвет */}
+      <style>{'@keyframes ow-watchbar-in { from { transform: translateY(110%); opacity: 0 } }'}</style>
+      <div style={{ position: 'relative', zIndex: 12, padding: '8px 12px calc(12px + env(safe-area-inset-bottom))',
+        animation: 'ow-watchbar-in .32s cubic-bezier(.2,.8,.2,1)' }}>
         <button onClick={() => setSheet(true)} style={{
           width: '100%', minHeight: 58, borderRadius: 18, padding: '0 16px', cursor: 'pointer', textAlign: 'left',
           display: 'flex', alignItems: 'center', gap: 12, color: '#fff', fontFamily: 'inherit',
