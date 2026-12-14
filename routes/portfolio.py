@@ -112,7 +112,7 @@ async def share(body: HqRequest):
         jpg = await asyncio.to_thread(sharecard.render, p)
         token = secrets.token_urlsafe(12)
         result = {"type": "photo", "id": token, "caption": _caption(p),
-                  "reply_markup": {"inline_keyboard": [[{"text": "Open Overwatch", "url": APP_LINK.format(param="share")}]]}}
+                  "reply_markup": {"inline_keyboard": [[{"text": "Open Overwatch", "url": APP_LINK.format(param="share"), "style": "success"}]]}}
         file_id = await _upload(uid, jpg)
         if file_id:                         # картинка уже лежит в Telegram — сообщение приходит целым
             result["photo_file_id"] = file_id
