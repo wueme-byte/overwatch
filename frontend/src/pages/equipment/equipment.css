@@ -313,12 +313,16 @@
 
 /* тихие часы (14.12, QuietHours.jsx) */
 .eq-qh {
-  display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; font-family: inherit; color: inherit;
-  border-radius: 16px; border: 1px solid rgba(167,139,250,.22); background: rgba(167,139,250,.05);
+  position: absolute; bottom: 12px; right: 16px; height: 32px; min-width: 32px; padding: 0 9px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; font-size: 15px;
+  background: rgba(24,14,40,0.85); border: 1px solid rgba(139,92,246,0.35); color: #c4b5fd;
   -webkit-tap-highlight-color: transparent;
 }
-.eq-qh:active { border-color: #a78bfa; }
-.eq-qh-ic { width: 32px; height: 32px; display: grid; place-items: center; font-size: 18px; border-radius: 10px; background: rgba(167,139,250,.12); flex: none; }
+.eq-qh span { filter: grayscale(.6) opacity(.7); }
+.eq-qh.on { border-color: rgba(167,139,250,.7); box-shadow: 0 0 12px rgba(139,92,246,.35); }
+.eq-qh.on span { filter: none; }
+.eq-qh b { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .04em; }
+.eq-qh:active { transform: scale(.94); }
 .eq-switch {
   display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 14px; cursor: pointer;
   background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); color: #fff; font: 700 14px Manrope, sans-serif;

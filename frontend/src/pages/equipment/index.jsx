@@ -158,6 +158,8 @@ export default function Equipment() {
             <polyline points="15 18 9 12 15 6" />
           </svg>
         </button>
+        {/* тихие часы — маленький значок справа (14.12) */}
+        <QuietHours />
       </div>
 
       <div style={{
@@ -199,9 +201,6 @@ export default function Equipment() {
           <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
         </button>
-
-        {/* тихие часы (14.12, шаг 10): ночью без звука, утром сводка */}
-        <QuietHours />
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         {!empty && <Watches items={watchItems} setItems={setWatchItems} />}

@@ -4,9 +4,9 @@ import useSheetDrag from '../../hooks/useSheetDrag'
 import { FAILED, notify } from '../../lib/notify'
 
 // Тихие часы (14.12.2026, шаг 10): ночью сообщения слежек без звука, утром одна сводка «за ночь».
-// Строка в Equipment под Portfolio; тап — шторка: включить, с какого часа и до какого (по времени телефона).
+// Маленький значок с луной в шапке Equipment, справа от стрелки «назад» (владелец: строка в списке
+// мешала); включены — рядом часы «23–08». Тап — шторка: включить, с какого часа и до какого.
 
-const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const hh = h => `${String(h).padStart(2, '0')}:00`
 
@@ -20,19 +20,13 @@ export default function QuietHours() {
     return () => { alive = false }
   }, [])
   if (!p) return null
+  const on = !!p.quiet_on
   return (
     <>
-      <button className="eq-qh" onClick={() => setOpen(true)}>
-        <span className="eq-qh-ic" aria-hidden="true">🌙</span>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-          <b style={{ fontSize: 14, color: '#fff' }}>Quiet hours</b>
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)' }}>
-            {p.quiet_on ? `${hh(p.quiet_from)}–${hh(p.quiet_to)} · no sound, morning summary` : 'Pings with sound around the clock'}
-          </span>
-        </span>
-        <span style={{ font: `700 11px ${MONO}`, letterSpacing: '.12em', color: p.quiet_on ? '#a78bfa' : 'rgba(255,255,255,.4)' }}>
-          {p.quiet_on ? 'ON' : 'OFF'}
-        </span>
+      <button className={`eq-qh${on ? ' on' : ''}`} onClick={() => setOpen(true)}
+        aria-label={on ? `Quiet hours ${hh(p.quiet_from)}–${hh(p.quiet_to)}` : 'Quiet hours: off'}>
+        <span aria-hidden="true">🌙</span>
+        {on && <b>{String(p.quiet_from).padStart(2, '0')}–{String(p.quiet_to).padStart(2, '0')}</b>}
       </button>
       {open && <QuietSheet p={p} onClose={() => setOpen(false)} onSaved={r => { setP(r); setOpen(false) }} />}
     </>
