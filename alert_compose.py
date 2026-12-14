@@ -105,8 +105,8 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     # 14.12: есть лот — приложение открывается на нём самом (Search: его коллекция, модель и фон,
     # карточка в центре и подсвечена; StartParam.jsx, startapp=l<ref>); нет — на поиске слежки
     param = f"l{lot_ref(lot.nft_address)}" if lot and lot.nft_address else f"w{w['id']}"
-    open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param)}
-    # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
+    open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param), "style": "primary"}
+    # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «Открыть в Overwatch» — синяя, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
     # второй ряд: TARGET (под лотом, не у самих целей и не у Floor drop) и «остановить».
     # 14.12 владелец: «Пауза 1 ч» и «Не интересно» лишние — убраны (старые сообщения с ними работают)
