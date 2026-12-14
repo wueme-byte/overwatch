@@ -15,11 +15,12 @@ from config.settings import settings
 from models import NFTListing
 from watch_match import LotIndex
 from alert_compose import CardSpec, _buttons, _caption, _card_spec
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
 
-MAX_PER_WATCH_HOUR = 10           # сообщений в час на одну слежку
-MAX_PER_USER_HOUR = 30            # сообщений в час на человека, все слежки вместе
+MAX_PER_WATCH_HOUR = tuning.MAX_PER_WATCH_HOUR   # сообщений в час на одну слежку
+MAX_PER_USER_HOUR = tuning.MAX_PER_USER_HOUR   # сообщений в час на человека, все слежки вместе
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 
 
@@ -96,7 +97,7 @@ async def _send_plain(payload: dict, single: NFTListing | None, caption: str) ->
     return await _bot("sendMessage", {**payload, "text": caption, "link_preview_options": {"is_disabled": True}})
 
 
-CHAT_GAP = 1.0                     # с — одному человеку не чаще (правило Telegram: ~1 сообщение в секунду в чат)
+CHAT_GAP = tuning.CHAT_GAP   # с — одному человеку не чаще (правило Telegram: ~1 сообщение в секунду в чат)
 _chat_last: dict[int, float] = {}  # человек → когда ему последний раз писали (monotonic)
 
 

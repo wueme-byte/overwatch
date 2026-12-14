@@ -1,0 +1,69 @@
+"""Все «ручки» сервера в одном месте (13.12.2026, п.10 списка улучшений после аудита).
+
+Раньше лимиты, интервалы и комиссии были разбросаны по модулям. Теперь значения по умолчанию —
+здесь, с пояснениями, а поменять любое можно без правки кода: строка в .env
+`OW_<ИМЯ>=значение` (например `OW_GG_BG_CAP=260`) и перезапуск контейнера. Модули берут
+значения отсюда (`net.GG_BG_CAP = tuning.GG_BG_CAP` и т. п.); тесты по-прежнему подменяют
+их в самих модулях.
+"""
+import os
+from decimal import Decimal
+
+
+def _num(name: str, default):
+    """Значение из окружения OW_<name> того же типа, что default; нет или мусор — default."""
+    raw = os.getenv(f"OW_{name}")
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return type(default)(raw.strip().replace(",", "."))
+    except (TypeError, ValueError, ArithmeticError):
+        return default
+
+
+# ── лимит GetGems: 400 запросов за 5 минут на всех (net.py) ──────────────────
+GG_WINDOW = _num("GG_WINDOW", 300)            # с — окно лимита
+GG_USER_CAP = _num("GG_USER_CAP", 380)        # люди: почти весь лимит
+GG_WATCH_CAP = _num("GG_WATCH_CAP", 280)      # слежка останавливается здесь — людям всегда ≥ 100
+GG_BG_CAP = _num("GG_BG_CAP", 250)            # фон (полные загрузки, подогрев) останавливается здесь
+GG_BG_PAUSE = _num("GG_BG_PAUSE", 60)         # с — после 429 фон молчит
+
+# ── полные загрузки и копии (orchestrator.py, refresh.py) ────────────────────
+BG_LOADS = _num("BG_LOADS", 2)                # фоновых полных загрузок одновременно
+REFRESH_BUDGET = _num("REFRESH_BUDGET", 70.0)  # запросов за 5 мин на обновление копий для слежек
+REFRESH_MIN_EVERY = _num("REFRESH_MIN_EVERY", 60)        # с — чаще не обновляем
+REFRESH_MAX_EVERY = _num("REFRESH_MAX_EVERY", 30 * 60)   # с — реже не бывает
+COLD_PER_IP = _num("COLD_PER_IP", 10)         # новых (не загруженных) коллекций на адрес…
+COLD_WINDOW = _num("COLD_WINDOW", 300)        # …за столько секунд (catalog.py)
+
+# ── слежка (watcher.py, watch_lots.py) ───────────────────────────────────────
+TICK = _num("TICK", 5)                        # с — как часто смотрим, каким коллекциям пора
+SLOW_EVERY = _num("SLOW_EVERY", 30)           # с — обычная коллекция
+FAST_EVERY = _num("FAST_EVERY", 10)           # с — коллекция быстрого инструмента
+FP_PER_5MIN = _num("FP_PER_5MIN", 120)        # запросов первой страницы за 5 мин на все коллекции
+VERIFY_PER_MIN = _num("VERIFY_PER_MIN", 20)   # проверок лотов перед сообщением в минуту
+DETAILS_PER_MIN = _num("DETAILS_PER_MIN", 10)  # дозапросов новых лотов из ленты в минуту
+COLLECTION_TIMEOUT = _num("COLLECTION_TIMEOUT", 25)  # с на одну коллекцию за проход
+TG_FRESH = _num("TG_FRESH", 300)              # с — лот маркета Telegram пишем, только если ответ свежее
+EVENTS_EVERY = _num("EVENTS_EVERY", 15)       # с — опрос ленты событий GetGems
+
+# ── сообщения (alert_send.py, watcher.py, floor_drop.py) ─────────────────────
+MAX_PER_WATCH_HOUR = _num("MAX_PER_WATCH_HOUR", 10)   # сообщений в час на одну слежку
+MAX_PER_USER_HOUR = _num("MAX_PER_USER_HOUR", 30)     # сообщений в час на человека
+MAX_SINGLE = _num("MAX_SINGLE", 3)            # больше подходящих за раз — одна сводка
+LOT_COOLDOWN = _num("LOT_COOLDOWN", 600)      # с — повтор по тому же лоту не раньше
+CHAT_GAP = _num("CHAT_GAP", 1.0)              # с — пауза между сообщениями одному человеку
+DIP_REPEAT = _num("DIP_REPEAT", 6 * 3600)     # с — Floor drop не повторяет тот же провал раньше
+
+# ── правила инструментов (watch_match.py) ────────────────────────────────────
+RARE_MAX_PCT = _num("RARE_MAX_PCT", 3.0)      # Rares: «редкая» модель — реже стольких %
+RARE_UNDER = _num("RARE_UNDER", Decimal("0.20"))   # Rares: дешевле других лотов своей модели хотя бы на
+MODEL_MIN_LOTS = _num("MODEL_MIN_LOTS", 3)    # Under model: лотов модели в продаже не меньше
+BLACK_MIN_LOTS = _num("BLACK_MIN_LOTS", 3)    # Black hunter: других лотов на том же фоне не меньше
+SMALL_NUMBERS = _num("SMALL_NUMBERS", 1000)   # Numbers: «#1–#100» только если есть номера больше
+
+# ── комиссии маркетов: сколько продавец получает с видимой цены (Arbitrage) ──
+FEE_GETGEMS = _num("FEE_GETGEMS", Decimal("0.98"))        # 2 % удерживает GetGems
+FEE_MRKT = _num("FEE_MRKT", 1 / Decimal("1.02"))          # MRKT прибавляет 2 % к цене покупателя
+FEE_PORTALS = _num("FEE_PORTALS", Decimal("0.98"))        # 2 % удерживает Portals
+FEE_TELEGRAM = _num("FEE_TELEGRAM", Decimal("0.90"))      # маркет Telegram — 10 %

@@ -18,6 +18,7 @@ from filters import backdrop_floors, model_floors
 from models import NFTListing, Marketplace
 from config.settings import settings
 import logging
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 log = logging.getLogger("Orchestrator")
 
 if settings.FRAGMENT_PROXY:
@@ -40,7 +41,7 @@ MEM_MAX_COLLECTIONS = 6
 # Фоновых полных загрузок (подогрев, слежка) одновременно — не больше стольких (13.12.2026, шаг 5).
 # Раньше после перезапуска грузилось 8 коллекций разом: они делили потолок фона в лимите GetGems
 # и все ползли по 5+ минут; по очереди каждая готова за минуту-две. Загрузки людей — без очереди.
-BG_LOADS = 2
+BG_LOADS = tuning.BG_LOADS
 # пределы времени Fragment и Telegram — у их источников (sources.py)
 
 

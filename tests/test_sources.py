@@ -92,3 +92,19 @@ def test_verify_goes_through_the_source(monkeypatch, make_listing):
     a = lot(make_listing, "m1", "8", market=Marketplace.MRKT)
     ok, failed, later = asyncio.run(watcher._verify(W(), [a], LotIndex([a]), {}))
     assert asked == ["m1"] and [x.nft_address for x in ok] == ["m1"] and not failed and not later
+
+
+def test_tuning_knobs_come_from_env(monkeypatch):
+    """п.10: «ручку» можно поменять строкой в .env (OW_<имя>), мусор — значение по умолчанию."""
+    from decimal import Decimal
+    from config import tuning
+    monkeypatch.setenv("OW_GG_BG_CAP", "260")
+    monkeypatch.setenv("OW_FEE_TELEGRAM", "0,95")
+    monkeypatch.setenv("OW_TICK", "abc")
+    assert tuning._num("GG_BG_CAP", 250) == 260
+    assert tuning._num("FEE_TELEGRAM", Decimal("0.90")) == Decimal("0.95")
+    assert tuning._num("TICK", 5) == 5
+    assert tuning._num("NOT_SET", 7) == 7
+    import net
+    import watch_match
+    assert net.GG_BG_CAP == tuning.GG_BG_CAP and watch_match.SELL_NET["Telegram"] == tuning.FEE_TELEGRAM

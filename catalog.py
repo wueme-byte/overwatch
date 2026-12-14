@@ -10,6 +10,7 @@ from common import internal_error, orchestrator, redis
 from config.settings import settings
 from fetchers.getgems import fetch_gift_collections, split_twins
 from orchestrator import COLLECTIONS_CACHE_KEY
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("api")
 
@@ -17,8 +18,8 @@ log = logging.getLogger("api")
 # (Myth Masks ~140 запросов). 13.12.2026 (п.7 списка улучшений): один адрес запускает не больше
 # COLD_PER_IP разных таких коллекций за COLD_WINDOW секунд. Человек столько не открывает, а скрипт,
 # перебирающий коллекции, упрётся в предел. Уже загруженные коллекции не ограничены.
-COLD_PER_IP = 10
-COLD_WINDOW = 300
+COLD_PER_IP = tuning.COLD_PER_IP
+COLD_WINDOW = tuning.COLD_WINDOW
 client_ip: ContextVar[str] = ContextVar("client_ip", default="")
 
 

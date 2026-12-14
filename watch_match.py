@@ -35,6 +35,7 @@ from decimal import Decimal
 
 from filters import apply_filters
 from models import NFTListing
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 BLACKS = ["Black", "Onyx Black"]   # Black hunter: фоны по умолчанию
 TOP_N = 300           # у слежки смотрим столько самых дешёвых подходящих лотов
@@ -45,14 +46,14 @@ TOP_N = 300           # у слежки смотрим столько самых
 # подарков нет), маркет Telegram — 10% (скрин пользователя; Дуров 26.11 объявлял 2% для
 # торговли в блокчейне — увидим 2% в приложении, поменять здесь). Fragment — не место продажи:
 # подарки там в основном лежат на кошельках, флор слишком тонкий; покупать там можно.
-SELL_NET = {"GetGems": Decimal("0.98"), "MRKT": 1 / Decimal("1.02"),
-            "Portals": Decimal("0.98"), "Telegram": Decimal("0.90")}
-RARE_MAX_PCT = 3.0    # Rares: «редкая» модель — реже 3 % (решение владельца 13.12; было 1 %) (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
+SELL_NET = {"GetGems": tuning.FEE_GETGEMS, "MRKT": tuning.FEE_MRKT,
+            "Portals": tuning.FEE_PORTALS, "Telegram": tuning.FEE_TELEGRAM}
+RARE_MAX_PCT = tuning.RARE_MAX_PCT   # Rares: «редкая» модель — реже 3 % (решение владельца 13.12; было 1 %) (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
                       # 36 моделей из 50; у Intelligence Cups — 16.7 % и 33.3 %)
-RARE_UNDER = Decimal("0.20")    # Rares: дешевле других лотов своей модели хотя бы на 20 %
-MODEL_MIN_LOTS = 3    # Under model: столько лотов модели в продаже нужно, чтобы её флор что-то значил
-BLACK_MIN_LOTS = 3    # Black hunter: столько других чёрных лотов в продаже нужно для сравнения
-SMALL_NUMBERS = 1000  # Numbers: «#1–#100» — только если в коллекции есть номера больше этого
+RARE_UNDER = tuning.RARE_UNDER   # Rares: дешевле других лотов своей модели хотя бы на 20 %
+MODEL_MIN_LOTS = tuning.MODEL_MIN_LOTS   # Under model: столько лотов модели в продаже нужно, чтобы её флор что-то значил
+BLACK_MIN_LOTS = tuning.BLACK_MIN_LOTS   # Black hunter: столько других чёрных лотов в продаже нужно для сравнения
+SMALL_NUMBERS = tuning.SMALL_NUMBERS   # Numbers: «#1–#100» — только если в коллекции есть номера больше этого
 ARB_MODEL_LOTS = 3    # флор модели на маркете продажи — только если её там хотя бы столько,
                       # иначе флор всей коллекции там (он ниже — оценка осторожнее)
 

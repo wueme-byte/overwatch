@@ -40,10 +40,11 @@ import aiohttp
 
 import net
 from models import Marketplace, NFTListing
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Events")
 
-EVENTS_EVERY = 15             # с — опрос ленты
+EVENTS_EVERY = tuning.EVENTS_EVERY   # с — опрос ленты
 PAGE = 100                    # событий за запрос (больше GetGems не отдаёт)
 MAX_PAGES = 10                # страниц за один опрос (всплеск); остальное — в следующий раз
 TYPES = ("putUpForSale", "cancelSale", "sold", "burn")   # transfer и mint лотов не меняют

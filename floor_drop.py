@@ -16,10 +16,11 @@ from watch_match import LotIndex
 from alert_compose import _buttons, _card_lot, _num
 import alert_send
 from alert_send import MAX_PER_USER_HOUR, MAX_PER_WATCH_HOUR
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
 
-DIP_REPEAT = 6 * 3600        # Floor drop: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
+DIP_REPEAT = tuning.DIP_REPEAT   # Floor drop: повтор не раньше, чем через 6 ч, если флор не упал ещё глубже
 _floors: dict[str, list[tuple[float, Decimal]]] = {}   # коллекция → [(время, флор)] за сутки (Floor drop; копия — в базе, floor_points)
 
 

@@ -25,13 +25,14 @@ from jobs import start_once
 from live import hidden_set, is_hidden
 from models import Marketplace, NFTListing
 from watch_match import LotIndex, matching
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
 
-FAST_EVERY = 10              # с — коллекция, за которой следит быстрый инструмент (шаг 12)   # с; здесь — защита первой страницы от двойного запроса подряд
+FAST_EVERY = tuning.FAST_EVERY   # с — коллекция, за которой следит быстрый инструмент (шаг 12)   # с; здесь — защита первой страницы от двойного запроса подряд
 _fp_last: dict[str, float] = {}      # коллекция → когда брали её первую страницу
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
-DETAILS_PER_MIN = 10                 # новых лотов из ленты дозапрашиваем (/nft: модель, фон, картинка) в минуту
+DETAILS_PER_MIN = tuning.DETAILS_PER_MIN   # новых лотов из ленты дозапрашиваем (/nft: модель, фон, картинка) в минуту
 DETAILS_MAX = 3000                   # их помним (адрес → лот без цены; цену даёт событие)
 _details_at: list[float] = []
 _details: OrderedDict[str, NFTListing | None] = OrderedDict()

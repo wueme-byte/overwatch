@@ -63,22 +63,23 @@ from watch_lots import (FAST_EVERY, GG_SIDE, _apply_events, _details, _first_pag
                         _fp_lots, _lot_details, _lots, _refresh, _refresh_due, _refreshing, _sizes,
                         _telegram, cheapest_now)
 from weekly import KYIV, TOOL_NAMES, WEEKLY_AT, _week_lines, weekly_report  # noqa: F401
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
 
-TICK = 5                     # с — как часто смотрим, каким коллекциям пора на проверку
-SLOW_EVERY = 30              # с — обычная коллекция
+TICK = tuning.TICK   # с — как часто смотрим, каким коллекциям пора на проверку
+SLOW_EVERY = tuning.SLOW_EVERY   # с — обычная коллекция
 FAST_TOOLS = {"sniper", "model", "black", "rares", "numbers", "arb"}   # где решают секунды; список меняется здесь
-FP_PER_5MIN = 120            # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
-MAX_SINGLE = 3               # больше подходящих за раз — одно сообщение-сводка
+FP_PER_5MIN = tuning.FP_PER_5MIN   # запросов первой страницы за 5 мин на ВСЕ коллекции (лимит GG общий)
+MAX_SINGLE = tuning.MAX_SINGLE   # больше подходящих за раз — одно сообщение-сводка
 MIN_DROP_PCT = Decimal("0.02")    # повтор по лоту — если подешевел хотя бы на 2 %…
 MIN_DROP_TON = Decimal("0.1")     # …и хотя бы на 0.1 TON
-LOT_COOLDOWN = 600                # …и прошло 10 минут с прошлого сообщения о нём
-VERIFY_PER_MIN = 20               # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
+LOT_COOLDOWN = tuning.LOT_COOLDOWN   # …и прошло 10 минут с прошлого сообщения о нём
+VERIFY_PER_MIN = tuning.VERIFY_PER_MIN   # проверок лотов (/nft) в минуту на всех — бережём лимит GetGems
 VERIFIED = sources.checked_markets()   # их лоты проверяем перед отправкой (GetGems, MRKT, Portals — sources.py)
-TG_FRESH = 300                    # с — лот маркета Telegram пишем, только если ответ маркета не старше (13.12)
+TG_FRESH = tuning.TG_FRESH   # с — лот маркета Telegram пишем, только если ответ маркета не старше (13.12)
 PARALLEL = 3                      # коллекций одновременно
-COLLECTION_TIMEOUT = 25           # с на одну коллекцию — медленная не держит остальных (её загрузка
+COLLECTION_TIMEOUT = tuning.COLLECTION_TIMEOUT   # с на одну коллекцию — медленная не держит остальных (её загрузка
                                   # продолжается в фоне, в следующий проход она уже готова)
 
 _checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли

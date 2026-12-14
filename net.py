@@ -33,6 +33,7 @@ from collections import deque
 import aiohttp
 
 from config.settings import settings
+from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 GETGEMS_API = "https://api.getgems.io/public-api/v1"
 BROWSER_UA = {"User-Agent": "Mozilla/5.0"}
@@ -68,11 +69,11 @@ async def close() -> None:
 
 
 # --- общий учёт запросов к GetGems -------------------------------------------------------
-GG_WINDOW = 300      # окно лимита GetGems, с
-GG_USER_CAP = 380    # люди: почти весь лимит (небольшой запас на неточность нашего окна)
-GG_WATCH_CAP = 280   # слежка останавливается здесь — 100 запросов за окно всегда остаются людям
-GG_BG_CAP = 250      # фон останавливается здесь — слежке сверх него остаётся 30
-GG_BG_PAUSE = 60     # после 429 фон молчит столько секунд
+GG_WINDOW = tuning.GG_WINDOW   # окно лимита GetGems, с
+GG_USER_CAP = tuning.GG_USER_CAP   # люди: почти весь лимит (небольшой запас на неточность нашего окна)
+GG_WATCH_CAP = tuning.GG_WATCH_CAP   # слежка останавливается здесь — 100 запросов за окно всегда остаются людям
+GG_BG_CAP = tuning.GG_BG_CAP   # фон останавливается здесь — слежке сверх него остаётся 30
+GG_BG_PAUSE = tuning.GG_BG_PAUSE   # после 429 фон молчит столько секунд
 
 # True — запрос делает фоновая задача. Ставится один раз в начале её цикла
 # (warm_loop, floor_loop) и сам переходит во все её вложенные задачи.
