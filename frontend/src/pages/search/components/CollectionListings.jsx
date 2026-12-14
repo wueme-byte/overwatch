@@ -184,7 +184,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
     onPointerDown: e => { pointer.onPointerDown(e); targetHandlers.onPointerDown(e) },
     onPointerUp: e => { pointer.onPointerUp(e); targetHandlers.onPointerUp(e) },
     onPointerCancel: e => { pointer.onPointerCancel(e); targetHandlers.onPointerCancel(e) },
-    onScroll: pointer.onScroll,
+    onScroll: e => { pointer.onScroll(e); targetHandlers.onScroll(e) },
   }
 
   // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
