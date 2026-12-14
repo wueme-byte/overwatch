@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from alertcard import _logo, _rgb, _spaced, _spaced_len, chakra, gift_image, mono
+from alertcard import _logo, _rgb, _spaced, _spaced_len, alt_ref, chakra, gift_image, mono
 
 PALETTE = ["#34e07a", "#a78bfa", "#38bdf8", "#ffb547", "#f472b6", "#2dd4bf", "#f87171", "#facc15"]  # как fmt.js
 GREEN = (52, 224, 122)
@@ -30,6 +30,7 @@ class Slice:
     value: float
     count: int
     image: Image.Image | None = None
+    bg: str | None = None            # цвет фона подарка (центр) — подложка под картинку модели
 
 
 @dataclass
@@ -97,11 +98,14 @@ def _ring(img: Image.Image, cx: int, cy: int, R: int, W: int, slices: list[Slice
         placed.append(ang)
         rad = math.radians(ang)
         x, y = cx + R * math.cos(rad), cy + R * math.sin(rad)
-        g = s.image.convert("RGB").resize((t, t), Image.LANCZOS)
+        # картинка модели — с прозрачностью: кладём на цвет фона подарка, как в Portfolio
+        tile = Image.new("RGBA", (t, t), (*_rgb(s.bg), 255) if s.bg else (8, 10, 12, 255))
+        g = s.image.convert("RGBA").resize((round(t * .82), round(t * .82)), Image.LANCZOS)
+        tile.alpha_composite(g, ((t - g.width) // 2, (t - g.height) // 2))
         m = Image.new("L", (t, t), 0)
         ImageDraw.Draw(m).ellipse((0, 0, t - 1, t - 1), fill=255)
         d.ellipse((x - t / 2 - 7, y - t / 2 - 7, x + t / 2 + 7, y + t / 2 + 7), fill=(8, 10, 12, 255), outline=(*col, 255), width=4)
-        img.paste(g, (round(x - t / 2), round(y - t / 2)), m)
+        img.paste(tile.convert("RGB"), (round(x - t / 2), round(y - t / 2)), m)
 
 
 def _center(img, d, cx, cy, p: Portfolio, big: int):
@@ -172,20 +176,25 @@ async def from_hq(data: dict, username: str) -> Portfolio:
     """Портфель для карточки из ответа hq.get_hq: куски по коллекциям (как fmt.collectionSlices),
     дорогие первыми; сверх MAX_SLICES — одним куском «other». Картинка куска — самый дорогой подарок."""
     by: dict[str, Slice] = {}
-    top: dict[str, str] = {}
+    top: dict[str, dict] = {}
     for g in data.get("gifts", []):
         k = g.get("collection") or g.get("title") or "?"
         s = by.setdefault(k, Slice(k, 0.0, 0))
         s.value += g.get("floor_ton") or 0
         s.count += 1
-        top.setdefault(k, g.get("image"))          # gifts уже отсортированы — первый самый дорогой
+        top.setdefault(k, g)                      # gifts уже отсортированы — первый самый дорогой
     slices = sorted(by.values(), key=lambda s: -s.value)
     if len(slices) > MAX_SLICES:
         rest = slices[MAX_SLICES - 1:]
         slices = [*slices[:MAX_SLICES - 1], Slice("other", sum(s.value for s in rest), sum(s.count for s in rest))]
-    images = await asyncio.gather(*(gift_image(top.get(s.name)) for s in slices[:7]), return_exceptions=True)
+    # картинка: модель подарка (cdn.changes.tg), не вышло — превью со страницы t.me (alertcard.alt_ref);
+    # Fragment нашему серверу отвечает 403
+    def ref(g: dict | None) -> str | None:
+        return alt_ref(f"{g.get('title')} #{g.get('number')}", g.get("model")) if g else None
+    images = await asyncio.gather(*(gift_image(ref(top.get(s.name))) for s in slices[:7]), return_exceptions=True)
     for s, im in zip(slices, images, strict=False):
         s.image = None if isinstance(im, BaseException) else im
+        s.bg = (top.get(s.name) or {}).get("center")
     total = data.get("total_ton") or 0
     rate = data.get("ton_usd")
     ch = data.get("change") or {}
