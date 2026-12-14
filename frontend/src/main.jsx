@@ -8,6 +8,7 @@ import App from './App.jsx'
 import { trackVisit } from './api/visit'
 import { watchAppActive } from './lib/appActive'
 import { syncFromCloud } from './api/savedSearch'
+import { syncPrefsFromCloud } from './lib/cloudPrefs'
 
 if (window.Telegram?.WebApp) {
   window.Telegram.WebApp.ready()
@@ -24,6 +25,7 @@ if (window.Telegram?.WebApp) {
 watchAppActive()   // свёрнуто или скрыто — анимации и опросы на паузе (lib/appActive.js)
 trackVisit('open')
 syncFromCloud()   // сохранённый поиск с другого устройства (api/savedSearch.js)
+syncPrefsFromCloud(['ow:eq:on', 'ow:eq:cfg'])   // инструменты и их настройки (lib/cloudPrefs.js, п.12)
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

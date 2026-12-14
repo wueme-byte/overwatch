@@ -15,6 +15,7 @@ import EmptyConsole from './EmptyConsole'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
 import { FAILED, notify } from '../../lib/notify'
+import { loadPref, savePref } from '../../lib/cloudPrefs'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -25,15 +26,19 @@ const AMBER = '#ffb547'
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const STORE = 'ow:eq:on'
 
-const CFG = 'ow:eq:cfg'        // настройки инструментов (ToolConfig) — пока только в браузере
+const CFG = 'ow:eq:cfg'        // настройки инструментов (ToolConfig)
+// 13.12 (п.12): оба — в облаке Telegram, на всех устройствах человека (lib/cloudPrefs.js)
+// ключи синхронизирует main.jsx (syncPrefsFromCloud)
 
 function loadOn() {
-  try { return new Set(JSON.parse(localStorage.getItem(STORE)) || []) } catch { return new Set() }
+  const v = loadPref(STORE, [])
+  return new Set(Array.isArray(v) ? v : [])
 }
 function loadCfg() {
-  try { return JSON.parse(localStorage.getItem(CFG)) || {} } catch { return {} }
+  const v = loadPref(CFG, {})
+  return v && typeof v === 'object' ? v : {}
 }
-const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* приватный режим */ } }
+const save = savePref
 
 export default function Equipment() {
   const navigate = useNavigate()
