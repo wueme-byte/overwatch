@@ -6,10 +6,10 @@ import portalsLogo from '../assets/markets/portals.png'
 import telegramLogo from '../assets/markets/telegram.svg'
 
 export const SELL_MARKETS = [
-  { id: 'Telegram', name: 'Telegram', logo: telegramLogo,
+  { id: 'Telegram', name: 'Telegram', tag: 'OFFICIAL', logo: telegramLogo,
     url: gift => `https://t.me/nft/${gift.slug}` },
-  { id: 'Portals', name: 'Portals', logo: portalsLogo,
+  { id: 'Portals', name: 'Portals', tag: 'MARKET', logo: portalsLogo,
     url: () => 'https://t.me/portals/market' },
-  { id: 'MRKT', name: 'MRKT', logo: mrktLogo,
+  { id: 'MRKT', name: 'MRKT', tag: 'MARKET', logo: mrktLogo,
     url: () => 'https://t.me/mrkt/app' },
 ]
