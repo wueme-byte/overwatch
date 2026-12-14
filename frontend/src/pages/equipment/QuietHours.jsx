@@ -5,7 +5,7 @@ import { FAILED, notify } from '../../lib/notify'
 
 // Тихие часы (14.12.2026, шаг 10): ночью сообщения слежек без звука, утром одна сводка «за ночь».
 // Маленький значок с луной в шапке Equipment, справа от стрелки «назад» (владелец: строка в списке
-// мешала); включены — рядом часы «23–08». Тап — шторка: включить, с какого часа и до какого.
+// мешала): только луна — включены тихие часы, она яркая и светится. Тап — шторка: включить, с какого часа и до какого.
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const hh = h => `${String(h).padStart(2, '0')}:00`
@@ -26,7 +26,6 @@ export default function QuietHours() {
       <button className={`eq-qh${on ? ' on' : ''}`} onClick={() => setOpen(true)}
         aria-label={on ? `Quiet hours ${hh(p.quiet_from)}–${hh(p.quiet_to)}` : 'Quiet hours: off'}>
         <span aria-hidden="true">🌙</span>
-        {on && <b>{String(p.quiet_from).padStart(2, '0')}–{String(p.quiet_to).padStart(2, '0')}</b>}
       </button>
       {open && <QuietSheet p={p} onClose={() => setOpen(false)} onSaved={r => { setP(r); setOpen(false) }} />}
     </>
