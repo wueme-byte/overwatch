@@ -391,7 +391,7 @@
 .hqt-card.mrkt .hqt-cap b { color: #fed70d; }
 
 /* ── слежек нет: приглашение в Equipment (14.12, OverwatchInvite.jsx) — в янтарных цветах Equipment ── */
-.hqi {
+.hqw {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%;
   margin-top: 10px; padding: 20px 16px 16px; cursor: pointer; color: inherit; font: inherit; text-align: center; overflow: hidden;
   background: repeating-linear-gradient(0deg, rgba(255,181,71,.03) 0 1px, transparent 1px 4px),
@@ -400,36 +400,36 @@
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
   -webkit-tap-highlight-color: transparent;
 }
-.hqi:active { background-color: rgba(255,181,71,.08); }
-.hqi svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.hqi-txt { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.hqi-txt b { font: 700 15px 'Chakra Petch', sans-serif; letter-spacing: .14em; color: #ffb547; text-shadow: 0 0 14px rgba(255,181,71,.45); }
-.hqi-txt > span { max-width: 300px; font: 500 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #b5a58c; }
-.hqi-cta {
+.hqw:active { background-color: rgba(255,181,71,.08); }
+.hqw svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hqw-txt { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.hqw-txt b { font: 700 15px 'Chakra Petch', sans-serif; letter-spacing: .14em; color: #ffb547; text-shadow: 0 0 14px rgba(255,181,71,.45); }
+.hqw-txt > span { max-width: 300px; font: 500 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #b5a58c; }
+.hqw-cta {
   position: relative; overflow: hidden; width: 100%; padding: 13px 0; border-radius: 8px;
   font: 700 14px 'Chakra Petch', sans-serif; letter-spacing: .16em; color: #1a0f00;
   background: linear-gradient(180deg, #ffd08a, #ffb547 45%, #e8901a); box-shadow: 0 0 24px rgba(255,181,71,.35), inset 0 -3px 0 rgba(0,0,0,.2);
-  animation: hqi-pulse 2.4s ease-in-out infinite;
+  animation: hqw-pulse 2.4s ease-in-out infinite;
 }
-.hqi-cta::after {
+.hqw-cta::after {
   content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%);
-  transform: translateX(-100%); animation: hqi-shine 3.6s ease-in-out infinite;
+  transform: translateX(-100%); animation: hqw-shine 3.6s ease-in-out infinite;
 }
-@keyframes hqi-pulse { 50% { box-shadow: 0 0 36px rgba(255,181,71,.6), inset 0 -3px 0 rgba(0,0,0,.2); } }
-@keyframes hqi-shine { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+@keyframes hqw-pulse { 50% { box-shadow: 0 0 36px rgba(255,181,71,.6), inset 0 -3px 0 rgba(0,0,0,.2); } }
+@keyframes hqw-shine { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
 
 /* веер карт инструментов — раскрывается при появлении, потом карты по очереди «вздыхают» */
-.hqi-fan { position: relative; width: 100%; height: 128px; }
-.hqi-card {
+.hqw-fan { position: relative; width: 100%; height: 128px; }
+.hqw-card {
   position: absolute; left: 50%; bottom: 22px; width: 56px; height: 84px; margin-left: -28px; border-radius: 10px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--c); background: linear-gradient(170deg, color-mix(in srgb, var(--c) 22%, #14100a), #0d0905 75%);
   border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
   box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 14px color-mix(in srgb, var(--c) 25%, transparent), inset 0 1px 0 rgba(255,255,255,.12);
   transform-origin: 50% 100%; transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r));
-  animation: hqi-deal .7s var(--d) backwards cubic-bezier(.2,.9,.3,1.2), hqi-breathe 3.5s calc(1s + var(--d) * 4) ease-in-out infinite;
+  animation: hqw-deal .7s var(--d) backwards cubic-bezier(.2,.9,.3,1.2), hqw-breathe 3.5s calc(1s + var(--d) * 4) ease-in-out infinite;
 }
-.hqi-card svg { width: 24px; height: 24px; filter: drop-shadow(0 0 6px var(--c)); }
-.hqi-card b { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; }
-@keyframes hqi-deal { from { transform: translateX(0) translateY(30px) rotate(0); opacity: 0; } }
-@keyframes hqi-breathe { 0%, 70%, 100% { transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r)); } 80% { transform: translateX(var(--x)) translateY(calc(var(--y) - 14px)) rotate(var(--r)); } }
+.hqw-card svg { width: 24px; height: 24px; filter: drop-shadow(0 0 6px var(--c)); }
+.hqw-card b { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; }
+@keyframes hqw-deal { from { transform: translateX(0) translateY(30px) rotate(0); opacity: 0; } }
+@keyframes hqw-breathe { 0%, 70%, 100% { transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r)); } 80% { transform: translateX(var(--x)) translateY(calc(var(--y) - 14px)) rotate(var(--r)); } }
