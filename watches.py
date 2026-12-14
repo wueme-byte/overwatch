@@ -266,6 +266,20 @@ def remember(watch_id: int, seen: dict[str, float], sent: dict[str, float], now:
             con.execute("UPDATE watches SET checked_at = ? WHERE id = ?", (now, watch_id))
 
 
+def mute_lot(watch_id: int, user_id: int, addr: str, now: float | None = None, path: str | None = None) -> bool:
+    """«Не интересно» под сообщением (шаг 9, 14.12.2026): об этом лоте слежка больше не пишет, даже
+    если он подешевеет. Как будто о нём писали по цене 0 — дешевле уже не станет (watcher.candidates)."""
+    now = now or time.time()
+    with _connect(path) as con:
+        if not con.execute("SELECT 1 FROM watches WHERE id = ? AND user_id = ?", (watch_id, user_id)).fetchone():
+            return False
+        con.execute(
+            "INSERT INTO watch_lots (watch_id, addr, seen_at, sent_price, sent_at) VALUES (?, ?, ?, 0, ?) "
+            "ON CONFLICT(watch_id, addr) DO UPDATE SET sent_price = 0, sent_at = excluded.sent_at",
+            (watch_id, addr, now, now))
+        return True
+
+
 def log_message(user_id: int, watch_id: int, now: float | None = None, path: str | None = None) -> None:
     with _connect(path) as con:
         con.execute("INSERT INTO watch_msgs (user_id, watch_id, t) VALUES (?, ?, ?)", (user_id, watch_id, now or time.time()))
@@ -282,13 +296,15 @@ def messages_last_hour(user_id: int, watch_id: int, now: float | None = None, pa
 
 def prune(now: float | None = None, path: str | None = None) -> None:
     """Забыть лоты, которых не видно 7 дней, журнал сообщений старше суток, историю старше 30 дней,
-    флор старше FLOOR_KEEP."""
+    флор старше FLOOR_KEEP, лоты для кнопок под сообщениями (meta «lot:…», шаг 9) старше 7 дней."""
     now = now or time.time()
     with _connect(path) as con:
         con.execute("DELETE FROM watch_lots WHERE seen_at < ?", (now - KEEP_LOTS,))
         con.execute("DELETE FROM watch_msgs WHERE t < ?", (now - 86400,))
         con.execute("DELETE FROM watch_hits WHERE t < ?", (now - 30 * 86400,))
         con.execute("DELETE FROM floor_points WHERE t < ?", (now - FLOOR_KEEP,))
+        con.execute("DELETE FROM meta WHERE key LIKE 'lot:%' AND CAST(json_extract(value, '$.t') AS REAL) < ?",
+                    (now - KEEP_LOTS,))
 
 
 # ── история флора для Floor drop (12.12) ─────────────────────────────────

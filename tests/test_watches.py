@@ -658,3 +658,17 @@ def test_busy_collections_get_more_of_the_first_page_budget():
     assert all(iv[n] <= watcher.MAX_CHECK_EVERY for n in many)
     # бюджет не превышен: запросов за 5 минут не больше FP_PER_5MIN
     assert sum(300 / t for t in iv.values()) <= watcher.FP_PER_5MIN + 1e-6
+
+
+def test_lot_buttons_mute_and_target(tmp_path, monkeypatch, make_listing):
+    """Шаг 9 (14.12): «Не интересно» — о лоте больше не пишем; «TARGET» — цель на этот подарок, одна."""
+    from bot import watch_buttons as wb
+    monkeypatch.setattr(watches, "DB_PATH", str(tmp_path / "b.db"))
+    w = watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "price", 12.0)
+    assert watches.mute_lot(w["id"], 7, "a") and not watches.mute_lot(w["id"], 8, "a")       # чужую слежку не тронуть
+    found = [lot(make_listing, "a", "5")]
+    assert watcher.candidates(w, found, watches.lots_of(w["id"]), False, 0.0) == []           # подешевел — всё равно молчим
+    info = {"addr": "a", "name": "Myth Mask #7", "collection": "Myth Masks", "model": "Pink Crush", "backdrop": None}
+    assert wb._target_for(7, info, "ru") == "targeted"
+    assert wb._target_for(7, info, "ru") == "targeted"                                        # второй раз — та же цель
+    assert [x["tool"] for x in watches.of_user(7)].count("target") == 1

@@ -11,10 +11,11 @@ import aiohttp
 
 import alertcard
 import net
+import watches
 from config.settings import settings
 from models import NFTListing
 from watch_match import LotIndex
-from alert_compose import CardSpec, _buttons, _caption, _card_spec
+from alert_compose import CardSpec, _buttons, _caption, _card_spec, lot_ref
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
@@ -115,6 +116,15 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
+    if single and single.nft_address:
+        # кнопкам «TARGET» / «Не интересно» (бот, bot/watch_buttons.py) нужно знать, что это за лот;
+        # не вышло запомнить — сообщение всё равно уходит (кнопка тогда скажет «лот уже не найти»)
+        try:
+            await asyncio.to_thread(watches.meta_set, f"lot:{lot_ref(single.nft_address)}", json.dumps({
+                "addr": single.nft_address, "name": single.name, "collection": w["collection"], "model": single.model,
+                "backdrop": single.attributes.get("Backdrop"), "t": time.time()}, ensure_ascii=False))
+        except Exception as e:
+            log.warning(f"лот для кнопок {w.get('id')}: {type(e).__name__}")
     caption = _caption(w, lots, idx, checked, also)
     try:
         spec = _card_spec(w, lots, idx)

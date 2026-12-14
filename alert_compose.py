@@ -5,6 +5,7 @@
 import hashlib
 import html
 import logging
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -89,11 +90,20 @@ def _open_url(w: dict, lot: NFTListing) -> str:
     return url
 
 
+def lot_ref(addr: str) -> str:
+    """Короткая ссылка на лот для кнопки «TARGET» (в callback_data Telegram — до 64 байт)."""
+    return hashlib.sha1(addr.encode()).hexdigest()[:12]
+
+
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
     lang = w.get("lang")
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=f"w{w['id']}")}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
+    # шаг 9 (14.12): под лотом — взять его в TARGET или больше о нём не писать (не у самих целей и не у Floor drop)
+    if lot and lot.nft_address and w.get("tool") not in ("target", "dip"):
+        rows.append([{"text": t(lang, "btn_target"), "callback_data": f"w:t:{w['id']}:{lot_ref(lot.nft_address)}"},
+                     {"text": t(lang, "btn_mute"), "callback_data": f"w:x:{w['id']}:{lot_ref(lot.nft_address)}"}])
     rows.append([{"text": t(lang, "btn_pause"), "callback_data": f"w:p:{w['id']}"},
                  {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"}])
     return {"inline_keyboard": rows}
@@ -131,6 +141,9 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
+        listed = lot.attributes.get("listed_at")
+        if listed and 0 < time.time() - listed < 900:     # шаг 9: как быстро нашли (время выставления — из ленты)
+            blocks.append(f"⚡ {t(lang, 'fast', n=max(1, round(time.time() - listed)))}")
         if also:            # лот нашли и другие слежки человека (шаг 4): одно сообщение вместо нескольких
             names = " · ".join(f"{alertcard.tool_of(x)[2]} {alertcard.tool_of(x)[0]}" for x in also)
             blocks.append(f"<b>{t(lang, 'also', list=names)}</b>")

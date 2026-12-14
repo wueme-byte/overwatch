@@ -151,7 +151,8 @@ async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]
         by_name[base.name] = addr
         by_addr[addr] = replace(base, uid=f"getgems:{addr}", price_ton=price, price_nano=int(price * 10**9),
                                 price_usd=None, currency="TON", marketplace=Marketplace.GETGEMS,
-                                listing_url=f"https://getgems.io/nft/{addr}", fetched_at=ts / 1000)
+                                listing_url=f"https://getgems.io/nft/{addr}", fetched_at=ts / 1000,
+                                attributes={**base.attributes, "listed_at": ts / 1000})   # для «нашли через N с» (шаг 9)
 
 
 async def _refresh(name: str, every: float) -> None:
