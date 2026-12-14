@@ -1,0 +1,100 @@
+/* TARGET в Search (14.12.2026): прицел при долгом нажатии, уголки захвата, шторка, подсказка.
+   Цвет инструмента — красный #ff4d5e. */
+.tg-cards [data-addr] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* уголки: общие для прицела (сходятся) и для захваченной карточки (стоят) */
+.tg-c { position: absolute; width: 18px; height: 18px; border: 2.5px solid #ff4d5e; filter: drop-shadow(0 0 4px rgba(255,77,94,.7)); }
+.tg-c.a { top: -5px; left: -5px; border-right: 0; border-bottom: 0; border-radius: 7px 0 0 0; }
+.tg-c.b { top: -5px; right: -5px; border-left: 0; border-bottom: 0; border-radius: 0 7px 0 0; }
+.tg-c.c { bottom: -5px; left: -5px; border-right: 0; border-top: 0; border-radius: 0 0 0 7px; }
+.tg-c.d { bottom: -5px; right: -5px; border-left: 0; border-top: 0; border-radius: 0 0 7px 0; }
+
+.tg-ret { position: absolute; z-index: 30; pointer-events: none; }
+.tg-ret .tg-c { animation: tg-in var(--hold) cubic-bezier(.3,.7,.3,1) both; }
+.tg-ret .tg-c.a { --dx: -26px; --dy: -22px; } .tg-ret .tg-c.b { --dx: 26px; --dy: -22px; }
+.tg-ret .tg-c.c { --dx: -26px; --dy: 22px; }  .tg-ret .tg-c.d { --dx: 26px; --dy: 22px; }
+@keyframes tg-in { from { transform: translate(var(--dx), var(--dy)); opacity: 0; } 30% { opacity: 1; } }
+.tg-ring {
+  position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  border: 2px solid #ff4d5e; box-shadow: 0 0 18px rgba(255,77,94,.5), inset 0 0 18px rgba(255,77,94,.25);
+  animation: tg-ring var(--hold) cubic-bezier(.3,.7,.3,1) both;
+}
+.tg-ring::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: 1.5px dashed #ff4d5e; animation: tg-spin 1s linear infinite; }
+@keyframes tg-ring { from { transform: scale(2.4); opacity: 0; } to { transform: scale(.5); opacity: .9; } }
+@keyframes tg-spin { to { transform: rotate(1turn); } }
+/* карточка под пальцем чуть вдавливается и краснеет */
+.tg-cards [data-addr].tg-pressing > a { transform: scale(.975); transition: transform var(--hold, .48s) ease, box-shadow .3s; box-shadow: 0 0 0 1px rgba(255,77,94,.5), 0 0 26px rgba(255,77,94,.35) !important; }
+
+/* захваченная карточка */
+.tg-lock { position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(255,77,94,.55), 0 0 22px rgba(255,77,94,.22); }
+.tg-tag {
+  position: absolute; top: -9px; left: 14px; padding: 2px 7px; border-radius: 5px;
+  font: 800 9px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; color: #1a0005; background: #ff4d5e;
+  box-shadow: 0 0 10px rgba(255,77,94,.6);
+}
+.tg-lock.fresh { animation: tg-flash .6s ease-out; }
+.tg-lock.fresh .tg-c { animation: tg-snap .35s cubic-bezier(.2,.9,.3,1.6); }
+@keyframes tg-flash { 0% { background: rgba(255,77,94,.35); } 100% { background: transparent; } }
+@keyframes tg-snap { from { transform: scale(1.6); } }
+
+/* шторка */
+.tg-sheet-wrap { position: fixed; inset: 0; z-index: 40; }
+.tg-veil { position: absolute; inset: 0; border: 0; background: rgba(0,0,0,.62); }
+.tg-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 90svh; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 24px 24px 0 0; background: #130d12; border-top: 1.5px solid rgba(255,77,94,.6);
+  box-shadow: 0 -12px 44px rgba(255,77,94,.22);
+  padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
+  color: #fff; font-family: Manrope, system-ui, sans-serif; animation: tg-up .28s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes tg-up { from { transform: translateY(100%); } }
+.tg-grab { align-self: center; width: 40px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+.tg-head { display: flex; align-items: center; gap: 12px; }
+.tg-pic { width: 58px; height: 58px; border-radius: 14px; overflow: hidden; flex: none; box-shadow: 0 0 0 1.5px #ff4d5e, 0 0 18px rgba(255,77,94,.4); }
+.tg-pic img { width: 100%; height: 100%; object-fit: cover; }
+.tg-head-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tg-kicker { font: 800 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .24em; color: #ff4d5e; }
+.tg-head-t b { font-size: 19px; font-weight: 800; }
+.tg-head-t small { font-size: 12.5px; color: rgba(255,255,255,.55); }
+.tg-now { display: flex; align-items: baseline; gap: 6px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.tg-now-l { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: rgba(255,255,255,.45); margin-right: 4px; }
+.tg-now b { font-size: 22px; font-weight: 800; }
+.tg-cur { font-size: 12px; color: rgba(255,255,255,.5); }
+.tg-label { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; color: rgba(255,255,255,.45); margin-top: 2px; }
+.tg-opts { display: flex; flex-direction: column; gap: 7px; }
+.tg-opt { border-radius: 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); transition: border-color .15s, background .15s; }
+.tg-opt.on { border-color: rgba(255,77,94,.45); background: rgba(255,77,94,.07); }
+.tg-opt > button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 13px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tg-box { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 2px solid rgba(255,77,94,.7); display: grid; place-items: center; font: 800 12px/1 Manrope, sans-serif; font-style: normal; color: #1a0005; }
+.tg-opt.on .tg-box { background: #ff4d5e; border-color: #ff4d5e; }
+.tg-opt b { display: block; font-size: 14.5px; font-weight: 700; }
+.tg-opt small { display: block; font-size: 12px; color: rgba(255,255,255,.5); margin-top: 1px; }
+.tg-under { display: flex; align-items: center; gap: 7px; margin: -2px 13px 11px 45px; font-size: 12px; color: rgba(255,255,255,.55); }
+.tg-under input {
+  width: 78px; height: 32px; padding: 0 9px; border-radius: 9px; border: 1px solid rgba(255,77,94,.45); background: rgba(0,0,0,.3);
+  color: #fff; font: 700 14px Manrope, sans-serif; outline: none; user-select: text; -webkit-user-select: text;
+}
+.tg-go {
+  height: 54px; border-radius: 16px; border: 0; cursor: pointer; margin-top: 4px;
+  font: 800 16px 'Chakra Petch', Manrope, sans-serif; letter-spacing: .2em; color: #1a0005;
+  background: linear-gradient(180deg, #ff7381, #e0283d); box-shadow: 0 0 28px rgba(255,77,94,.45), inset 0 -3px 0 rgba(0,0,0,.2);
+}
+.tg-go:disabled { opacity: .45; }
+.tg-foot { text-align: center; font-size: 11px; color: rgba(255,255,255,.4); }
+
+/* подсказка один раз */
+.tg-hint {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; margin-bottom: 2px; cursor: pointer; text-align: left;
+  border-radius: 14px; border: 1px solid rgba(255,77,94,.4); background: linear-gradient(90deg, rgba(255,77,94,.14), rgba(255,77,94,.03));
+  color: #fff; font: inherit; animation: tg-hint-in .4s ease-out;
+}
+@keyframes tg-hint-in { from { opacity: 0; transform: translateY(-6px); } }
+.tg-hint-finger { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; color: #ff4d5e; }
+.tg-hint-finger svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; animation: tg-press 1.8s ease-in-out infinite; }
+.tg-hint-finger i { position: absolute; left: 50%; top: 22%; width: 12px; height: 12px; margin-left: -8px; border-radius: 50%; border: 2px solid #ff4d5e; animation: tg-ping 1.8s ease-out infinite; }
+@keyframes tg-press { 0%, 100% { transform: translateY(0); } 30%, 70% { transform: translateY(3px) scale(.94); } }
+@keyframes tg-ping { 0%, 25% { transform: scale(.4); opacity: 0; } 40% { opacity: 1; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+.tg-hint-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tg-hint-txt b { font-size: 14px; font-weight: 700; } .tg-hint-txt em { font-style: normal; color: #ff4d5e; font-family: 'JetBrains Mono', monospace; letter-spacing: .08em; }
+.tg-hint-txt small { font-size: 12px; color: rgba(255,255,255,.5); }
+.tg-hint-x { color: rgba(255,255,255,.35); font-size: 13px; padding: 4px; }

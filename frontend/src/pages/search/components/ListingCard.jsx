@@ -10,6 +10,7 @@ import { backdropCss } from '../../../lib/backdropColors'
 import ModelIcon from './ModelIcon'
 import gramLogo from '../../../assets/markets/gram.png'
 import { trackClick } from '../../../api/visit'
+import TargetCorners from './target/TargetCorners'
 
 // отступ глазика от левого края карточки (px); слева от него — модель + редкость
 const EYE_LEFT = 122
@@ -21,13 +22,15 @@ const EYE_SIZE = 24, EYE_HIT_X = 6, EYE_HIT_Y = 8
 // на слабом телефоне перерисовка всех 15 карточек на каждое изменение давала рывки).
 // fate: 'burned' | 'sold' | 'gone' | 'moved' — лот пропал: играем анимацию, потом onFateDone(адрес).
 // entering — карточка добралась снизу после пропажи другой.
-export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone }) {
+export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone, targeted }) {
   const { hostRef, priceRef } = useCardFx({ item, isBest, fate, entering, onFateDone })
   const market = MARKETS[item.marketplace] || MARKETS.GetGems
   const bg = isBest ? BEST_BG : tintBg(market.rgb)
 
   return (
     <div ref={hostRef} data-addr={item.nft_address} style={{ position: 'relative', flexShrink: 0 }}>
+      {/* TARGET (14.12): захваченный лот — в красных уголках */}
+      {targeted && <TargetCorners fresh={targeted === 'fresh'} />}
       <a
         // ссылка приходит с маркетплейса: в href пускаем только https (защита от javascript:)
         href={/^https:\/\//i.test(item.listing_url || '') ? item.listing_url : undefined}
@@ -245,6 +248,7 @@ function CardEye({ item, modelIcons, onEye }) {
     }}>
       <a
         href={giftUrl}
+        data-no-target
         onClick={() => onEye?.(item)}
         aria-label={`Показать подарок ${item.name}`}
         style={{

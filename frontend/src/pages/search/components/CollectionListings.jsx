@@ -12,6 +12,14 @@ import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
 import WatchBar from './collection/WatchBar'
 import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListStates'
+import { useTargetPress } from './target/useTargetPress'
+import TargetReticle from './target/TargetReticle'
+import TargetSheet from './target/TargetSheet'
+import TargetHint from './target/TargetHint'
+import './target/target.css'
+
+// TARGET (14.12.2026): пока сервер не готов — только в разработке
+const TARGET_ON = import.meta.env.DEV
 
 // Экран коллекции: данные, фильтры, живое сгорание и добор снизу.
 // Вёрстка шапки, списков фильтров и состояний — в ./collection/ (В8).
@@ -114,6 +122,27 @@ export default function CollectionListings({ col, onBack }) {
 
   const retry = () => { setDone({ key: null, error: null }); setReloadTick(t => t + 1) }
 
+  // TARGET: долгое нажатие на карточку → прицел → шторка «что ловить» (components/target)
+  const [targetItem, setTargetItem] = useState(null)
+  const [targeted, setTargeted] = useState(() => new Map())     // имя подарка → только что захвачен
+  const { press, handlers: targetHandlers } = useTargetPress({
+    enabled: TARGET_ON,
+    onLock: addr => { const it = (items || []).find(x => x.nft_address === addr); if (it) setTargetItem(it) },
+  })
+  useEffect(() => {
+    const el = press?.el
+    if (!el) return
+    el.classList.add('tg-pressing')
+    return () => el.classList.remove('tg-pressing')
+  }, [press])
+  const listHandlers = {
+    ...targetHandlers,
+    onPointerDown: e => { pointer.onPointerDown(e); targetHandlers.onPointerDown(e) },
+    onPointerUp: e => { pointer.onPointerUp(e); targetHandlers.onPointerUp(e) },
+    onPointerCancel: e => { pointer.onPointerCancel(e); targetHandlers.onPointerCancel(e) },
+    onScroll: pointer.onScroll,
+  }
+
   // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
   const openModel = open => setRadarOpen(open)
   const openColor = open => { setBackdropOpen(open); if (!open) setBackdropQuery('') }
@@ -209,16 +238,19 @@ export default function CollectionListings({ col, onBack }) {
       {/* ── список ── */}
       <div
         ref={scrollRef}
-        // палец на экране / прокрутка — переезды карточек ждут (MoveQueue)
-        {...pointer}
+        // палец на экране / прокрутка — переезды карточек ждут (MoveQueue); долгое нажатие — TARGET
+        {...listHandlers}
+        className="tg-cards"
         style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 32px', position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
       >
         {loading && <LoadingTerminal />}
+        {TARGET_ON && press?.el && <TargetReticle el={press.el} />}
 
         {error && <LoadError onRetry={retry} />}
 
         {items && !loading && (
           <>
+            {TARGET_ON && items.length > 1 && <TargetHint />}
             {items.length === 0 ? <EmptyList /> : (
               items.map((item, i) => (
                 <ListingCard
@@ -232,6 +264,7 @@ export default function CollectionListings({ col, onBack }) {
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}
                   onFateDone={onFateDone}
+                  targeted={targeted.has(item.name) ? (targeted.get(item.name) ? 'fresh' : 'on') : null}
                 />
               ))
             )}
@@ -244,6 +277,16 @@ export default function CollectionListings({ col, onBack }) {
       {/* «Следить» за этим поиском — кнопка внизу (collection/WatchBar.jsx) */}
       <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon}
         hidden={!items || loading || !!error} />
+
+      {targetItem && (
+        <TargetSheet item={targetItem} count={0} onClose={() => setTargetItem(null)}
+          onLock={async () => {
+            // прототип: пока без сервера — только отметка на экране
+            setTargeted(m => new Map(m).set(targetItem.name, true))
+            setTargetItem(null)
+            setTimeout(() => setTargeted(m => new Map(m).set(targetItem.name, false)), 700)
+          }} />
+      )}
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg) } }
