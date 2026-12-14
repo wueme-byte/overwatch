@@ -7,7 +7,7 @@ import { notify } from '../lib/notify'
 
 // Ссылка из сообщения бота «Open in Overwatch»: t.me/…?startapp=<метка>. Telegram отдаёт метку в
 // initDataUnsafe.start_param; обрабатываем один раз при запуске.
-//   l<ref> — сообщение о лоте (14.12.2026): Search на этом лоте — его коллекция, модель и фон,
+//   l<ref> — сообщение о лоте (14.12.2026): Search на этом лоте — его коллекция и модель,
 //            список прокручен к нему, карточка подсвечена (CollectionListings, state.focus);
 //   w<id>  — сообщение без лота (Floor drop): Search на поиске этой слежки.
 let handled = false
@@ -23,7 +23,8 @@ export default function StartParam() {
       apiFetch(`/lot/${lotRef[1]}`)
         .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then(lot => {
-          saveFilters(lot.collection, lot.model ? [lot.model] : [], lot.backdrop ? [lot.backdrop] : [])
+          // 14.12 (владелец): только модель, без фона — видно лот среди всех лотов своей модели
+          saveFilters(lot.collection, lot.model ? [lot.model] : [], [])
           setLast(lot.collection)
           navigate('/search', { state: { focus: lot.addr, focusCol: lot.collection } })
         })

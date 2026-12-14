@@ -130,7 +130,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
     if (!focus || focusDone.current || !items || loading) return
     focusDone.current = true
     const el = scrollRef.current?.querySelector(`[data-addr="${CSS.escape(focus)}"]`)
-    if (!el) { notify('This lot is already gone — here are others like it'); return }
+    if (!el) { notify('This lot isn’t on this page — it may be sold already'); return }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     el.classList.add('focus-lot')
     setTimeout(() => el.classList.remove('focus-lot'), 3200)
