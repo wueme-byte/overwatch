@@ -252,10 +252,6 @@
 .hqt-btn.buy { background: #4ade80; color: #04140a; box-shadow: 0 0 22px rgba(74,222,128,.28), inset 0 -3px 0 rgba(0,0,0,.18); }
 .hqt-btn.sell { background: #f05252; color: #1a0303; box-shadow: 0 0 22px rgba(240,82,82,.26), inset 0 -3px 0 rgba(0,0,0,.2); }
 .hqt-btn.no { background: rgba(255,255,255,.04); color: #a3acb8; border: 1px solid rgba(167,139,250,.25); }
-.hqt-btn.yes {
-  background: linear-gradient(180deg, #a78bfa, #7c3aed); color: #fff;
-  box-shadow: 0 0 24px rgba(139,92,246,.45), inset 0 1px 0 rgba(255,255,255,.25), inset 0 -3px 0 rgba(0,0,0,.2);
-}
 .hqt-btn.wide { width: 100%; margin-top: 14px; height: 44px; font-size: 14px; }
 
 /* окна BUY / SELL — по центру, фиолетовые, как остальной Overwatch */
@@ -272,15 +268,20 @@
   transform: scale(.92); opacity: 0; transition: transform .22s cubic-bezier(.2,.9,.3,1.2), opacity .18s;
 }
 .hqt-veil.on .hqt-sheet { transform: none; opacity: 1; }
+/* подтверждение BUY — снизу экрана, тёмное, как в первом варианте (утверждено 14.12) */
+.hqt-veil.low { align-items: flex-end; padding: 0; }
+.hqt-sheet.buy {
+  max-width: 480px; text-align: left; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  background: #0c0f14; border: 0; border-top: 1px solid rgba(52,224,122,.35); border-radius: 18px 18px 0 0; box-shadow: none;
+  transform: translateY(100%); opacity: 1; transition: transform .25s cubic-bezier(.2,.8,.2,1);
+}
+.hqt-sheet.buy .hqt-q { margin: 10px 0 16px; color: #d6dbe2; }
+.hqt-sheet.buy .hqt-btn.no { background: #1a1f27; border-color: #2a313c; }
 .hqt-tag {
   display: inline-block; padding: 4px 12px; border-radius: 999px; font: 700 11px 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: .22em; color: #4ade80; background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.35);
 }
 .hqt-tag.sell { color: #f87171; background: rgba(240,82,82,.1); border-color: rgba(240,82,82,.35); }
-.hqt-gift {
-  display: block; width: 88px; height: 88px; margin: 16px auto 4px; border-radius: 20px; object-fit: cover;
-  box-shadow: 0 0 0 1px rgba(167,139,250,.4), 0 0 30px rgba(139,92,246,.4);
-}
 .hqt-q { margin: 12px 0 18px; font: 500 16px/1.4 'Chakra Petch', sans-serif; color: #c9c3e0; }
 .hqt-q b { color: #fff; }
 .hqt-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

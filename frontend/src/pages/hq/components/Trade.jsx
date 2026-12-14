@@ -36,15 +36,14 @@ export default function Trade({ slice, gifts }) {
         <button className="hqt-btn sell" onClick={() => { haptic('medium'); setAsk('sell') }}>SELL</button>
       </div>
 
-      <div className={`hqt-veil${ask ? ' on' : ''}`} onClick={() => setAsk(null)} aria-hidden={!ask}>
+      <div className={`hqt-veil${ask ? ' on' : ''}${ask === 'buy' ? ' low' : ''}`} onClick={() => setAsk(null)} aria-hidden={!ask}>
         <div className={`hqt-sheet ${ask || ''}`} onClick={e => e.stopPropagation()} role="dialog">
           {ask === 'buy' && <>
-            <span className="hqt-tag">BUY</span>
-            <img className="hqt-gift" src={slice.top.image} alt="" />
+            <span className="hq-lb">BUY</span>
             <p className="hqt-q">Find <b>{what}</b> on the markets?</p>
             <div className="hqt-yn">
               <button className="hqt-btn no" onClick={() => setAsk(null)}>NO</button>
-              <button className="hqt-btn yes" onClick={buy}>YES</button>
+              <button className="hqt-btn buy" onClick={buy}>YES</button>
             </div>
           </>}
           {ask === 'sell' && <>
