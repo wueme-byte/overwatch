@@ -1,12 +1,13 @@
 #!/bin/sh
-# Ежедневная резервная копия данных на диске: история флора (history.py → data/history.db)
-# и статистика посетителей (stats.py → data/stats.db, с 10.12.2026).
+# Ежедневная резервная копия данных на диске: история флора (history.py → data/history.db),
+# статистика посетителей (stats.py → data/stats.db, с 10.12.2026) и слежки людей с их памятью
+# и историей срабатываний (watches.py → data/watches.db, с 14.12.2026 — раньше её не копировали).
 #
 # Две копии:
 #   1. на сервере: /root/backups/history/<имя>-ГГГГ-ММ-ДД.db.gz, последние KEEP дней —
 #      если файл испортился или код записал мусор, можно вернуться на нужный день;
-#   2. вне сервера: приватный GitHub wueme-byte/overwatch-backups, файлы history.db.gz и
-#      stats.db.gz — на случай потери сервера. Там всегда ОДИН коммит с последними копиями
+#   2. вне сервера: приватный GitHub wueme-byte/overwatch-backups, файлы history.db.gz,
+#      stats.db.gz и watches.db.gz — на случай потери сервера. Там всегда ОДИН коммит с последними копиями
 #      (ветка перезаписывается), иначе репозиторий рос бы на полную копию каждый день.
 #      Пушит ключ /root/.ssh/overwatch_backup (deploy key только этого репозитория).
 #
@@ -19,6 +20,7 @@
 #   gunzip -c /root/backups/history/history-ГГГГ-ММ-ДД.db.gz > data/history.db   # или history.db.gz из GitHub
 #   chown 1000:1000 data/history.db && docker compose start api bot
 #   (stats.db — так же: stats-ГГГГ-ММ-ДД.db.gz → data/stats.db)
+#   (watches.db — так же, но остановить и watcher: docker compose stop api bot watcher)
 set -eu
 
 DATA=/root/overwatch/data
@@ -32,7 +34,7 @@ mkdir -p "$DIR"
 
 # 1. целая копия каждой базы + сжатие; базы ещё нет (stats.db до первого запуска) — пропускаем
 saved=""
-for name in history stats; do
+for name in history stats watches; do
   src="$DATA/$name.db"
   [ -f "$src" ] || continue
   snap="$DIR/$name-$day.db"
@@ -57,7 +59,7 @@ for name in $saved; do
   cp "$DIR/$name-$day.db.gz" "$name.db.gz"
   git add "$name.db.gz"
 done
-printf 'Overwatch: последние копии истории флора и статистики (%s UTC).\nВосстановление — см. ops/backup-history.sh в репозитории overwatch.\n' "$day" > README.md
+printf 'Overwatch: последние копии истории флора, статистики и слежек (%s UTC).\nВосстановление — см. ops/backup-history.sh в репозитории overwatch.\n' "$day" > README.md
 git add README.md
 git -c user.name="overwatch-backup" -c user.email="backup@overwatch.local" commit -q -m "backup $day"
 git push -q -f "$REMOTE" main
