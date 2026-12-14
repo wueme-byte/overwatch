@@ -11,6 +11,7 @@ import aiohttp
 
 import alertcard
 import net
+import quiet
 import watches
 from config.settings import settings
 from models import NFTListing
@@ -25,7 +26,16 @@ MAX_PER_USER_HOUR = tuning.MAX_PER_USER_HOUR   # сообщений в час н
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 
 
+async def _quiet(payload: dict) -> dict:
+    """Тихие часы человека (quiet.py, шаг 10): сообщение уходит без звука."""
+    if "chat_id" in payload and "disable_notification" not in payload and await quiet.silent(payload["chat_id"]):
+        return {**payload, "disable_notification": True}
+    return payload
+
+
 async def _bot(method: str, payload: dict) -> dict:
+    if method in ("sendMessage", "sendPhoto"):
+        payload = await _quiet(payload)
     url = TG_API.format(token=settings.BOT_TOKEN, method=method)
     async with net.session().post(url, json=payload) as resp:
         return await resp.json(content_type=None)
@@ -33,6 +43,7 @@ async def _bot(method: str, payload: dict) -> dict:
 
 async def _bot_photo(payload: dict, image: bytes) -> dict:
     """sendPhoto с картинкой из памяти (карточка alertcard): multipart, поля — как у _bot."""
+    payload = await _quiet(payload)
     form = aiohttp.FormData()
     for k, v in payload.items():
         form.add_field(k, json.dumps(v) if isinstance(v, (dict, list)) else str(v))

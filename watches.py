@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS watch_hits (
 );
 CREATE INDEX IF NOT EXISTS watch_hits_user ON watch_hits(user_id, t);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+-- настройки человека (14.12, шаг 10): тихие часы по его времени (quiet.py)
+CREATE TABLE IF NOT EXISTS user_prefs (
+    user_id   INTEGER PRIMARY KEY,
+    quiet_on  INTEGER NOT NULL DEFAULT 0,
+    quiet_from INTEGER NOT NULL DEFAULT 23,   -- час начала тишины, по времени человека
+    quiet_to  INTEGER NOT NULL DEFAULT 8,     -- час конца
+    tz_min    INTEGER NOT NULL DEFAULT 0      -- его часовой пояс: минут к UTC (Киев зимой +120)
+);
 -- отправленные сообщения — для потолка в час
 CREATE TABLE IF NOT EXISTS watch_msgs (user_id INTEGER NOT NULL, watch_id INTEGER NOT NULL, t REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS watch_msgs_user ON watch_msgs(user_id, t);
@@ -278,6 +286,39 @@ def mute_lot(watch_id: int, user_id: int, addr: str, now: float | None = None, p
             "ON CONFLICT(watch_id, addr) DO UPDATE SET sent_price = 0, sent_at = excluded.sent_at",
             (watch_id, addr, now, now))
         return True
+
+
+def prefs_of(user_id: int, path: str | None = None) -> dict:
+    """Настройки человека; нет записи — тихие часы выключены (23–8)."""
+    with _connect(path) as con:
+        r = con.execute("SELECT * FROM user_prefs WHERE user_id = ?", (user_id,)).fetchone()
+    return dict(r) if r else {"user_id": user_id, "quiet_on": 0, "quiet_from": 23, "quiet_to": 8, "tz_min": 0}
+
+
+def set_prefs(user_id: int, quiet_on: bool, quiet_from: int, quiet_to: int, tz_min: int, path: str | None = None) -> dict:
+    with _connect(path) as con:
+        con.execute(
+            "INSERT INTO user_prefs (user_id, quiet_on, quiet_from, quiet_to, tz_min) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET quiet_on = excluded.quiet_on, quiet_from = excluded.quiet_from, "
+            "quiet_to = excluded.quiet_to, tz_min = excluded.tz_min",
+            (user_id, int(quiet_on), quiet_from % 24, quiet_to % 24, max(-720, min(840, tz_min))))
+    return prefs_of(user_id, path)
+
+
+def quiet_users(path: str | None = None) -> list[dict]:
+    """Все, у кого включены тихие часы (для утренней сводки)."""
+    with _connect(path) as con:
+        return [dict(r) for r in con.execute("SELECT * FROM user_prefs WHERE quiet_on = 1").fetchall()]
+
+
+def hits_between(user_id: int, since: float, until: float, path: str | None = None) -> list[dict]:
+    """Срабатывания человека за отрезок времени, по порядку — для утренней сводки."""
+    with _connect(path) as con:
+        rows = con.execute(
+            "SELECT h.name, h.price, h.market, h.url, h.t, w.tool FROM watch_hits h LEFT JOIN watches w "
+            "ON w.id = h.watch_id WHERE h.user_id = ? AND h.t >= ? AND h.t < ? ORDER BY h.t",
+            (user_id, since, until)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def log_message(user_id: int, watch_id: int, now: float | None = None, path: str | None = None) -> None:

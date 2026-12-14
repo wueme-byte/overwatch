@@ -50,6 +50,7 @@ from decimal import Decimal
 import net
 import sources
 import target_watch
+import quiet
 import watches
 import events
 from events import WAKE_KEY
@@ -467,7 +468,7 @@ async def watch_loop() -> None:
             log.info(f"история флора из базы: {n} коллекций")
     except Exception as e:
         log.warning(f"история флора: {type(e).__name__}: {e!r}")
-    last_prune = 0.0
+    last_prune = last_morning = 0.0
     while True:
         t0 = time.monotonic()
         try:
@@ -480,11 +481,22 @@ async def watch_loop() -> None:
             r = await weekly_report()
             if r:
                 log.info(f"недельный отчёт: {r} человек")
+            if t0 - last_morning > 60:          # утренние сводки после тихих часов (quiet.py, шаг 10)
+                last_morning = t0
+                m = await quiet.morning(_morning_send)
+                if m:
+                    log.info(f"утренняя сводка: {m} человек")
         except asyncio.CancelledError:
             raise
         except Exception as e:
             log.warning(f"проход: {type(e).__name__}: {e!r}")
         await _nap(TICK - (time.monotonic() - t0))
+
+
+async def _morning_send(chat_id: int, text: str) -> bool:
+    r = await _bot("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                                   "link_preview_options": {"is_disabled": True}, "disable_notification": False})
+    return bool(r.get("ok"))
 
 
 async def _nap(seconds: float) -> None:

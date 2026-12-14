@@ -14,6 +14,7 @@ import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
+import QuietHours from './QuietHours'
 import { FAILED, notify } from '../../lib/notify'
 import { loadPref, savePref } from '../../lib/cloudPrefs'
 
@@ -198,6 +199,9 @@ export default function Equipment() {
           <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
         </button>
+
+        {/* тихие часы (14.12, шаг 10): ночью без звука, утром сводка */}
+        <QuietHours />
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         {!empty && <Watches items={watchItems} setItems={setWatchItems} />}

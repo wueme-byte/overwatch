@@ -9,6 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
+        "night_title": "Found overnight: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Not interested", "muted": "OK — this lot won't come again", "targeted": "TARGET locked — I'll report every move of this gift", "target_full": "You already have 5 overwatches — remove one in Equipment", "fast": "found {n} s after listing", "gone_lot": "This lot is no longer known",
         "also": "Also matches: {list}",
         "tg_drop": "Price cut: {was} → {now} {cur} ({pct})", "tg_rise": "Price up: {was} → {now} {cur} ({pct})", "tg_move": "Moved: {a} → {b} · {now} {cur}", "tg_sold": "Sold for {p} {cur} — we keep watching it", "tg_sold_np": "Sold — we keep watching it", "tg_gone": "Taken off sale — we keep watching it", "tg_back": "Back on sale: {now} {cur} on {m} (was {was})", "tg_burned": "Burned — the target is removed", "tgc_drop": "price cut from {was} {cur}", "tgc_rise": "price up from {was} {cur}", "tgc_move": "{a} → {b}", "tgc_sold": "sold", "tgc_gone": "taken off sale", "tgc_back": "back on sale", "tgc_burned": "burned",
@@ -28,6 +29,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
+        "night_title": "За ночь нашли: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Не интересно", "muted": "Понял — об этом лоте больше не пишу", "targeted": "TARGET взят — сообщу о каждом движении этого подарка", "target_full": "У тебя уже 5 слежек — убери одну в Equipment", "fast": "нашли через {n} с после выставления", "gone_lot": "Этот лот уже не найти",
         "also": "Подходит и под: {list}",
         "tg_drop": "Подешевел: {was} → {now} {cur} ({pct})", "tg_rise": "Подорожал: {was} → {now} {cur} ({pct})", "tg_move": "Переехал: {a} → {b} · {now} {cur}", "tg_sold": "Продан за {p} {cur} — следим дальше", "tg_sold_np": "Продан — следим дальше", "tg_gone": "Снят с продажи — следим дальше", "tg_back": "Снова в продаже: {now} {cur} на {m} (было {was})", "tg_burned": "Сожжён — цель снята", "tgc_drop": "дешевле, чем было: {was} {cur}", "tgc_rise": "дороже, чем было: {was} {cur}", "tgc_move": "{a} → {b}", "tgc_sold": "продан", "tgc_gone": "снят с продажи", "tgc_back": "снова в продаже", "tgc_burned": "сожжён",
@@ -47,6 +49,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: за неделю ничего не подошло",
     },
     "zh": {
+        "night_title": "夜间：{n} 个发现",
         "btn_target": "🔴 TARGET", "btn_mute": "不感兴趣", "muted": "好的——不再推送此拍品", "targeted": "已锁定 TARGET——将报告这件礼物的每个动向", "target_full": "你已有 5 个监控——请在 Equipment 中删除一个", "fast": "上架后 {n} 秒发现", "gone_lot": "找不到此拍品了",
         "also": "也符合：{list}",
         "tg_drop": "降价：{was} → {now} {cur}（{pct}）", "tg_rise": "涨价：{was} → {now} {cur}（{pct}）", "tg_move": "换市场：{a} → {b} · {now} {cur}", "tg_sold": "已售出 {p} {cur} — 继续关注", "tg_sold_np": "已售出 — 继续关注", "tg_gone": "已下架 — 继续关注", "tg_back": "重新上架：{m} {now} {cur}（之前 {was}）", "tg_burned": "已销毁 — 目标已移除",
@@ -65,6 +68,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
+        "night_title": "Gece boyunca: {n} bulgu",
         "btn_target": "🔴 TARGET", "btn_mute": "İlgilenmiyorum", "muted": "Tamam — bu lot bir daha gelmeyecek", "targeted": "TARGET kilitlendi — bu hediyenin her hareketini bildireceğim", "target_full": "Zaten 5 takibin var — Equipment’te birini kaldır", "fast": "listelendikten {n} sn sonra bulundu", "gone_lot": "Bu lot artık bulunamıyor",
         "also": "Şuna da uyuyor: {list}",
         "tg_drop": "Fiyat düştü: {was} → {now} {cur} ({pct})", "tg_rise": "Fiyat arttı: {was} → {now} {cur} ({pct})", "tg_move": "Taşındı: {a} → {b} · {now} {cur}", "tg_sold": "{p} {cur}’a satıldı — izlemeye devam", "tg_sold_np": "Satıldı — izlemeye devam", "tg_gone": "Satıştan kaldırıldı — izlemeye devam", "tg_back": "Yeniden satışta: {m} üzerinde {now} {cur} (önce {was})", "tg_burned": "Yakıldı — hedef kaldırıldı", "tgc_drop": "önce {was} {cur}", "tgc_rise": "önce {was} {cur}", "tgc_move": "{a} → {b}", "tgc_sold": "satıldı", "tgc_gone": "satıştan kaldırıldı", "tgc_back": "yeniden satışta", "tgc_burned": "yakıldı",
@@ -84,6 +88,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: bu hafta uygun ürün yok",
     },
     "ar": {
+        "night_title": "خلال الليل: {n} من الاكتشافات",
         "btn_target": "🔴 TARGET", "btn_mute": "غير مهتم", "muted": "حسنًا — لن تصلك هذه القطعة مجددًا", "targeted": "تم تثبيت TARGET — سأبلغك بكل تحرّك لهذه الهدية", "target_full": "لديك 5 مراقبات بالفعل — احذف واحدة في Equipment", "fast": "وُجدت بعد {n} ث من العرض", "gone_lot": "لم تعد هذه القطعة متاحة",
         "also": "يطابق أيضًا: {list}",
         "tg_drop": "انخفض السعر: {was} → {now} {cur} ({pct})", "tg_rise": "ارتفع السعر: {was} → {now} {cur} ({pct})", "tg_move": "انتقل: {a} → {b} · {now} {cur}", "tg_sold": "بيع بـ {p} {cur} — نواصل المتابعة", "tg_sold_np": "بيع — نواصل المتابعة", "tg_gone": "أُزيل من البيع — نواصل المتابعة", "tg_back": "عاد إلى البيع: {now} {cur} على {m} (كان {was})", "tg_burned": "احترق — أُزيل الهدف",
@@ -102,6 +107,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: لا شيء مطابق هذا الأسبوع",
     },
     "fa": {
+        "night_title": "در طول شب: {n} یافته",
         "btn_target": "🔴 TARGET", "btn_mute": "علاقه ندارم", "muted": "باشه — این لات دیگر ارسال نمی‌شود", "targeted": "TARGET قفل شد — هر حرکت این هدیه را گزارش می‌کنم", "target_full": "شما ۵ پایش دارید — یکی را در Equipment حذف کنید", "fast": "{n} ثانیه پس از عرضه پیدا شد", "gone_lot": "این لات دیگر پیدا نمی‌شود",
         "also": "همچنین مطابق: {list}",
         "tg_drop": "ارزان شد: {was} → {now} {cur} ({pct})", "tg_rise": "گران شد: {was} → {now} {cur} ({pct})", "tg_move": "جابه‌جا شد: {a} → {b} · {now} {cur}", "tg_sold": "به {p} {cur} فروخته شد — پیگیری ادامه دارد", "tg_sold_np": "فروخته شد — پیگیری ادامه دارد", "tg_gone": "از فروش برداشته شد — پیگیری ادامه دارد", "tg_back": "دوباره در فروش: {now} {cur} در {m} (قبلاً {was})", "tg_burned": "سوزانده شد — هدف حذف شد",

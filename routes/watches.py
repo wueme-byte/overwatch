@@ -234,6 +234,24 @@ async def create_watch(body: NewWatch):
     return w
 
 
+class QuietPrefs(Auth):
+    on: bool
+    start: int = Field(23, ge=0, le=23)       # час начала тишины, по времени человека
+    end: int = Field(8, ge=0, le=23)          # час конца
+    tz: int = Field(0, ge=-720, le=840)       # минут к UTC (приложение: -new Date().getTimezoneOffset())
+
+
+@router.post("/prefs")
+async def get_prefs(body: Auth):
+    """Настройки человека: тихие часы (quiet.py, шаг 10)."""
+    return await asyncio.to_thread(watches.prefs_of, _user_id(body))
+
+
+@router.post("/prefs/quiet")
+async def set_quiet(body: QuietPrefs):
+    return await asyncio.to_thread(watches.set_prefs, _user_id(body), body.on, body.start, body.end, body.tz)
+
+
 @router.post("/watches/hits")
 async def hits(body: Auth):
     """Последние срабатывания человека — список «Recent hits» в Equipment (шаг 10)."""

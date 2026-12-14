@@ -78,3 +78,8 @@ export function prepareWatchSearch(w) {
   saveFilters(w.collection, keep ? w.models : [], keep || tool === 'black' ? w.backdrops : [])
   setLast(w.collection)
 }
+
+/** Тихие часы (14.12, шаг 10): { quiet_on, quiet_from, quiet_to, tz_min }. */
+export const getPrefs = () => post('/prefs')
+// tz — минут к UTC по часам телефона (Киев зимой +120)
+export const setQuiet = (on, start, end) => post('/prefs/quiet', { on, start, end, tz: -new Date().getTimezoneOffset() })
