@@ -13,6 +13,9 @@ import alertcard
 from alerts_text import t
 from models import NFTListing
 from watch_match import LotIndex, context, number_of
+import clicks
+from config import tuning
+from config.settings import settings
 
 log = logging.getLogger("Watch")
 
@@ -77,11 +80,20 @@ def _why(w: dict, ctx: dict) -> str:
     return "\n".join(parts) if w.get("tool") == "rares" else " · ".join(parts)
 
 
+def _open_url(w: dict, lot: NFTListing) -> str:
+    """«Открыть лот»: через наш сервер (clicks.go_link — считаем переход), если включено для всех
+    (tuning.CLICKS_ALL) или это владелец; иначе прямая ссылка маркета, как раньше (14.12.2026)."""
+    url = lot.listing_url
+    if (tuning.CLICKS_ALL or w.get("user_id") == settings.ADMIN_CHAT_ID) and clicks.safe_target(url):
+        return clicks.go_link(url, lot.marketplace.value, w.get("collection", ""), w.get("id", 0))
+    return url
+
+
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
     lang = w.get("lang")
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=f"w{w['id']}")}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
-    rows = [[{"text": t(lang, "btn_open"), "url": lot.listing_url, "style": "success"}, open_app] if lot else [open_app]]
+    rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
     rows.append([{"text": t(lang, "btn_pause"), "callback_data": f"w:p:{w['id']}"},
                  {"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"}])
     return {"inline_keyboard": rows}

@@ -55,6 +55,12 @@ LOT_COOLDOWN = _num("LOT_COOLDOWN", 600)      # с — повтор по том�
 CHAT_GAP = _num("CHAT_GAP", 1.0)              # с — пауза между сообщениями одному человеку
 DIP_REPEAT = _num("DIP_REPEAT", 6 * 3600)     # с — Floor drop не повторяет тот же провал раньше
 
+# ── переходы к покупке (clicks.py) ────────────────────────────────────────────
+PUBLIC_API_URL = os.getenv("OW_PUBLIC_API_URL") or "https://api.overwatchgifts.help"   # адрес API снаружи
+# 1 — кнопка «Открыть лот» во всех уведомлениях ведёт через наш сервер (считаем переходы);
+# 0 — только у владельца (ADMIN_CHAT_ID), пока не проверено на телефоне, что переход не мешает
+CLICKS_ALL = _num("CLICKS_ALL", 0)
+
 # ── правила инструментов (watch_match.py) ────────────────────────────────────
 RARE_MAX_PCT = _num("RARE_MAX_PCT", 3.0)      # Rares: «редкая» модель — реже стольких %
 RARE_UNDER = _num("RARE_UNDER", Decimal("0.20"))   # Rares: дешевле других лотов своей модели хотя бы на

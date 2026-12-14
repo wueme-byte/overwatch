@@ -17,6 +17,7 @@
 import asyncio
 import time
 
+import clicks
 import events
 import net
 import parsehealth
@@ -92,6 +93,10 @@ async def collect(redis, orchestrator) -> dict:
               "telegram": telegram_market.enabled}
 
     parsing = await parsehealth.today(redis)
+    try:
+        click_stats = await asyncio.to_thread(clicks.summary_sync)
+    except Exception:
+        click_stats = None
     warnings = parsehealth.warnings(parsing)
     for r in rows:
         if r["copy_age"] is not None and r["copy_age"] > COPY_WARN:
@@ -117,5 +122,6 @@ async def collect(redis, orchestrator) -> dict:
         "events": ev,
         "system": system,
         "parsing": parsing,
+        "clicks": click_stats,
         "warnings": warnings,
     }

@@ -9,6 +9,7 @@ import { MarketPattern, MarketBadge, BestGlow } from './CardDecor'
 import { backdropCss } from '../../../lib/backdropColors'
 import ModelIcon from './ModelIcon'
 import gramLogo from '../../../assets/markets/gram.png'
+import { trackClick } from '../../../api/visit'
 
 // отступ глазика от левого края карточки (px); слева от него — модель + редкость
 const EYE_LEFT = 122
@@ -30,6 +31,8 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
       <a
         // ссылка приходит с маркетплейса: в href пускаем только https (защита от javascript:)
         href={/^https:\/\//i.test(item.listing_url || '') ? item.listing_url : undefined}
+        // 14.12: отметка «перешёл к покупке» (api/visit.js → clicks.py); ссылка открывается как обычно
+        onClick={() => trackClick(item.marketplace, item.collection_name)}
         target="_blank"
         rel="noopener noreferrer"
         style={{

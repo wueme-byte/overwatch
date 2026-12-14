@@ -147,6 +147,19 @@ function Body({ d }) {
         </section>
       )}
 
+      {/* 14.12: переходы к покупке — сколько людей мы привели на маркеты (clicks.py) */}
+      {d.clicks && (
+        <section className="st-card st-small">
+          <span className="st-label">ПЕРЕХОДЫ К ПОКУПКЕ</span>
+          {[['сегодня', d.clicks.today], ['7 дней', d.clicks.week], ['всего', d.clicks.all]].map(([label, c]) => (
+            <span key={label} className="st-mono dim">
+              {label}: {c.total} · людей {c.people}
+              {Object.keys(c.by_market).length > 0 && ' · ' + Object.entries(c.by_market).map(([m, n]) => `${m} ${n}`).join(', ')}
+            </span>
+          ))}
+        </section>
+      )}
+
       <div className="st-foot st-mono dim">
         <span>api {d.system.api_mb} МБ</span>
         <span>watcher {d.system.watcher_mb} МБ</span>
