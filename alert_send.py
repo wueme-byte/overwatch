@@ -124,21 +124,28 @@ async def _pace(chat_id: int) -> None:
     _chat_last[chat_id] = time.monotonic()
 
 
+async def remember_lot(lot: NFTListing, collection: str) -> None:
+    """Что за лот стоит за кнопками сообщения: «TARGET» / «Не интересно» (бот, bot/watch_buttons.py) и
+    «Открыть в Overwatch» (GET /lot/<ref> → приложение открывает этот лот). Не вышло запомнить —
+    сообщение всё равно уходит (кнопки тогда скажут «лот уже не найти»)."""
+    if not lot.nft_address:
+        return
+    try:
+        await asyncio.to_thread(watches.meta_set, f"lot:{lot_ref(lot.nft_address)}", json.dumps({
+            "addr": lot.nft_address, "name": lot.name, "collection": collection, "model": lot.model,
+            "backdrop": lot.attributes.get("Backdrop"), "t": time.time()}, ensure_ascii=False))
+    except Exception as e:
+        log.warning(f"лот для кнопок {lot.name}: {type(e).__name__}")
+
+
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
                 checked: bool = False, also: list[str] | None = None) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
-    if single and single.nft_address:
-        # кнопкам «TARGET» / «Не интересно» (бот, bot/watch_buttons.py) нужно знать, что это за лот;
-        # не вышло запомнить — сообщение всё равно уходит (кнопка тогда скажет «лот уже не найти»)
-        try:
-            await asyncio.to_thread(watches.meta_set, f"lot:{lot_ref(single.nft_address)}", json.dumps({
-                "addr": single.nft_address, "name": single.name, "collection": w["collection"], "model": single.model,
-                "backdrop": single.attributes.get("Backdrop"), "t": time.time()}, ensure_ascii=False))
-        except Exception as e:
-            log.warning(f"лот для кнопок {w.get('id')}: {type(e).__name__}")
+    if single:
+        await remember_lot(single, w["collection"])
     sold = []
     if single and single.model:
         with suppress(Exception):

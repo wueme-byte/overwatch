@@ -9,6 +9,8 @@
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
 import asyncio
+import json
+import re
 import time
 from decimal import Decimal
 
@@ -250,6 +252,19 @@ async def get_prefs(body: Auth):
 @router.post("/prefs/quiet")
 async def set_quiet(body: QuietPrefs):
     return await asyncio.to_thread(watches.set_prefs, _user_id(body), body.on, body.start, body.end, body.tz)
+
+
+@router.get("/lot/{ref}")
+async def lot_by_ref(ref: str):
+    """Лот из сообщения бота (кнопка «Открыть в Overwatch», startapp=l<ref>): где его показать.
+    Только то, что и так видно в сообщении: подарок, коллекция, модель, фон, адрес лота."""
+    if not re.fullmatch(r"[0-9a-f]{12}", ref):
+        raise HTTPException(status_code=404, detail="Not found")
+    raw = await asyncio.to_thread(watches.meta_get, f"lot:{ref}")
+    if not raw:
+        raise HTTPException(status_code=404, detail="Not found")
+    d = json.loads(raw)
+    return {k: d.get(k) for k in ("addr", "name", "collection", "model", "backdrop")}
 
 
 @router.post("/watches/hits")

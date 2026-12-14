@@ -110,6 +110,8 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
     if per_watch >= MAX_PER_WATCH_HOUR or per_user >= MAX_PER_USER_HOUR:
         return True
     caption, big, what = _text(w, gift, ev, lot)
+    if lot:
+        await alert_send.remember_lot(lot, w["collection"])     # «Открыть в Overwatch» — на этот лот
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, lot), "caption": caption}
     card = None
     try:

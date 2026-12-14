@@ -92,7 +92,8 @@ export default function Search() {
   const open = selected || (lastName && collections.find(c => c.name === lastName))
   if (open) {
     // key: другая коллекция — новый экран (фильтры — сохранённые для неё, страница — первая)
-    return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'} onBack={() => {
+    return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'} focus={location.state?.focusCol === open.name ? location.state?.focus : null}
+      onBack={() => {
       setLast(null); setLastName(null); setSelected(null); setFilter('')
     }} />
   }

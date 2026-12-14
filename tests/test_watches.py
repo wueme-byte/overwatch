@@ -672,3 +672,20 @@ def test_lot_buttons_mute_and_target(tmp_path, monkeypatch, make_listing):
     assert wb._target_for(7, info, "ru") == "targeted"
     assert wb._target_for(7, info, "ru") == "targeted"                                        # второй раз — та же цель
     assert [x["tool"] for x in watches.of_user(7)].count("target") == 1
+
+
+def test_open_in_overwatch_points_at_the_lot(tmp_path, monkeypatch, make_listing):
+    """14.12: «Открыть в Overwatch» под лотом открывает сам лот (startapp=l<ref>, GET /lot/<ref>)."""
+    import alert_compose
+    monkeypatch.setattr(watches, "DB_PATH", str(tmp_path / "l.db"))
+    a = lot(make_listing, "a", "5")
+    kb = alert_compose._buttons({**W(), "lang": "en"}, a)["inline_keyboard"]
+    ref = alert_compose.lot_ref("a")
+    assert kb[0][1]["url"].startswith("https://t.me/") and f"startapp=l{ref}" in kb[0][1]["url"]
+    assert f"startapp=w{W()['id']}" in alert_compose._buttons({**W(), "lang": "en"}, None)["inline_keyboard"][0][0]["url"]
+    import alert_send
+    asyncio.run(alert_send.remember_lot(a, "Myth Masks"))
+    got = asyncio.run(route.lot_by_ref(ref))
+    assert got["addr"] == "a" and got["collection"] == "Myth Masks" and got["model"] == a.model
+    with pytest.raises(route.HTTPException):
+        asyncio.run(route.lot_by_ref("../etc"))

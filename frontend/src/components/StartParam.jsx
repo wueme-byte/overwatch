@@ -1,10 +1,15 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { apiFetch } from '../api/base'
+import { saveFilters, setLast } from '../api/savedSearch'
 import { listWatches, prepareWatchSearch } from '../api/watches'
+import { notify } from '../lib/notify'
 
-// Ссылка из сообщения бота «Open in Overwatch» (watcher.py): t.me/…?startapp=w<id>.
-// Приложение открывается сразу в Search на поиске этой слежки — с её моделями и фонами.
-// Telegram отдаёт метку в initDataUnsafe.start_param; обрабатываем один раз при запуске.
+// Ссылка из сообщения бота «Open in Overwatch»: t.me/…?startapp=<метка>. Telegram отдаёт метку в
+// initDataUnsafe.start_param; обрабатываем один раз при запуске.
+//   l<ref> — сообщение о лоте (14.12.2026): Search на этом лоте — его коллекция, модель и фон,
+//            список прокручен к нему, карточка подсвечена (CollectionListings, state.focus);
+//   w<id>  — сообщение без лота (Floor drop): Search на поиске этой слежки.
 let handled = false
 
 export default function StartParam() {
@@ -12,7 +17,20 @@ export default function StartParam() {
   useEffect(() => {
     if (handled) return
     handled = true
-    const m = /^w(\d+)$/.exec(window.Telegram?.WebApp?.initDataUnsafe?.start_param || '')
+    const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param || ''
+    const lotRef = /^l([0-9a-f]{12})$/.exec(start)
+    if (lotRef) {
+      apiFetch(`/lot/${lotRef[1]}`)
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then(lot => {
+          saveFilters(lot.collection, lot.model ? [lot.model] : [], lot.backdrop ? [lot.backdrop] : [])
+          setLast(lot.collection)
+          navigate('/search', { state: { focus: lot.addr, focusCol: lot.collection } })
+        })
+        .catch(() => notify('This lot is no longer known — open the collection in Search'))
+      return
+    }
+    const m = /^w(\d+)$/.exec(start)
     if (!m) return
     listWatches()
       .then(({ items }) => {

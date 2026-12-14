@@ -53,7 +53,7 @@ const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr,
 // чёрные фоны: у радара моделей у каждого своя галочка (11.12.2026)
 const BLACKS = ['Black', 'Onyx Black']
 
-export default function CollectionListings({ col, onBack, targetIntro = false }) {
+export default function CollectionListings({ col, onBack, targetIntro = false, focus = null }) {
   const [items, setItems]                   = useState(null)
   const [total, setTotal]                   = useState(0)
   const [page, setPage]                     = useState(1)
@@ -123,6 +123,18 @@ export default function CollectionListings({ col, onBack, targetIntro = false })
   }, [col.name, page, modelFilter, backdropFilter, reloadTick, resetLive])
 
   const retry = () => { setDone({ key: null, error: null }); setReloadTick(t => t + 1) }
+
+  // пришли из сообщения бота о лоте (StartParam, 14.12): прокрутить к нему и подсветить; лота уже нет — сказать
+  const focusDone = useRef(false)
+  useEffect(() => {
+    if (!focus || focusDone.current || !items || loading) return
+    focusDone.current = true
+    const el = scrollRef.current?.querySelector(`[data-addr="${CSS.escape(focus)}"]`)
+    if (!el) { notify('This lot is already gone — here are others like it'); return }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.add('focus-lot')
+    setTimeout(() => el.classList.remove('focus-lot'), 3200)
+  }, [focus, items, loading])
 
   // TARGET: долгое нажатие на карточку → прицел → шторка «что ловить» (components/target)
   const [targetItem, setTargetItem] = useState(null)

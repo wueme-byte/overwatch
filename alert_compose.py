@@ -97,7 +97,10 @@ def lot_ref(addr: str) -> str:
 
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
     lang = w.get("lang")
-    open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=f"w{w['id']}")}
+    # 14.12: есть лот — приложение открывается на нём самом (Search: его коллекция, модель и фон,
+    # карточка в центре и подсвечена; StartParam.jsx, startapp=l<ref>); нет — на поиске слежки
+    param = f"l{lot_ref(lot.nft_address)}" if lot and lot.nft_address else f"w{w['id']}"
+    open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param)}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
     # шаг 9 (14.12): под лотом — взять его в TARGET или больше о нём не писать (не у самих целей и не у Floor drop)

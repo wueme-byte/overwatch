@@ -100,3 +100,7 @@
 .tg-hint-x { color: rgba(255,255,255,.35); font-size: 13px; padding: 4px; }
 .tg-hint.strong { border-color: rgba(255,77,94,.75); box-shadow: 0 0 24px rgba(255,77,94,.3); animation: tg-hint-in .4s ease-out, tg-hint-glow 2s 1s ease-in-out infinite; }
 @keyframes tg-hint-glow { 50% { box-shadow: 0 0 36px rgba(255,77,94,.5); } }
+
+/* лот, открытый из сообщения бота (14.12): мягкая фиолетовая вспышка вокруг карточки */
+.tg-cards [data-addr].focus-lot > a { animation: focus-lot 1.6s ease-in-out 2; }
+@keyframes focus-lot { 0%, 100% { box-shadow: 0 0 0 0 rgba(167,139,250,0); } 50% { box-shadow: 0 0 0 3px rgba(167,139,250,.9), 0 0 28px rgba(167,139,250,.6); } }
