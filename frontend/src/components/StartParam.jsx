@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../api/base'
-import { saveFilters, setLast } from '../api/savedSearch'
 import { listWatches, prepareWatchSearch } from '../api/watches'
 import { notify } from '../lib/notify'
 
@@ -23,10 +22,9 @@ export default function StartParam() {
       apiFetch(`/lot/${lotRef[1]}`)
         .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then(lot => {
-          // 14.12 (владелец): только модель, без фона — видно лот среди всех лотов своей модели
-          saveFilters(lot.collection, lot.model ? [lot.model] : [], [])
-          setLast(lot.collection)
-          navigate('/search', { state: { focus: lot.addr, focusCol: lot.collection } })
+          // 14.12 (владелец): только модель, без фона — видно лот среди всех лотов своей модели.
+          // Это временный просмотр: сохранённый поиск человека (api/savedSearch) не трогаем
+          navigate('/search', { state: { focus: lot.addr, focusCol: lot.collection, focusModels: lot.model ? [lot.model] : [] } })
         })
         .catch(() => notify('This lot is no longer known — open the collection in Search'))
       return

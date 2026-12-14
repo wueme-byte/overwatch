@@ -89,13 +89,20 @@ export default function Search() {
 
   // пришли из Equipment ради инструмента (14.12): TARGET — в коллекции сразу подсказка «зажми лот»
   const fromTool = location.state?.tool
-  const open = selected || (lastName && collections.find(c => c.name === lastName))
+  // пришли по кнопке «Открыть в Overwatch» из сообщения о лоте (StartParam, 14.12): временный
+  // просмотр его коллекции с моделью лота — сохранённый поиск человека не трогаем
+  const link = location.state?.focusCol ? location.state : null
+  const linked = !selected && link ? collections.find(c => c.name === link.focusCol) : null
+  const open = selected || linked || (lastName && collections.find(c => c.name === lastName))
   if (open) {
     // key: другая коллекция — новый экран (фильтры — сохранённые для неё, страница — первая)
-    return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'} focus={location.state?.focusCol === open.name ? location.state?.focus : null}
+    return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'}
+      focus={open === linked ? link.focus : null}
+      view={open === linked ? { models: link.focusModels || [], backdrops: [] } : null}
       onBack={() => {
-      setLast(null); setLastName(null); setSelected(null); setFilter('')
-    }} />
+        setLast(null); setLastName(null); setSelected(null); setFilter('')
+        if (link) navigate(location.pathname, { replace: true, state: null })   // ссылка — один раз
+      }} />
   }
 
   return (

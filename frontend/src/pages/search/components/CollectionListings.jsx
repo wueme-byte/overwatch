@@ -53,7 +53,7 @@ const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr,
 // чёрные фоны: у радара моделей у каждого своя галочка (11.12.2026)
 const BLACKS = ['Black', 'Onyx Black']
 
-export default function CollectionListings({ col, onBack, targetIntro = false, focus = null }) {
+export default function CollectionListings({ col, onBack, targetIntro = false, focus = null, view = null }) {
   const [items, setItems]                   = useState(null)
   const [total, setTotal]                   = useState(0)
   const [page, setPage]                     = useState(1)
@@ -61,8 +61,11 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   const [backdrops, setBackdrops]           = useState([])
   // мультивыбор: массивы выбранных моделей/цветов; пустой массив = «все»
   // выбор помнится между запусками (api/savedSearch.js)
-  const [modelFilter, setModelFilter]       = useState(() => getFilters(col.name).models)
-  const [backdropFilter, setBackdropFilter] = useState(() => getFilters(col.name).backdrops)
+  // view — временный просмотр по ссылке из сообщения (14.12): свои фильтры, сохранённый поиск не трогаем,
+  // пока человек сам их не поменяет
+  const [modelFilter, setModelFilter]       = useState(() => (view ? view.models : getFilters(col.name).models))
+  const [backdropFilter, setBackdropFilter] = useState(() => (view ? view.backdrops : getFilters(col.name).backdrops))
+  const viewKey = useRef(view ? JSON.stringify([view.models, view.backdrops]) : null)
   const [radarOpen, setRadarOpen]           = useState(false)   // радар моделей (кнопка Model)
   const [backdropOpen, setBackdropOpen]     = useState(false)
   // текст в строке поиска внутри списков; стирается при закрытии списка
@@ -87,8 +90,12 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
 
   // счётчик: кто какую коллекцию открыл
   useEffect(() => { trackVisit('collection', col.name) }, [col.name])
-  useEffect(() => { setLast(col.name) }, [col.name])
-  useEffect(() => { saveFilters(col.name, modelFilter, backdropFilter) }, [col.name, modelFilter, backdropFilter])
+  useEffect(() => { if (!viewKey.current) setLast(col.name) }, [col.name])
+  useEffect(() => {
+    if (viewKey.current === JSON.stringify([modelFilter, backdropFilter])) return   // просмотр по ссылке — не сохраняем
+    viewKey.current = null                                                             // человек поменял сам — дальше как обычно
+    saveFilters(col.name, modelFilter, backdropFilter)
+  }, [col.name, modelFilter, backdropFilter])
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
