@@ -41,18 +41,20 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* «поделиться» в шапке (14.12, ShareButton.jsx) */
+/* «поделиться» — правый нижний угол кольца (14.12, ShareButton.jsx) */
+.hq-ringwrap { position: relative; }
 .hq-share {
-  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; padding: 0;
-  color: #04140a; background: linear-gradient(180deg, #5cf09a, #22c564); border: 0;
-  box-shadow: 0 0 16px rgba(52,224,122,.4); -webkit-tap-highlight-color: transparent; transition: transform .1s;
-  animation: hq-share-in .5s 1.2s backwards cubic-bezier(.2,.9,.3,1.4);
+  position: absolute; right: 20px; bottom: 6px; z-index: 3;
+  display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 12px; cursor: pointer;
+  font: inherit; color: #34e07a; background: rgba(52,224,122,.08); border: 1px solid rgba(52,224,122,.5);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);   /* как плашки ниже */
+  -webkit-tap-highlight-color: transparent; transition: background .15s;
+  animation: hq-share-in .4s 1.3s backwards ease-out;
 }
-@keyframes hq-share-in { from { transform: scale(0) rotate(-40deg); } }
-.hq-share svg { margin: 1px 1px 0 0; }
-.hq-share:active { transform: scale(.94); }
-.hq-share.busy { opacity: .6; animation: hq-share-wait .8s ease-in-out infinite; }
-@keyframes hq-share-wait { 50% { transform: scale(.9); } }
+.hq-share b { font: 700 12px 'Chakra Petch', sans-serif; letter-spacing: .14em; }
+@keyframes hq-share-in { from { opacity: 0; transform: translateY(6px); } }
+.hq-share:active { background: rgba(52,224,122,.18); }
+.hq-share.busy { opacity: .55; }
 
 .hq-ringwrap { display: flex; justify-content: center; margin: 2px -20px 0; }
 .hq-extra { text-align: center; margin-top: 6px; font-size: 9px; letter-spacing: .12em; }

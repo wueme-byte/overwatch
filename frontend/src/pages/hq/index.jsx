@@ -136,7 +136,6 @@ export default function Hq() {
           </button>
           <b className="hq-cp"><Dec text="PORTFOLIO" delay={250} /></b>
           <span className="hq-un">{agent.username}</span>
-          {data && data.gifts.length > 0 && <ShareButton />}
         </div>
 
         {data ? (
@@ -154,6 +153,8 @@ export default function Hq() {
               <AssetRing size={ringSize} slices={slices} colors={colors} mode={mode} tonUsd={data.ton_usd} regular={data.regular} total={data.total_ton}
                 change={data.change} count={data.gifts.length} series={data.series}
                 selected={picked} onSelect={setPicked} />
+              {/* «поделиться» — в свободном правом нижнем углу у кольца (место выбрал владелец 14.12) */}
+              {data.gifts.length > 0 && <ShareButton />}
             </div>
             {/* выбран подарок — BUY / SELL (14.12) */}
             <Trade slice={slices.find(s => s.key === picked)} gifts={data.gifts} />
