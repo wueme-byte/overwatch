@@ -44,16 +44,14 @@
 /* «поделиться» — правый нижний угол кольца (14.12, ShareButton.jsx) */
 .hq-ringwrap { position: relative; }
 .hq-share {
-  position: absolute; right: 20px; bottom: 6px; z-index: 3;
-  display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 12px; cursor: pointer;
-  font: inherit; color: #34e07a; background: rgba(52,224,122,.08); border: 1px solid rgba(52,224,122,.5);
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);   /* как плашки ниже */
-  -webkit-tap-highlight-color: transparent; transition: background .15s;
+  position: absolute; right: 26px; bottom: 6px; z-index: 3;
+  width: 46px; height: 46px; display: grid; place-items: center; padding: 0 0 2px; border-radius: 50%; cursor: pointer;
+  color: #34e07a; background: #000; border: 1.5px solid #34e07a; box-shadow: 0 0 14px rgba(52,224,122,.3);
+  -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
   animation: hq-share-in .4s 1.3s backwards ease-out;
 }
-.hq-share b { font: 700 12px 'Chakra Petch', sans-serif; letter-spacing: .14em; }
-@keyframes hq-share-in { from { opacity: 0; transform: translateY(6px); } }
-.hq-share:active { background: rgba(52,224,122,.18); }
+@keyframes hq-share-in { from { opacity: 0; transform: scale(.7); } }
+.hq-share:active { transform: scale(.92); background: rgba(52,224,122,.15); }
 .hq-share.busy { opacity: .55; }
 
 .hq-ringwrap { display: flex; justify-content: center; margin: 2px -20px 0; }
