@@ -108,7 +108,8 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
     return shown + (f" +{len(models) - limit}" if len(models) > limit else "")
 
 
-def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False) -> str:
+def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False,
+             also: list[str] | None = None) -> str:
     """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
     шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
     Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
@@ -130,6 +131,9 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
+        if also:            # лот нашли и другие слежки человека (шаг 4): одно сообщение вместо нескольких
+            names = " · ".join(f"{alertcard.tool_of(x)[2]} {alertcard.tool_of(x)[0]}" for x in also)
+            blocks.append(f"<b>{t(lang, 'also', list=names)}</b>")
         if checked:
             blocks.append(f"<i>✓ {t(lang, 'checked')}</i>")
         return "\n\n".join(blocks)

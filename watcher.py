@@ -217,6 +217,31 @@ class Plan:
     later: list = field(default_factory=list)
     cheapest: Decimal | None = None
     room: int = 0                     # сколько сообщений ещё можно этой слежке в этот час
+    shared: list = field(default_factory=list)   # о них пишет другая слежка этого человека (merge_by_user)
+
+
+def merge_by_user(plans: list[Plan]) -> dict[tuple[int, str], list[str]]:
+    """Шаг 4 чек-листа (14.12.2026): один лот — одно сообщение. Если лот нашли несколько слежек
+    одного человека, пишет о нём первая по очереди (plans уже отсортированы), у остальных он уходит
+    из ok в shared (они запомнят его как отправленный). → {(человек, адрес): инструменты остальных} —
+    их называем в подписи («also: UNDER MODEL · RARES»)."""
+    owner: dict[tuple[int, str], Plan] = {}
+    also: dict[tuple[int, str], list[str]] = {}
+    for plan in plans:
+        uid, tool = plan.w["user_id"], plan.w.get("tool") or "sniper"
+        keep = []
+        for lot in plan.ok:
+            key = (uid, lot.nft_address)
+            if key not in owner:
+                owner[key] = plan
+                keep.append(lot)
+                continue
+            plan.shared.append(lot)
+            first_tool = owner[key].w.get("tool") or "sniper"
+            if tool != first_tool and tool not in also.setdefault(key, []):
+                also[key].append(tool)
+        plan.ok = keep
+    return also
 
 
 async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) -> Plan:
@@ -270,6 +295,7 @@ async def _finish(plan: Plan, batches: list[list[NFTListing]], now: float) -> No
     seen = {lot.nft_address: float(lot.price_ton) for lot in plan.found if lot.nft_address not in hold}
     seen.update({lot.nft_address: float(lot.price_ton) for lot in plan.failed})
     sent = {lot.nft_address: lot for batch in batches for lot in batch}
+    sent.update({lot.nft_address: lot for lot in plan.shared})   # о нём написала другая слежка человека
     for a in sent:
         seen.pop(a, None)
     await asyncio.to_thread(watches.remember, w["id"], seen, {a: float(lot.price_ton) for a, lot in sent.items()},
@@ -336,6 +362,7 @@ async def check_once() -> int:
 
     # очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки
     plans.sort(key=lambda p: (len(p.ok) > MAX_SINGLE, len(p.ok)))
+    also = merge_by_user(plans)       # один лот — одно сообщение на человека (шаг 4)
     user_room: dict[int, int] = {}
     blocked: set[int] = set()
     sent_total = 0
@@ -358,7 +385,8 @@ async def check_once() -> int:
         done: list[list[NFTListing]] = []
         for batch in batches:
             checked = all(lot.marketplace.value in VERIFIED for lot in batch)
-            if not await _send(w, batch, plan.idx, checked):
+            extra = also.get((w["user_id"], batch[0].nft_address), []) if len(batch) == 1 else []
+            if not await _send(w, batch, plan.idx, checked, also=extra):
                 blocked.add(w["user_id"])
                 await asyncio.to_thread(watches.block_user, w["user_id"])
                 log.info(f"слежки человека {w['user_id']}: бот не может написать — на паузе")

@@ -195,8 +195,9 @@ def fake_watch_env(db, make_listing, monkeypatch):
     async def fake_tg(w, col):
         return []
 
-    async def fake_send(w, batch, idx=None, checked=False):
+    async def fake_send(w, batch, idx=None, checked=False, also=None):
         state["sent"].append([x.nft_address for x in batch])
+        state.setdefault("also", []).append(also or [])
         return state["ok"]
 
     async def fake_price(session, addr):
@@ -605,3 +606,17 @@ def test_new_watches_per_hour_are_capped(tmp_path, monkeypatch):
     with pytest.raises(route.HTTPException) as e:
         asyncio.run(route.create_watch(body))
     assert e.value.status_code == 429
+
+
+
+def test_one_lot_one_message_per_person():
+    """Шаг 4 (14.12): лот нашли две слежки одного человека — пишет одна, вторая называется в подписи."""
+    from types import SimpleNamespace as NS
+    lot_a, lot_b = NS(nft_address="a"), NS(nft_address="b")
+    p1 = watcher.Plan(w={"user_id": 7, "tool": "sniper"}, idx=None, first=False, found=[], ok=[lot_a])
+    p2 = watcher.Plan(w={"user_id": 7, "tool": "model"}, idx=None, first=False, found=[], ok=[lot_a, lot_b])
+    p3 = watcher.Plan(w={"user_id": 8, "tool": "model"}, idx=None, first=False, found=[], ok=[lot_a])
+    also = watcher.merge_by_user([p1, p2, p3])
+    assert p1.ok == [lot_a] and p2.ok == [lot_b] and p2.shared == [lot_a]
+    assert p3.ok == [lot_a]                                  # другой человек — своё сообщение
+    assert also == {(7, "a"): ["model"]}

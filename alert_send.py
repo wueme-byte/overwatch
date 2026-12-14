@@ -110,12 +110,12 @@ async def _pace(chat_id: int) -> None:
 
 
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
-                checked: bool = False) -> bool:
+                checked: bool = False, also: list[str] | None = None) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
-    caption = _caption(w, lots, idx, checked)
+    caption = _caption(w, lots, idx, checked, also)
     try:
         spec = _card_spec(w, lots, idx)
     except Exception as e:
