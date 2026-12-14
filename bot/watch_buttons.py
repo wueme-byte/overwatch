@@ -25,18 +25,11 @@ def _keep_first_row(markup: InlineKeyboardMarkup | None) -> list:
     return [list(rows[0])] if rows else []
 
 
-async def _lang(watch_id: int, tg_code: str | None) -> str:
-    """Ответ на кнопку — на языке слежки (флаг в Equipment, 14.12), как и само сообщение;
-    слежки уже нет — на языке Telegram того, кто нажал."""
-    w = await asyncio.to_thread(watches.get, watch_id)
-    return (w or {}).get("lang") or lang_of(tg_code)
-
-
 async def on_watch_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     _, action, raw_id = q.data.split(":")
     watch_id, user_id = int(raw_id), q.from_user.id
-    lang = await _lang(watch_id, q.from_user.language_code)
+    lang = lang_of(q.from_user.language_code)          # подписи — на языке того, кто нажал (12.12)
     if action == "p":
         ok = await asyncio.to_thread(watches.pause, watch_id, user_id, time.time() + PAUSE)
         note, row = t(lang, "paused"), [InlineKeyboardButton(t(lang, "resume"), callback_data=f"w:r:{watch_id}")]
@@ -87,9 +80,9 @@ async def on_lot_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     _, action, raw_id, ref = q.data.split(":")
     watch_id, user_id = int(raw_id), q.from_user.id
+    lang = lang_of(q.from_user.language_code)
     lot = await asyncio.to_thread(_lot, ref)
     w = await asyncio.to_thread(watches.get, watch_id)
-    lang = (w or {}).get("lang") or lang_of(q.from_user.language_code)
     if not lot or not w or w["user_id"] != user_id:
         await q.answer(t(lang, "gone_lot"))
         return

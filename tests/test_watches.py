@@ -143,15 +143,6 @@ def test_alert_text_languages(make_listing):
     assert "vs model floor 10 💎 GRAM" in en and "3 of this model on sale" in en
 
 
-def test_set_lang_changes_all_watches_of_user(db):
-    """14.12: флаг в Equipment — язык сообщений всех слежек человека, чужие не трогаем."""
-    a = watches.add(7, "Myth Masks", [], [], ["GetGems"], "any", None, lang="ru")
-    b = watches.add(7, "Plush Pepes", [], [], ["GetGems"], "any", None, lang="ru")
-    c = watches.add(8, "Myth Masks", [], [], ["GetGems"], "any", None, lang="ru")
-    assert watches.set_lang(7, "en") == 2
-    assert [watches.get(x["id"])["lang"] for x in (a, b, c)] == ["en", "en", "ru"]
-
-
 def test_candidates_rules(make_listing):
     a = lot(make_listing, "a", "11.6")
     pw = W(mode="price", price=12.0)

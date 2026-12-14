@@ -4,8 +4,7 @@
 Все запросы — POST: initData передаётся в теле, а не в адресе (адреса пишутся в логи nginx).
 
 12.12: кроме сохранённого поиска (tool=sniper) — Model floor (model) и Black hunter (black)
-со своими настройками в params; язык сообщений — флаг на карточке инструмента (lang), без него —
-из Telegram (language_code); /prefs/lang меняет язык всех слежек человека (14.12);
+со своими настройками в params; язык сообщений — из Telegram (language_code);
 /watches/hits — последние срабатывания для Equipment; /watches/tool — включить/выключить
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
@@ -24,7 +23,7 @@ import watch_lots   # 13.12: не весь модуль слежки — тол�
 import watches
 from common import redis
 from config.settings import settings
-from alerts_text import LANGS, lang_of
+from alerts_text import lang_of
 from stats import verify_init_data
 
 router = APIRouter()
@@ -50,7 +49,6 @@ class NewWatch(Auth):
     price: float | None = Field(None, gt=0, lt=1_000_000)   # только для mode=price
     tool: str = Field("sniper", pattern="^(sniper|model|black|rares|numbers|dip|arb|target)$")
     params: dict = Field(default_factory=dict)              # настройки инструмента, см. _tool_params
-    lang: str | None = Field(None, max_length=5)            # язык сообщений — флаг в Equipment (14.12)
 
 
 class WatchState(Auth):
@@ -191,8 +189,7 @@ def _tool_setup(body: NewWatch, models: list[str], backdrops: list[str]) -> tupl
 @router.post("/watches")
 async def create_watch(body: NewWatch):
     user = _user(body)
-    user_id = user["id"]
-    lang = body.lang if body.lang in LANGS else lang_of(user.get("language_code"))
+    user_id, lang = user["id"], lang_of(user.get("language_code"))
     name = await catalog.canon_collection(body.collection)
     await _setup_slot(user_id)
     models, backdrops = _clean(body.models), _clean(body.backdrops)
@@ -255,19 +252,6 @@ async def get_prefs(body: Auth):
 @router.post("/prefs/quiet")
 async def set_quiet(body: QuietPrefs):
     return await asyncio.to_thread(watches.set_prefs, _user_id(body), body.on, body.start, body.end, body.tz)
-
-
-class LangPref(Auth):
-    lang: str = Field(..., max_length=5)
-
-
-@router.post("/prefs/lang")
-async def set_lang(body: LangPref):
-    """Человек выбрал язык флагом в Equipment — сообщения всех его слежек на этом языке."""
-    if body.lang not in LANGS:
-        raise HTTPException(status_code=422, detail="Unknown language")
-    n = await asyncio.to_thread(watches.set_lang, _user_id(body), body.lang)
-    return {"lang": body.lang, "watches": n}
 
 
 @router.get("/lot/{ref}")

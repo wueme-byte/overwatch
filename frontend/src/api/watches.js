@@ -1,6 +1,5 @@
 import { apiFetch } from './base'
 import { saveFilters, setLast } from './savedSearch'
-import { initialLang } from '../pages/equipment/toolInfo'
 
 // Слежки «Следить» (routes/watches.py на сервере). Кто это — по initData с подписью
 // Telegram, поэтому всё POST: initData идёт в теле. Ошибка несёт status (401 — не из Telegram,
@@ -34,10 +33,7 @@ export const listWatches = () => post('/watches/list')
 
 /** Сохранённый поиск: mode 'cheaper' | 'price' | 'any' (price — только для 'price').
  *  Инструмент (12.12): { tool: 'model' | 'black', collection, markets, backdrops?, params }. */
-export const createWatch = w => post('/watches', { lang: initialLang(), ...w })
-
-/** Язык сообщений бота = флаг на карточке инструмента (14.12): меняет его у всех слежек человека. */
-export const setWatchLang = lang => post('/prefs/lang', { lang })
+export const createWatch = w => post('/watches', w)
 
 /** Включить / выключить все слежки одного инструмента (Turn off в карточке). */
 export const setToolActive = (tool, active) => post('/watches/tool', { tool, active })
