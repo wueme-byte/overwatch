@@ -314,13 +314,11 @@
 /* тихие часы (14.12, QuietHours.jsx) */
 .eq-qh {
   position: absolute; bottom: 12px; right: 16px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; font-size: 15px;
-  background: rgba(24,14,40,0.85); border: 1px solid rgba(139,92,246,0.35); color: #c4b5fd;
+  display: grid; place-items: center; cursor: pointer;
+  background: rgba(24,14,40,0.85); border: 1px solid rgba(139,92,246,0.35); color: rgba(167,139,250,.6);
   -webkit-tap-highlight-color: transparent;
 }
-.eq-qh span { filter: grayscale(.6) opacity(.7); }
-.eq-qh.on { border-color: rgba(167,139,250,.7); box-shadow: 0 0 12px rgba(139,92,246,.35); }
-.eq-qh.on span { filter: none; }
+.eq-qh.on { color: #a78bfa; border-color: rgba(167,139,250,.7); box-shadow: 0 0 12px rgba(139,92,246,.35); }
 .eq-qh:active { transform: scale(.94); }
 .eq-switch {
   display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 14px; cursor: pointer;

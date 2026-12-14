@@ -25,7 +25,11 @@ export default function QuietHours() {
     <>
       <button className={`eq-qh${on ? ' on' : ''}`} onClick={() => setOpen(true)}
         aria-label={on ? `Quiet hours ${hh(p.quiet_from)}–${hh(p.quiet_to)}` : 'Quiet hours: off'}>
-        <span aria-hidden="true">🌙</span>
+        {/* месяц нарисован, а не смайлик: ровно по центру кружка на любом телефоне */}
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill={on ? 'currentColor' : 'none'}
+          stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+        </svg>
       </button>
       {open && <QuietSheet p={p} onClose={() => setOpen(false)} onSaved={r => { setP(r); setOpen(false) }} />}
     </>
