@@ -7,7 +7,7 @@
 //   short — метка в логе и стойке на картинке карточки (EquipmentVisual)
 //   icon  — путь SVG 24×24, обводкой
 // TARGET (14.12.2026) включается здесь, одной строкой: и плитка в Equipment, и долгое нажатие в Search
-export const TARGET_ON = import.meta.env.DEV
+export const TARGET_ON = true
 
 const ALL = [
   { id: 'sniper', short: 'SNP', name: 'Sniper', color: '#34e07a', what: 'Your search, watched 24/7',
