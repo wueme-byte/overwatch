@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 // Долгое нажатие на карточку лота в Search → TARGET (14.12.2026).
-// Два этапа: сначала WAIT_MS ничего не видно — если за это время палец сдвинулся или список поехал,
+// Два этапа: сначала WAIT_MS ничего не видно (и касание сразу после прокрутки не считается) — если за это время палец сдвинулся или список поехал,
 // это прокрутка, и прицел даже не показывается (14.12: при обычной прокрутке карточки краснели).
 // Палец стоит — прицел сходится HOLD_MS (TargetReticle), вибрация, onLock(адрес).
 // Палец сдвинулся больше MOVE_PX, список прокрутился или палец отпущен раньше — отмена.
 // После захвата клик по карточке гасим: иначе отпущенный палец открыл бы маркет.
-export const HOLD_MS = 500
-const WAIT_MS = 250
+// 14.12: при 250 мс прицел мелькал, когда человек касался, чуть медлил и вёл пальцем — как в самом
+// Telegram, видимое начинается почти через полсекунды неподвижного пальца
+export const HOLD_MS = 400
+const WAIT_MS = 450
 const MOVE_PX = 6
+const SCROLL_QUIET_MS = 400    // список двигался недавно (инерция) — касание его останавливает, это не TARGET
 
 export function useTargetPress({ enabled, onLock }) {
   const [press, setPress] = useState(null)      // { addr, el } — идёт нажатие
   const timer = useRef(null)
   const start = useRef(null)
   const swallow = useRef(false)
+  const scrolledAt = useRef(0)
 
   const cancel = useCallback(() => {
     clearTimeout(timer.current)
@@ -29,6 +33,7 @@ export function useTargetPress({ enabled, onLock }) {
     if (!enabled || e.button > 0) return
     const el = e.target.closest?.('[data-addr]')
     if (!el || e.target.closest('[data-no-target]')) return       // глазик и бейджи — свои нажатия
+    if (performance.now() - scrolledAt.current < SCROLL_QUIET_MS) return
     const addr = el.getAttribute('data-addr')
     start.current = { x: e.clientX, y: e.clientY }
     clearTimeout(timer.current)
@@ -58,7 +63,8 @@ export function useTargetPress({ enabled, onLock }) {
   return {
     press,
     // onScroll — список поехал (на iPhone при прокрутке pointermove может и не прийти): отмена
-    handlers: { onPointerDown, onPointerMove, onPointerUp: cancel, onPointerCancel: cancel, onScroll: cancel,
+    handlers: { onPointerDown, onPointerMove, onPointerUp: cancel, onPointerCancel: cancel,
+                onScroll: () => { scrolledAt.current = performance.now(); cancel() },
                 onClickCapture, onContextMenu },
   }
 }
