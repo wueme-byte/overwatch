@@ -1,15 +1,8 @@
-import { useState } from 'react'
-import { loadPref, savePref } from '../../../../lib/cloudPrefs'
+// Подсказка «зажми лот, чтобы взять в цель» (14.12.2026). Когда показывать — useTargetHint.js
 
-// Подсказка один раз: «зажми лот, чтобы взять в цель» (14.12.2026). Тап — закрыть навсегда.
-const KEY = 'ow:hint:target'
-
-export default function TargetHint() {
-  const [show, setShow] = useState(() => !loadPref(KEY, false))
-  if (!show) return null
-  const close = () => { savePref(KEY, true); setShow(false) }
+export default function TargetHint({ strong, onClose }) {
   return (
-    <button className="tg-hint" onClick={close}>
+    <button className={`tg-hint${strong ? ' strong' : ''}`} onClick={onClose}>
       <span className="tg-hint-finger" aria-hidden="true">
         <i /><svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V11m0-1.5a1.5 1.5 0 013 0V11m0-.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7L3.5 15a1.5 1.5 0 012.4-1.8L9 16V11" /></svg>
       </span>

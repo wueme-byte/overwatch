@@ -16,6 +16,7 @@ import { useTargetPress } from './target/useTargetPress'
 import TargetReticle from './target/TargetReticle'
 import TargetSheet from './target/TargetSheet'
 import TargetHint from './target/TargetHint'
+import { useTargetHint } from './target/useTargetHint'
 import './target/target.css'
 
 // TARGET (14.12.2026): пока сервер не готов — только в разработке
@@ -51,7 +52,7 @@ const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr,
 // чёрные фоны: у радара моделей у каждого своя галочка (11.12.2026)
 const BLACKS = ['Black', 'Onyx Black']
 
-export default function CollectionListings({ col, onBack }) {
+export default function CollectionListings({ col, onBack, targetIntro = false }) {
   const [items, setItems]                   = useState(null)
   const [total, setTotal]                   = useState(0)
   const [page, setPage]                     = useState(1)
@@ -129,6 +130,20 @@ export default function CollectionListings({ col, onBack }) {
     enabled: TARGET_ON,
     onLock: addr => { const it = (items || []).find(x => x.nft_address === addr); if (it) setTargetItem(it) },
   })
+  // подсказка «зажми лот» (14.12, решение владельца): пришёл из Equipment ради TARGET — всегда;
+  // иначе один раз, с третьего открытия коллекции (TargetHint.useTargetHint)
+  const hint = useTargetHint({ enabled: TARGET_ON, intro: targetIntro })
+  // из Equipment — один раз «показываем пальцем» на первой обычной карточке: прицел сходится сам
+  const [demoEl, setDemoEl] = useState(null)
+  const demoDone = useRef(false)
+  useEffect(() => {
+    if (!TARGET_ON || !targetIntro || demoDone.current || !items?.length || loading) return
+    demoDone.current = true
+    const t1 = setTimeout(() => setDemoEl(scrollRef.current?.querySelectorAll('[data-addr]')[1] || null), 900)
+    const t2 = setTimeout(() => setDemoEl(null), 900 + 1400)
+    return () => { clearTimeout(t1); clearTimeout(t2) }
+  }, [targetIntro, items, loading])
+
   useEffect(() => {
     const el = press?.el
     if (!el) return
@@ -244,13 +259,13 @@ export default function CollectionListings({ col, onBack }) {
         style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 32px', position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
       >
         {loading && <LoadingTerminal />}
-        {TARGET_ON && press?.el && <TargetReticle el={press.el} />}
+        {TARGET_ON && (press?.el || demoEl) && <TargetReticle el={press?.el || demoEl} />}
 
         {error && <LoadError onRetry={retry} />}
 
         {items && !loading && (
           <>
-            {TARGET_ON && items.length > 1 && <TargetHint />}
+            {hint.show && items.length > 1 && <TargetHint strong={targetIntro} onClose={hint.close} />}
             {items.length === 0 ? <EmptyList /> : (
               items.map((item, i) => (
                 <ListingCard
@@ -282,6 +297,7 @@ export default function CollectionListings({ col, onBack }) {
         <TargetSheet item={targetItem} count={0} onClose={() => setTargetItem(null)}
           onLock={async () => {
             // прототип: пока без сервера — только отметка на экране
+            hint.close()
             setTargeted(m => new Map(m).set(targetItem.name, true))
             setTargetItem(null)
             setTimeout(() => setTargeted(m => new Map(m).set(targetItem.name, false)), 700)

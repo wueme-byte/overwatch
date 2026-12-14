@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchCollections, fetchTrends } from '../../api/collections'
 import { getLast, setLast } from '../../api/savedSearch'
 import AnimatedSearch from './components/AnimatedSearch'
@@ -55,6 +55,7 @@ function loadCollections(setCollections, setColsError, setLoadingCols) {
 
 export default function Search() {
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [exiting, setExiting]         = useState(false)
   const [collections, setCollections] = useState([])
@@ -86,10 +87,12 @@ export default function Search() {
     .filter(c => c.name.toLowerCase().includes(filter.toLowerCase().trim()))
     .sort((a, b) => collectionRank(a) - collectionRank(b))
 
+  // пришли из Equipment ради инструмента (14.12): TARGET — в коллекции сразу подсказка «зажми лот»
+  const fromTool = location.state?.tool
   const open = selected || (lastName && collections.find(c => c.name === lastName))
   if (open) {
     // key: другая коллекция — новый экран (фильтры — сохранённые для неё, страница — первая)
-    return <CollectionListings key={open.name} col={open} onBack={() => {
+    return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'} onBack={() => {
       setLast(null); setLastName(null); setSelected(null); setFilter('')
     }} />
   }

@@ -71,7 +71,7 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff }) {
         {ui.eg} <span style={{ color: '#fff' }}>{info.example[0]}</span><br /><b style={{ color: c }}>{info.example[1]}</b>
       </div>
       {info.search ? (
-        <button className="eq-info-go" onClick={() => navigate('/search')}>{ui.search}</button>
+        <button className="eq-info-go" onClick={() => navigate('/search', { state: { tool: t.id } })}>{ui.search}</button>
       ) : (
         <button className="eq-info-go" onClick={() => onConfigure(t.id)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

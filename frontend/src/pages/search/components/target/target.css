@@ -98,3 +98,5 @@
 .tg-hint-txt b { font-size: 14px; font-weight: 700; } .tg-hint-txt em { font-style: normal; color: #ff4d5e; font-family: 'JetBrains Mono', monospace; letter-spacing: .08em; }
 .tg-hint-txt small { font-size: 12px; color: rgba(255,255,255,.5); }
 .tg-hint-x { color: rgba(255,255,255,.35); font-size: 13px; padding: 4px; }
+.tg-hint.strong { border-color: rgba(255,77,94,.75); box-shadow: 0 0 24px rgba(255,77,94,.3); animation: tg-hint-in .4s ease-out, tg-hint-glow 2s 1s ease-in-out infinite; }
+@keyframes tg-hint-glow { 50% { box-shadow: 0 0 36px rgba(255,77,94,.5); } }
