@@ -5,8 +5,9 @@
 сторож жив):
   * silent — процесс слежки давно не отмечался (watch:beat «at», его пишет watcher._heartbeat):
              уведомления людям не уходят;
-  * limited — GetGems отвечал «слишком много запросов» (429) больше E429_LIMIT раз за час:
-             уведомления опаздывают.
+  * limited — GetGems отвечал «слишком много запросов» (429) больше чем в E429_MINUTES разных
+             минутах за час: уведомления опаздывают. Считаем минуты, а не ответы (14.12.2026: одна
+             пачка — 14 ответов в одну секунду, через 5 с всё прошло — подняла ложную тревогу).
 Об одной и той же беде — не чаще раза в REPEAT секунд; когда прошла — «снова работает».
 Состояние — Redis wd:open (что сейчас не так) и wd:told:<беда> (когда писали).
 """
@@ -23,14 +24,14 @@ log = logging.getLogger("Watchdog")
 
 CHECK_EVERY = 60
 SILENT_AFTER = 120          # с без отметки процесса слежки
-E429_LIMIT = 10             # ответов 429 за час
+E429_MINUTES = 3            # минут с ответами 429 за час
 REPEAT = 3600               # об одной беде — не чаще
 BEAT_KEY = "watch:beat"
 OPEN_KEY = "wd:open"
 
 TEXT = {
     "silent": "⚠️ Overwatch: слежка молчит уже {mins} мин — уведомления людям не уходят.",
-    "limited": "⚠️ Overwatch: GetGems ограничивает запросы ({n} раз за час) — уведомления опаздывают.",
+    "limited": "⚠️ Overwatch: GetGems ограничивал запросы в {n} мин за последний час — уведомления опаздывают.",
 }
 OK_TEXT = {
     "silent": "✅ Overwatch: слежка снова работает.",
@@ -38,12 +39,18 @@ OK_TEXT = {
 }
 
 
+def minutes_with(stamps: list[float]) -> int:
+    """В скольких разных минутах были ответы 429."""
+    return len({int(t // 60) for t in stamps})
+
+
 def problems(beat_age: float | None, e429: int) -> dict[str, dict]:
-    """Что сейчас не так: {беда: подробности для текста}. beat_age None — процесс слежки ни разу не отмечался."""
+    """Что сейчас не так: {беда: подробности для текста}. beat_age None — процесс слежки ни разу не отмечался;
+    e429 — минут с ответами 429 за час."""
     out = {}
     if beat_age is None or beat_age > SILENT_AFTER:
         out["silent"] = {"mins": int((beat_age or 0) // 60) or "?"}
-    if e429 > E429_LIMIT:
+    if e429 > E429_MINUTES:
         out["limited"] = {"n": e429}
     return out
 
@@ -63,7 +70,7 @@ async def check_once(redis, now: float | None = None) -> list[str]:
     """Одна проверка. Возвращает, что отправлено (для тестов и лога)."""
     now = now or time.time()
     at = await redis.hget(BEAT_KEY, "at")
-    e429 = await redis.zcount(net.GG_429_KEY, now - 3600, "+inf")
+    e429 = minutes_with([float(m) for m in await redis.zrangebyscore(net.GG_429_KEY, now - 3600, "+inf")])
     now_bad = problems(now - float(at) if at else None, e429)
     was_bad = set(await redis.smembers(OPEN_KEY))
     sent = []

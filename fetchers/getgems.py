@@ -5,6 +5,7 @@ import aiohttp
 from decimal import Decimal
 from models import NFTListing, Marketplace
 import logging
+import weakref
 
 import net
 from net import GETGEMS_API
@@ -14,6 +15,18 @@ log = logging.getLogger("GetGems")
 # Параллельная загрузка больших коллекций (см. GetGemsClient.get_listings)
 SEQUENTIAL_PAGES = 3          # столько страниц грузим по очереди, прежде чем делить по цене
 GG_CONCURRENCY = 6            # одновременных запросов к GetGems на одну загрузку
+# 14.12.2026: и не больше GG_TOTAL на весь процесс — друзья открыли сразу несколько больших коллекций,
+# 3 загрузки × 6 = 18 запросов в одну секунду, и GetGems 14 раз ответил 429 (у него есть и лимит на пачки)
+GG_TOTAL = 8
+_total: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+def _total_sem() -> asyncio.Semaphore:
+    """Общий на процесс семафор (свой у каждого цикла событий — в тестах их много)."""
+    loop = asyncio.get_running_loop()
+    if loop not in _total:
+        _total[loop] = asyncio.Semaphore(GG_TOTAL)
+    return _total[loop]
 # границы участков: цена после первых страниц × множитель (у пола лотов гуще всего)
 LANE_MULTS = (1.03, 1.07, 1.12, 1.2, 1.3, 1.45, 1.65, 2, 2.6, 3.5, 5, 8, 15, 40)
 
@@ -200,7 +213,7 @@ class GetGemsClient:
             params = {"limit": 100}
             if cursor:
                 params["after"] = cursor
-            async with self._sem():
+            async with self._sem(), _total_sem():
                 await net.gg_slot()
                 async with self.session.get(
                     f"{GETGEMS_API}/nfts/on-sale/{collection_address}",

@@ -5,12 +5,12 @@ import watchdog
 
 
 class R:
-    def __init__(self, at=None, e429=0):
+    def __init__(self, at=None, e429=()):
         self.h = {"at": str(at)} if at else {}
-        self.e429, self.kv, self.s = e429, {}, set()
+        self.e429, self.kv, self.s = [f"{t:.6f}" for t in e429], {}, set()
 
     async def hget(self, k, f): return self.h.get(f)
-    async def zcount(self, k, a, b): return self.e429
+    async def zrangebyscore(self, k, a, b): return list(self.e429)
     async def smembers(self, k): return set(self.s)
     async def get(self, k): return self.kv.get(k)
     async def set(self, k, v, ex=None): self.kv[k] = v
@@ -22,7 +22,22 @@ class R:
 def test_problems():
     assert watchdog.problems(30, 0) == {}
     assert set(watchdog.problems(400, 0)) == {"silent"} and set(watchdog.problems(None, 0)) == {"silent"}
-    assert set(watchdog.problems(10, 11)) == {"limited"}
+    assert set(watchdog.problems(10, 4)) == {"limited"} and watchdog.problems(10, 3) == {}
+
+
+def test_429_counts_minutes_not_answers(monkeypatch):
+    """14.12: 14 ответов в одну секунду — одна минута, не тревога; 4 разные минуты за час — тревога."""
+    told = []
+
+    async def tell(text):
+        told.append(text)
+        return True
+    monkeypatch.setattr(watchdog, "_tell", tell)
+    burst = [6000.5 + i / 100 for i in range(14)]
+    assert asyncio.run(watchdog.check_once(R(at=6000, e429=burst), now=6010)) == []
+    spread = [6000, 6200, 6500, 6900]
+    assert asyncio.run(watchdog.check_once(R(at=7000, e429=spread), now=7010)) == ["limited"]
+    assert "в 4 мин" in told[0]
 
 
 def test_tells_once_then_recovery(monkeypatch):
@@ -32,7 +47,7 @@ def test_tells_once_then_recovery(monkeypatch):
         told.append(text)
         return True
     monkeypatch.setattr(watchdog, "_tell", tell)
-    r = R(at=1000, e429=0)
+    r = R(at=1000)
     assert asyncio.run(watchdog.check_once(r, now=1300)) == ["silent"]          # 5 мин тишины
     assert asyncio.run(watchdog.check_once(r, now=1360)) == []                  # тот же час — молчим
     r.h["at"] = "1395"
