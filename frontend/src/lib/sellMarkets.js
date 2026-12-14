@@ -4,6 +4,6 @@
 // Как выглядит карта каждого маркета — pages/hq/components/MarketArt.jsx.
 export const SELL_MARKETS = [
   { id: 'Telegram', name: 'Telegram', tag: 'OFFICIAL', url: gift => `https://t.me/nft/${gift.slug}` },
-  { id: 'Portals', name: 'Portals', tag: 'MARKET', url: () => 'https://t.me/portals/market' },
+  { id: 'Portals', name: 'Portals', tag: 'MARKET', url: () => 'https://t.me/portals/market?startapp=dc1lu2-ref_gameXxhy-to_games' },
   { id: 'MRKT', name: 'MRKT', tag: 'MARKET', url: () => 'https://t.me/mrkt/app' },
 ]
