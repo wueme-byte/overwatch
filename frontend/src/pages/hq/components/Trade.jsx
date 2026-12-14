@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { saveFilters, setLast } from '../../../api/savedSearch'
 import { SELL_MARKETS } from '../../../lib/sellMarkets'
 import { colKey } from '../fmt'
+import MarketArt from './MarketArt'
 
 /* BUY / SELL под кольцом (14.12.2026): появляются, когда выбран подарок (кусок кольца).
    BUY  — «найти такой же»: подтверждение и Search с этой коллекцией и моделью.
@@ -52,8 +53,7 @@ export default function Trade({ slice, gifts }) {
               {SELL_MARKETS.map(m => (
                 <a key={m.id} className={`hqt-card ${m.id.toLowerCase()}`} href={m.url(slice.top)} target="_blank" rel="noopener noreferrer"
                   onClick={() => setTimeout(() => setAsk(null), 300)}>
-                  <i className="hqt-fx" aria-hidden="true" />
-                  {m.art ? <img className="hqt-art" src={m.art} alt="" /> : <img src={m.logo} alt="" />}
+                  <MarketArt id={m.id} />
                   <span className="hqt-cap"><b>{m.name}</b><small>{m.tag}</small></span>
                 </a>
               ))}
