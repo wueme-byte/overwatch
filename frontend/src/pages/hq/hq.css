@@ -45,7 +45,7 @@
 .hq-ringwrap { position: relative; }
 .hq-share {
   position: absolute; right: 26px; bottom: 6px; z-index: 3;
-  width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer;
+  width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer;
   color: #34e07a; background: transparent; border: 1.5px solid #34e07a; box-shadow: 0 0 14px rgba(52,224,122,.25);
   -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
   animation: hq-share-in .4s 1.3s backwards ease-out;

@@ -27,7 +27,7 @@ export default function ShareButton() {
   return (
     <button className={`hq-share${busy ? ' busy' : ''}`} onClick={share} aria-label="Share portfolio">
       {/* значок «переслать»: стрелка выходит снизу и уходит вправо */}
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M15 6l5 5-5 5" /><path d="M4 19v-2.5A5.5 5.5 0 019.5 11H20" />
       </svg>
