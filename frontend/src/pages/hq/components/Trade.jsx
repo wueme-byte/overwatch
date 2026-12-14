@@ -47,7 +47,6 @@ export default function Trade({ slice, gifts }) {
             </div>
           </>}
           {ask === 'sell' && <>
-            <span className="hqt-tag sell">SELL</span>
             <p className="hqt-q">{slice.count > 1 ? slice.name : `${slice.top.title} #${slice.top.number}`} — choose a market</p>
             <div className="hqt-cards">
               {SELL_MARKETS.map(m => (
