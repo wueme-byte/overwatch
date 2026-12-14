@@ -37,26 +37,28 @@ export default function Trade({ slice, gifts }) {
       </div>
 
       <div className={`hqt-veil${ask ? ' on' : ''}`} onClick={() => setAsk(null)} aria-hidden={!ask}>
-        <div className="hqt-sheet" onClick={e => e.stopPropagation()} role="dialog">
+        <div className={`hqt-sheet ${ask || ''}`} onClick={e => e.stopPropagation()} role="dialog">
           {ask === 'buy' && <>
-            <span className="hq-lb">BUY</span>
+            <span className="hqt-tag">BUY</span>
+            <img className="hqt-gift" src={slice.top.image} alt="" />
             <p className="hqt-q">Find <b>{what}</b> on the markets?</p>
             <div className="hqt-yn">
               <button className="hqt-btn no" onClick={() => setAsk(null)}>NO</button>
-              <button className="hqt-btn buy" onClick={buy}>YES</button>
+              <button className="hqt-btn yes" onClick={buy}>YES</button>
             </div>
           </>}
           {ask === 'sell' && <>
-            <span className="hq-lb">SELL {slice.count > 1 ? slice.name.toUpperCase() : `${slice.top.title} #${slice.top.number}`.toUpperCase()} ON</span>
-            {SELL_MARKETS.map(m => (
-              <a key={m.id} className="hqt-mk" href={m.url(slice.top)} target="_blank" rel="noopener noreferrer"
-                onClick={() => setTimeout(() => setAsk(null), 300)}>
-                <img src={m.logo} alt="" />
-                <span><b>{m.name}</b><small>{m.note}</small></span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-              </a>
-            ))}
+            <span className="hqt-tag sell">SELL</span>
+            <p className="hqt-q">{slice.count > 1 ? slice.name : `${slice.top.title} #${slice.top.number}`} — choose a market</p>
+            <div className="hqt-cards">
+              {SELL_MARKETS.map(m => (
+                <a key={m.id} className={`hqt-card ${m.id.toLowerCase()}`} href={m.url(slice.top)} target="_blank" rel="noopener noreferrer"
+                  onClick={() => setTimeout(() => setAsk(null), 300)}>
+                  <img src={m.logo} alt="" />
+                  <b>{m.name}</b>
+                </a>
+              ))}
+            </div>
             <button className="hqt-btn no wide" onClick={() => setAsk(null)}>CANCEL</button>
           </>}
         </div>
