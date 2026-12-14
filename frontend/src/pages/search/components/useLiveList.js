@@ -58,7 +58,7 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
       if (was === next) continue
       const dir = next < was ? 'down' : 'up'
       // key — новая цена: две смены подряд на одну и ту же цену не бывает
-      changed[x.nft_address] = { price_ton: np, _price: { dir, from: x.price_ton, diff: Math.abs(next - was).toFixed(2), key: np } }
+      changed[x.nft_address] = { price_ton: np, _price: { dir, from: x.price_ton, diff: Math.abs(next - was).toFixed(2), key: np, at: Date.now() } }
       moves.add(x.nft_address, dir === 'down' ? HEAL_MS : BAM_MS, addr => moveOneRef.current?.(addr))
     }
     if (Object.keys(changed).length) {

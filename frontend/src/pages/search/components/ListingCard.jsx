@@ -1,7 +1,7 @@
 // Карточка лота: название и модель, цена, бейджи, глазик.
 // Вид (цвета маркетов, шрифт цены) — cardLook.js, оформление — CardDecor.jsx,
 // анимации (пропажа, смена цены, блик Best Price, въезд) — useCardFx.js.
-import { useEffect, useRef, memo } from 'react'
+import { useEffect, useRef, useState, memo } from 'react'
 import { priceColor, popIn, DEC_STYLE } from './priceFx'
 import { useCardFx } from './useCardFx'
 import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg, RARITY_RAISED, RARITY_PRESSED, rarityChip } from './cardLook'
@@ -186,15 +186,31 @@ function CardBadges({ item, isBest }) {
   )
 }
 
-// плашка «▼ 0.45»: на сколько сменилась цена, выскакивает щелчком
+// плашка «▼ 0.45»: на сколько сменилась цена, выскакивает щелчком.
+// 14.12.2026: через CHIP_MS после смены плавно гаснет и убирается — на экране видны только свежие
+// изменения. Новая смена цены (change.key) зажигает её снова.
+const CHIP_MS = 3 * 60_000
+const CHIP_FADE_MS = 1500
+
 function PriceChip({ change }) {
   const color = priceColor(change.dir)
   const ref = useRef(null)
-  useEffect(() => { popIn(ref.current) }, [change.key])
+  // on → fading → off; состояние помнит, к какой смене цены относится: новая смена — снова 'on'
+  const [fade, setFade] = useState({ key: null, phase: 'on' })
+  const phase = fade.key === change.key ? fade.phase : 'on'
+  useEffect(() => {
+    popIn(ref.current)
+    const left = Math.max(0, (change.at || Date.now()) + CHIP_MS - Date.now())
+    const t1 = setTimeout(() => setFade({ key: change.key, phase: 'fading' }), left)
+    const t2 = setTimeout(() => setFade({ key: change.key, phase: 'off' }), left + CHIP_FADE_MS)
+    return () => { clearTimeout(t1); clearTimeout(t2) }
+  }, [change.key, change.at])
+  if (phase === 'off') return null
   return (
     <span ref={ref} style={{
       ...PILL, gap: 3, fontWeight: 800, color, background: `${color}22`,
       fontVariantNumeric: 'tabular-nums',
+      opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${CHIP_FADE_MS}ms ease`,
     }}>
       <svg width="8" height="8" viewBox="0 0 12 12" aria-hidden="true">
         <path d={change.dir === 'down' ? 'M6 11 L11 3 H1 Z' : 'M6 1 L11 9 H1 Z'} fill={color} />
