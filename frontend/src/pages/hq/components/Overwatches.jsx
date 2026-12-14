@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { canWatch, listWatches, prepareWatchSearch } from '../../../api/watches'
 import WatchRow from '../../equipment/WatchRow'
 import Dec from './Dec'
+import OverwatchInvite from './OverwatchInvite'
 
 // Твои оверватчи в Portfolio (11.12.2026, решение пользователя: «тот же список, что в Equipment,
 // в стиле Portfolio, над оружейной»). Глаз только показывает: открыт — следит, закрыт — пауза
@@ -29,9 +30,7 @@ export default function Overwatches({ onOpenEquipment, onOpenSearch }) {
         <button className="hq-go" onClick={onOpenEquipment}><Dec text={items.length ? `${live} LIVE · OPEN ›` : 'OPEN ›'} delay={1450} /></button>
       </div>
       {items.length === 0 ? (
-        <button className="hqo-empty" onClick={onOpenEquipment}>
-          No overwatches yet — set one up in Equipment ›
-        </button>
+        <OverwatchInvite onOpen={onOpenEquipment} />
       ) : (
         <div className="hqo-list">
           {items.map(w => (
