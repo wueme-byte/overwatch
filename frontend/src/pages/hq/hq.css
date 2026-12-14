@@ -289,7 +289,7 @@
 .hqt-card {
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  aspect-ratio: 3 / 4.4; border-radius: 20px; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  aspect-ratio: 3 / 5; border-radius: 20px; text-decoration: none; -webkit-tap-highlight-color: transparent;
   animation: hqt-card .4s backwards cubic-bezier(.2,.9,.3,1.25); transition: transform .12s;
 }
 .hqt-card:nth-child(2) { animation-delay: .07s; }
@@ -305,7 +305,7 @@
 .hqt-card:nth-child(2)::after { animation-delay: .5s; }
 .hqt-card:nth-child(3)::after { animation-delay: 1s; }
 @keyframes hqt-shine { 0%, 55% { transform: translateX(-70%); } 85%, 100% { transform: translateX(70%); } }
-.hqt-card img, .hqt-badge { position: relative; z-index: 2; width: 56%; aspect-ratio: 1; object-fit: contain; margin-top: -30%; }
+.hqt-card img { position: relative; z-index: 2; width: 56%; aspect-ratio: 1; object-fit: contain; margin-top: -30%; }
 .hqt-cap { position: absolute; z-index: 2; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .hqt-cap b { font: 800 15px 'Chakra Petch', sans-serif; letter-spacing: .04em; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.45); }
 .hqt-cap small { font: 700 8.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .24em; color: rgba(255,255,255,.7); }
@@ -321,44 +321,34 @@
 @keyframes hqt-fly { 0%, 100% { transform: translate(-3px, 3px) rotate(-4deg); } 50% { transform: translate(4px, -5px) rotate(3deg); } }
 .hqt-card.telegram .hqt-fx { background: radial-gradient(60% 40% at 50% 40%, rgba(255,255,255,.35), transparent 70%); }
 
-/* Portals: тёмная синь и вращающийся светящийся портал за логотипом */
-.hqt-card.portals {
-  background:
-    radial-gradient(1px 1px at 20% 18%, #fff, transparent), radial-gradient(1px 1px at 78% 26%, #cfe0ff, transparent),
-    radial-gradient(1.5px 1.5px at 66% 70%, #fff, transparent), radial-gradient(1px 1px at 14% 62%, #a5c8ff, transparent),
-    radial-gradient(1px 1px at 88% 82%, #fff, transparent),
-    radial-gradient(90% 70% at 50% 36%, #2563eb 0%, #0b1f5c 55%, #030714 100%);
-  box-shadow: 0 10px 30px rgba(37,99,235,.45), inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(96,165,250,.3);
+/* Portals и MRKT — их фирменные картинки во всю карту, медленно «дышат» (наплыв камеры);
+   снизу затемнение под подпись */
+.hqt-card .hqt-art {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; aspect-ratio: auto; object-fit: cover; z-index: 0;
+  animation: hqt-zoom 7s ease-in-out infinite alternate;
 }
-.hqt-card.portals .hqt-fx::before {
-  content: ''; position: absolute; left: 50%; top: 36%; width: 84%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent, #60a5fa, #a78bfa, transparent 55%, #38bdf8, transparent);
-  -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 70%, #000 84%, transparent 86%);
-          mask: radial-gradient(closest-side, transparent 68%, #000 70%, #000 84%, transparent 86%);
-  filter: blur(1px) drop-shadow(0 0 8px #60a5fa); animation: hqt-spin 3.2s linear infinite;
-}
-@keyframes hqt-spin { to { rotate: 1turn; } }
-.hqt-card.portals img { width: 46%; filter: drop-shadow(0 0 14px rgba(147,197,253,.8)); animation: hqt-pulse 2.4s ease-in-out infinite; }
-@keyframes hqt-pulse { 50% { transform: scale(1.07); } }
+@keyframes hqt-zoom { from { transform: scale(1.02); } to { transform: scale(1.12) translateY(-2%); } }
+.hqt-card:has(.hqt-art) .hqt-fx { background: linear-gradient(180deg, transparent 58%, rgba(0,0,0,.85) 88%); }
 
-/* MRKT: ярко-жёлтый, чёрный значок-«мыльница» покачивается, внизу бегущая лента «осторожно» */
+.hqt-card.portals {
+  background: #121212;
+  box-shadow: 0 10px 30px rgba(37,99,235,.45), inset 0 0 0 1px rgba(96,165,250,.45);
+}
+.hqt-card.portals .hqt-art { object-position: 50% 30%; }
+
+/* MRKT: новогодний баннер, сверху идёт снег */
 .hqt-card.mrkt {
-  background: radial-gradient(70% 50% at 50% 34%, #fff6a8, transparent 70%), linear-gradient(170deg, #ffe94d 0%, #fed70d 50%, #f0b400 100%);
-  box-shadow: 0 10px 30px rgba(254,215,13,.35), inset 0 1px 0 rgba(255,255,255,.7), inset 0 0 0 1px rgba(0,0,0,.12);
+  background: #1b3b9a;
+  box-shadow: 0 10px 30px rgba(254,215,13,.35), inset 0 0 0 1.5px rgba(254,215,13,.7);
 }
-.hqt-badge {
-  width: 66%; aspect-ratio: 1.45; display: grid; place-items: center; border-radius: 30% / 40%;
-  background: #0a0a0a; color: #fed70d; font: 800 17px/1 'Chakra Petch', sans-serif; letter-spacing: -.02em;
-  box-shadow: 0 6px 0 #3a3000, 0 12px 18px rgba(0,0,0,.35);
-  animation: hqt-wobble 2.2s ease-in-out infinite; margin-top: -40%;
+.hqt-card.mrkt .hqt-art { object-position: 50% 30%; height: 84%; }
+.hqt-card.mrkt .hqt-fx::before {
+  content: ''; position: absolute; inset: -100% 0 0; z-index: 1;
+  background-image:
+    radial-gradient(2px 2px at 12% 8%, #fff, transparent), radial-gradient(1.5px 1.5px at 38% 22%, #fff, transparent),
+    radial-gradient(2px 2px at 70% 12%, #fff, transparent), radial-gradient(1.5px 1.5px at 88% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 24% 40%, #fff, transparent), radial-gradient(2px 2px at 56% 46%, #fff, transparent);
+  background-size: 100% 50%; animation: hqt-snow 6s linear infinite; opacity: .85;
 }
-@keyframes hqt-wobble { 0%, 100% { transform: rotate(-12deg) scale(1); } 50% { transform: rotate(-2deg) scale(1.07); } }
-.hqt-card.mrkt .hqt-fx::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 13px;
-  background: repeating-linear-gradient(-45deg, #0a0a0a 0 6px, #fed70d 6px 12px); background-size: 17px 17px;
-  animation: hqt-tape 1s linear infinite;
-}
-@keyframes hqt-tape { to { background-position: 17px 0; } }
-.hqt-card.mrkt .hqt-cap { bottom: 22px; }
-.hqt-card.mrkt .hqt-cap b { color: #0a0a0a; text-shadow: none; }
-.hqt-card.mrkt .hqt-cap small { color: rgba(0,0,0,.6); }
+@keyframes hqt-snow { to { transform: translateY(50%); } }
+.hqt-card.mrkt .hqt-cap b { color: #fed70d; }

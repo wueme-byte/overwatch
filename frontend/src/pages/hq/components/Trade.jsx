@@ -53,9 +53,7 @@ export default function Trade({ slice, gifts }) {
                 <a key={m.id} className={`hqt-card ${m.id.toLowerCase()}`} href={m.url(slice.top)} target="_blank" rel="noopener noreferrer"
                   onClick={() => setTimeout(() => setAsk(null), 300)}>
                   <i className="hqt-fx" aria-hidden="true" />
-                  {m.id === 'MRKT'
-                    ? <span className="hqt-badge" aria-hidden="true">MRKT</span>   /* свой значок: у картинки жёлтый квадрат */
-                    : <img src={m.logo} alt="" />}
+                  {m.art ? <img className="hqt-art" src={m.art} alt="" /> : <img src={m.logo} alt="" />}
                   <span className="hqt-cap"><b>{m.name}</b><small>{m.tag}</small></span>
                 </a>
               ))}
