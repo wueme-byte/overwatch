@@ -137,14 +137,13 @@ def _pct_of(value) -> float | None:
 
 
 def rarity_bits(rarity: dict | None, model: str | None) -> tuple[str, str]:
-    """(редкость модели «2%», все проценты редкости коллекции точками: «⚪️ 1%  🟣 <b>2%</b>  ⚪️ 3%» — фиолетовая
-    точка у категории лота). 15.12.2026, выбор владельца: видно, к какой категории редкости относится лот.
-    Нет данных — пустые строки."""
+    """(редкость модели «2%», все проценты редкости коллекции: «1% · (<b>2%</b>) · 3%» — процент лота в скобках).
+    15.12.2026, выбор владельца: видно, к какой категории редкости относится лот. Нет данных — пустые строки."""
     tiers = sorted({p for m, v in (rarity or {}).items() if not m.startswith("__") and (p := _pct_of(v)) is not None})
     mine = _pct_of((rarity or {}).get(model or ""))
     if mine is None:
         return "", ""
-    row = "  ".join(f"🟣 <b>{p:g}%</b>" if p == mine else f"⚪️ {p:g}%" for p in tiers)
+    row = " · ".join(f"(<b>{p:g}%</b>)" if p == mine else f"{p:g}%" for p in tiers)
     return f"{mine:g}%", row
 
 

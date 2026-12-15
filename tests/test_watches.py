@@ -755,13 +755,13 @@ def test_eye_stays_when_stop_rebuilds_the_buttons():
 
 
 def test_rarity_tiers_in_every_message(make_listing):
-    """15.12 (владелец): у модели — её редкость, внизу — все проценты редкости коллекции точками, у лота — фиолетовая."""
+    """15.12 (владелец): у модели — её редкость, внизу — все проценты редкости коллекции, процент лота в скобках."""
     import alert_compose
     rarity = {"Pink Crush": "2%", "A": "1%", "B": "3%", "C": "2%", "Crafted": "Rare", "__total": "9"}
-    assert alert_compose.rarity_bits(rarity, "Pink Crush") == ("2%", "⚪️ 1%  🟣 <b>2%</b>  ⚪️ 3%")
+    assert alert_compose.rarity_bits(rarity, "Pink Crush") == ("2%", "1% · (<b>2%</b>) · 3%")
     assert alert_compose.rarity_bits(rarity, "Crafted") == ("", "")          # крафтовая — без процентов
     assert alert_compose.rarity_bits({}, "Pink Crush") == ("", "")
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")], rarity)
     cap = watcher._caption({**W(tool="model"), "lang": "ru"}, [a], idx=idx)
-    assert "<b>Pink Crush</b> · 2% · Black" in cap and "Редкость моделей:\n⚪️ 1%  🟣 <b>2%</b>  ⚪️ 3%" in cap and "🔹" not in cap
+    assert "<b>Pink Crush</b> · 2% · Black" in cap and "Редкость моделей:\n1% · (<b>2%</b>) · 3%" in cap and "🔹" not in cap
