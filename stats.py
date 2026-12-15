@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS visits (
     t          INTEGER NOT NULL,
     day        TEXT    NOT NULL,   -- YYYY-MM-DD по Киеву
     vid        TEXT    NOT NULL,   -- tg:<id> | web:<ip>
-    event      TEXT    NOT NULL,   -- open | collection
+    event      TEXT    NOT NULL,   -- open | collection | page | tool | trade | watch (15.12; что — в collection)
     collection TEXT    NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS visits_day ON visits (day);
@@ -170,6 +170,38 @@ def _activity(events: list[dict]) -> tuple[dict[str, int], int]:
     return cols, sum(1 for e in events if e["event"] == "open")
 
 
+# 15.12.2026: куда человек дошёл, кроме коллекций — (событие, что) → подпись для сводки
+TOOL_NAMES = {"sniper": "Sniper", "model": "Model floor", "black": "Black hunter", "rares": "Rares",
+              "numbers": "Numbers", "dip": "Floor break", "arb": "Arbitrage", "target": "TARGET"}
+
+
+def step_label(event: str, what: str) -> str | None:
+    if event == "page":
+        return {"portfolio": "Portfolio", "equipment": "Equipment", "themes": "Themes",
+                "alert": "из сообщения бота"}.get(what)
+    if event == "tool":
+        return f"смотрел {TOOL_NAMES.get(what, what)}"
+    if event == "trade":
+        return what.upper()
+    if event == "watch":
+        return f"поставил {TOOL_NAMES.get(what, what)}"
+    return None
+
+
+def steps(events: list[dict]) -> dict[str, int]:
+    """События одного посетителя → {подпись шага: сколько раз}, в порядке первого появления."""
+    out: dict[str, int] = {}
+    for e in events:
+        label = step_label(e["event"], e["collection"])
+        if label:
+            out[label] = out.get(label, 0) + 1
+    return out
+
+
+def steps_text(did: dict[str, int]) -> str:
+    return ", ".join(f"{s}×{n}" if n > 1 else s for s, n in did.items())
+
+
 def cols_text(cols: dict[str, int]) -> str:
     return ", ".join(f"{c}×{n}" if n > 1 else c for c, n in cols.items()) or "только главная/поиск"
 
@@ -188,10 +220,11 @@ def day_summary_sync(day: str, exclude: set[str] = frozenset(), path: str | None
         tg = []
         for vid in sorted(v for v in visitors if v.startswith("tg:")):
             u = _user(con, vid)
-            cols, opens = _activity([e for e in events if e["id"] == vid])
+            mine = [e for e in events if e["id"] == vid]
+            cols, opens = _activity(mine)
             first = int(u.get("first_seen") or 0)
             tg.append({"id": vid, "name": u.get("name", ""), "username": u.get("username", ""),
-                       "opens": opens, "cols": cols, "new": bool(first) and _day(first) == day})
+                       "opens": opens, "cols": cols, "did": steps(mine), "new": bool(first) and _day(first) == day})
     finally:
         con.close()
     # самые активные — сверху
@@ -241,6 +274,8 @@ def report(days: int = 4, path: str | None = None) -> str:
                 span = f"{times[0]}–{times[-1]}" if times else ""
                 out.append(f"  {vid} {who.strip()}  [{span}, заходов {opens}]")
                 out.append(f"      смотрел: {cols_text(cols)}")
+                if did := steps(mine):
+                    out.append(f"      дошёл до: {steps_text(did)}")
     finally:
         con.close()
     return "\n".join(out)

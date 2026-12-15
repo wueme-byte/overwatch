@@ -9,6 +9,7 @@ import Maintenance from './pages/maintenance'
 import { checkAccess } from './api/access'
 import ErrorBoundary from './components/ErrorBoundary'
 import StartParam from './components/StartParam'
+import PageTracker from './components/PageTracker'
 import Toaster from './components/Toaster'
 
 // Штаб (бета) грузится отдельным файлом: остальным пользователям он не нужен
@@ -42,6 +43,7 @@ export default function App() {
       <ErrorBoundary>
         {/* «Open in Overwatch» из сообщения слежки — сразу в её поиск */}
         <StartParam />
+        <PageTracker />
         <Routes>
           {/* штаб открывается поверх главной: она остаётся под ним, пока штаб раскрывается кругом */}
           <Route path="/" element={<Home />}>

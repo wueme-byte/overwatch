@@ -37,7 +37,8 @@ def _row(v: dict) -> str:
     more = len(v["cols"]) - len(cols)
     seen = html.escape(stats.cols_text(cols)) + (f" и ещё {more}" if more > 0 else "")
     tag = " 🆕" if v["new"] else ""
-    return f"• {_who(v)}{tag} — заходов {v['opens']}\n   {seen}"
+    did = stats.steps_text(v.get("did") or {})
+    return f"• {_who(v)}{tag} — заходов {v['opens']}\n   {seen}" + (f"\n   ↳ {html.escape(did)}" if did else "")
 
 
 def format_summary(day: str, summary: dict, week: int) -> str:

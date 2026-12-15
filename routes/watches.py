@@ -24,6 +24,7 @@ import watches
 from common import redis
 from config.settings import settings
 from alerts_text import lang_of
+from stats import record as record_visit
 from stats import verify_init_data
 
 router = APIRouter()
@@ -201,10 +202,12 @@ async def create_watch(body: NewWatch):
             if same:
                 return same                     # эта цель уже стоит
         try:
-            return await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
-                                           None, body.tool, params, lang)
+            w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
+                                        None, body.tool, params, lang)
         except watches.LimitReached:
             raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
+        await _made(user, body.tool)
+        return w
     if body.mode == "tool":
         raise HTTPException(status_code=422, detail="Pick what to ping you about")
     markets = [m for m in watches.MARKETS if m in body.markets]
@@ -233,7 +236,16 @@ async def create_watch(body: NewWatch):
                                     None, "sniper", {}, lang)
     except watches.LimitReached:
         raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
+    await _made(user, "sniper")
     return w
+
+
+async def _made(user: dict, tool: str) -> None:
+    """В статистику (15.12.2026): человек поставил слежку этим инструментом. Сбой статистики слежке не мешает."""
+    try:
+        await record_visit("watch", tool, user, None, None)
+    except Exception:
+        pass
 
 
 class QuietPrefs(Auth):

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../api/base'
 import { listWatches, prepareWatchSearch } from '../api/watches'
 import { notify } from '../lib/notify'
+import { trackVisit } from '../api/visit'
 
 // Ссылка из сообщения бота «Open in Overwatch»: t.me/…?startapp=<метка>. Telegram отдаёт метку в
 // initDataUnsafe.start_param; обрабатываем один раз при запуске.
@@ -17,6 +18,7 @@ export default function StartParam() {
     if (handled) return
     handled = true
     const start = window.Telegram?.WebApp?.initDataUnsafe?.start_param || ''
+    if (/^[lw]/.test(start)) trackVisit('page', 'alert')     // 15.12: пришёл из сообщения бота
     const lotRef = /^l([0-9a-f]{12})$/.exec(start)
     if (lotRef) {
       apiFetch(`/lot/${lotRef[1]}`)

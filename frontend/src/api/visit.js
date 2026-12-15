@@ -1,6 +1,8 @@
 import { apiFetch } from './base'
 
-// Счётчик посетителей: event 'open' (открыл приложение) или 'collection' (открыл коллекцию).
+// Счётчик посетителей: event 'open' (открыл приложение), 'collection' (открыл коллекцию; collection — её имя),
+// с 15.12 — 'page' (portfolio | equipment | themes | alert), 'tool' (id инструмента), 'trade' (buy | sell);
+// для них второе поле — что именно (сервер проверяет по списку).
 // Тихо: никаких ошибок пользователю, если сервер не ответил.
 export function trackVisit(event, collection) {
   try {

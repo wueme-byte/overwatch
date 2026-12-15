@@ -17,6 +17,7 @@ import Watches from './Watches'
 import QuietHours from './QuietHours'
 import { FAILED, notify } from '../../lib/notify'
 import { loadPref, savePref } from '../../lib/cloudPrefs'
+import { trackVisit } from '../../api/visit'
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -227,7 +228,7 @@ export default function Equipment() {
         <RecentHits />
       </div>
       {picking && (
-        <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={setSelected} watches={watchItems || []}
+        <ToolPicker tools={TOOLS} on={onAll} selected={selected} onSelect={id => { setSelected(id); if (id) trackVisit('tool', id) }} watches={watchItems || []}
           onClose={() => setPicking(false)} onConfigure={(id, w = null) => setConfiguring({ id, watch: w })}
           onTurnOff={async id => {
             if (TOOL_INFO[id].server) {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { saveFilters, setLast } from '../../../api/savedSearch'
 import { SELL_MARKETS } from '../../../lib/sellMarkets'
+import { trackVisit } from '../../../api/visit'
 import { colKey } from '../fmt'
 import MarketArt from './MarketArt'
 
@@ -33,8 +34,8 @@ export default function Trade({ slice, gifts }) {
   return (
     <>
       <div className="hqt">
-        <button className="hqt-btn buy" onClick={() => { haptic('medium'); setAsk('buy') }}>BUY</button>
-        <button className="hqt-btn sell" onClick={() => { haptic('medium'); setAsk('sell') }}>SELL</button>
+        <button className="hqt-btn buy" onClick={() => { haptic('medium'); setAsk('buy'); trackVisit('trade', 'buy') }}>BUY</button>
+        <button className="hqt-btn sell" onClick={() => { haptic('medium'); setAsk('sell'); trackVisit('trade', 'sell') }}>SELL</button>
       </div>
 
       <div className={`hqt-veil${ask ? ' on' : ''}${ask === 'buy' ? ' low' : ''}`} onClick={() => setAsk(null)} aria-hidden={!ask}>

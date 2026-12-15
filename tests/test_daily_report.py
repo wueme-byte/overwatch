@@ -147,3 +147,18 @@ def test_migration_from_redis_runs_once(tmp_path):
     con = stats._connect(path)
     assert con.execute("SELECT first_seen, last_seen FROM users").fetchone() == (
         ts("2026-11-29", "10:00"), ts("2026-12-10", "10:00"))
+
+
+def test_steps_show_where_people_got(db):
+    """15.12: кроме коллекций — Portfolio, Equipment, какой инструмент смотрел, BUY/SELL, какую слежку поставил."""
+    con = stats._connect(stats.DB_PATH)
+    with con:
+        con.executemany("INSERT INTO visits (t, day, vid, event, collection) VALUES (?, ?, ?, ?, ?)",
+                        [(ts(DAY, "10:05"), DAY, "tg:3", e, c) for e, c in
+                         [("page", "equipment"), ("tool", "sniper"), ("tool", "sniper"), ("watch", "sniper"),
+                          ("page", "portfolio"), ("trade", "buy")]])
+    anna = next(v for v in stats.day_summary_sync(DAY)["visitors"] if v["id"] == "tg:3")
+    assert stats.steps_text(anna["did"]) == "Equipment, смотрел Sniper×2, поставил Sniper, Portfolio, BUY"
+    assert "↳ Equipment, смотрел Sniper×2" in daily_report._row(anna)
+    taras = next(v for v in stats.day_summary_sync(DAY)["visitors"] if v["id"] == "tg:2")
+    assert taras["did"] == {} and "↳" not in daily_report._row(taras)

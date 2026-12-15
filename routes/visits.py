@@ -5,14 +5,21 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import catalog
+import watches
 from config.settings import settings
 from stats import record as record_visit, verify_init_data
 
 log = logging.getLogger("api")
 router = APIRouter()
 
+# 15.12.2026: куда человек доходит. Для этих событий в collection — что именно, только из списка
+DETAILS = {"page": {"portfolio", "equipment", "themes", "alert"},
+           "tool": set(watches.TOOLS),
+           "trade": {"buy", "sell"}}
+
+
 class Visit(BaseModel):
-    event: str = Field(..., pattern="^(open|collection)$")
+    event: str = Field(..., pattern="^(open|collection|page|tool|trade)$")
     collection: str | None = Field(None, max_length=100)
     # Telegram.WebApp.initData — строка, подписанная Telegram ключом нашего бота
     init_data: str | None = Field(None, max_length=4096)
@@ -25,7 +32,11 @@ async def visit(body: Visit, request: Request):
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
     user = verify_init_data(body.init_data, settings.BOT_TOKEN) if body.init_data else None
     collection = None
-    if body.event == "collection" and body.collection:
+    if body.event in DETAILS:
+        if body.collection not in DETAILS[body.event]:
+            return {"ok": True}  # незнакомое — не пишем
+        collection = body.collection
+    elif body.event == "collection" and body.collection:
         try:
             collection = await catalog.canon_collection(body.collection)
         except HTTPException:
