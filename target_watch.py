@@ -102,7 +102,7 @@ def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | 
         who = (f"\n\n{alertcard.model_emoji(w['collection'], model)}<b>{html.escape(model)}</b>"
                + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else ""))
     where = f"\n\n💎 <b>{_num(lot.price_ton)} {args['cur']}</b> · {lot.marketplace.value}" if lot else ""
-    rare = f"\n\n🔹 {t(lang, 'rarity_tiers')}: {tiers}" if tiers else ""
+    rare = f"\n\n{t(lang, 'rarity_tiers')}:\n{tiers}" if tiers else ""
     return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>{rare}", big, what
 
 

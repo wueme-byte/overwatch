@@ -183,7 +183,7 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
         if tiers:
-            blocks.append(f"🔹 {t(lang, 'rarity_tiers')}: {tiers}")
+            blocks.append(f"{t(lang, 'rarity_tiers')}:\n{tiers}")       # 15.12 владелец: без 🔹, точки — с новой строки
         if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась и как давно последняя
             blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))}")
         # 15.12 владелец: «⚡ нашли через N с после выставления» и «✓ цена проверена только что» — убраны
