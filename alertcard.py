@@ -198,9 +198,12 @@ def _fit(d, text: str, sizes: tuple[int, ...], width: float, font=chakra):
 
 # Эмблема инструмента водяным знаком на фоне (15.12.2026, просьба владельца): та же сценка, что в
 # Equipment (assets/tool_emblems/<id>.png — нарисованы из Equipment/Emblem.jsx), крупно, с наклоном,
-# размыта и еле видна — карточка узнаётся по инструменту, а текст читается как раньше. Только на
+# приглушённым неоном — карточка узнаётся по инструменту, а текст читается как раньше. Только на
 # карточке одного лота (render_lot): на сводке её рвут плитки, на Floor drop она спорит с графиком.
-WM = {"size": 520, "angle": -10, "center": (250, 560), "blur": 10, "soft": 0.28, "sharp": 0.10}   # слева, в свободном месте под моделью
+WM = {"size": 600, "angle": -10, "center": (245, 565),          # слева, в свободном месте под моделью
+      "glow": ((28, 0.24), (11, 0.28), (3, 0.30)),               # неон: слои света (размытие, сила)
+      "core": 0.26, "white": 0.35}                                # сердцевина линий, светлее к белому;
+# ярче — неон перебивает цену и строку фона (проверено 15.12 на четырёх инструментах)
 _emblems: dict[str, Image.Image | None] = {}
 
 
@@ -214,17 +217,21 @@ def _emblem(tool: str) -> Image.Image | None:
 
 
 def _watermark(img: Image.Image, tool: str) -> None:
+    """Эмблема неоном: несколько слоёв размытого света цветом инструмента и светлая тонкая сердцевина."""
     em = _emblem(tool)
     if em is None:
         return
     em = em.resize((WM["size"], WM["size"]), Image.LANCZOS).rotate(WM["angle"], resample=Image.BICUBIC, expand=True)
     x, y = WM["center"][0] - em.width // 2, WM["center"][1] - em.height // 2
     alpha = em.getchannel("A")
-    for blur, k in ((WM["blur"], WM["soft"]), (0, WM["sharp"])):   # мягкое свечение + еле заметный чёткий контур
-        a = alpha.filter(ImageFilter.GaussianBlur(blur)) if blur else alpha
+    for blur, k in WM["glow"]:
         layer = em.copy()
-        layer.putalpha(a.point(lambda v, k=k: int(v * k)))
+        layer.putalpha(alpha.filter(ImageFilter.GaussianBlur(blur)).point(lambda v, k=k: min(255, int(v * k))))
         img.paste(layer, (x, y), layer)
+    if WM["core"]:
+        core = Image.blend(em, Image.new("RGBA", em.size, (255, 255, 255, 255)), WM["white"])
+        core.putalpha(alpha.point(lambda v: int(v * WM["core"])))
+        img.paste(core, (x, y), core)
 
 
 def _base(tool: str, watermark: bool = False) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, int]]:

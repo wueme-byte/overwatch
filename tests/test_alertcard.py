@@ -387,7 +387,7 @@ def test_tool_emblem_watermark_on_single_lot_card(monkeypatch):
     for tool in ("sniper", "model", "arb", "rares", "black", "dip", "numbers", "target"):
         assert (Path(alertcard.__file__).parent / "assets" / "tool_emblems" / f"{tool}.png").exists(), tool
     with_mark = _img(alertcard.render_lot(alertcard.Card("rares", "−20%", "", [lot])))
-    monkeypatch.setattr(alertcard, "WM", {**alertcard.WM, "soft": 0, "sharp": 0})
+    monkeypatch.setattr(alertcard, "WM", {**alertcard.WM, "glow": (), "core": 0})
     without = _img(alertcard.render_lot(alertcard.Card("rares", "−20%", "", [lot])))
     x, y = alertcard.WM["center"]
     assert with_mark.getpixel((x, y)) != without.getpixel((x, y))
