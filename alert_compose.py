@@ -97,7 +97,7 @@ def _open_url(w: dict, lot: NFTListing) -> str:
 
 
 def lot_ref(addr: str) -> str:
-    """Короткая ссылка на лот для кнопки «TARGET» (в callback_data Telegram — до 64 байт)."""
+    """Короткая ссылка на лот: «Открыть в Overwatch» (startapp=l<ref>) и кнопки старых сообщений (TARGET)."""
     return hashlib.sha1(addr.encode()).hexdigest()[:12]
 
 
