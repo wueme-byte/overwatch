@@ -264,6 +264,7 @@ def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> CardSpe
         title = t(w.get("lang"), "card_new_many", n=len(lots)) if words else ""
         kind, card = "summary", alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "",
                                                cards, total=len(lots), title=title)
-    urls = [lot.image_url or alertcard.alt_ref(lot.name, lot.model) for lot in shown]   # у лотов Telegram своей нет
+    # у лотов Telegram своей картинки нет, у многих лотов Portals она на Fragment (сервер получает 403)
+    urls = [alertcard.image_ref(lot.image_url, lot.name, lot.model) for lot in shown]
     key = hashlib.sha1(repr((kind, card, urls)).encode()).hexdigest()
     return CardSpec(key, kind, card, urls)

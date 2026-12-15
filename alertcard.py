@@ -24,7 +24,7 @@ import re
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import aiohttp
 from PIL import Image, ImageDraw, ImageFont
@@ -380,6 +380,17 @@ def alt_ref(name: str | None, model: str | None) -> str | None:
     Fragment серверу отвечает 403). Найдём: картинка модели (cdn.changes.tg, крупная), не вышло —
     превью со страницы t.me/nft (160 px). Без номера — None."""
     return f"{ALT}{name}|{model or ''}" if name and "#" in name else None
+
+
+# картинки этих сайтов нашему серверу не отдают (nft.fragment.com — 403; 15.12.2026: лоты Portals
+# из Partner API часто дают именно её) — вместо них картинка модели или превью t.me (alt_ref)
+NO_IMAGE_HOSTS = {"nft.fragment.com", "fragment.com"}
+
+
+def image_ref(url: str | None, name: str | None, model: str | None) -> str | None:
+    """Что рисовать на карточке: своя картинка лота, если сервер может её скачать, иначе — alt_ref."""
+    host = (urlparse(url).hostname or "") if url else ""
+    return url if url and host not in NO_IMAGE_HOSTS else alt_ref(name, model)
 
 
 async def _tme_image_url(name: str) -> str | None:

@@ -307,3 +307,14 @@ def test_sniper_model_floor_leads_only_when_cheaper(make_listing):
     idx = LotIndex([a, lot(make_listing, "b", "610"), lot(make_listing, "c", "650")])
     w = {**W(mode="cheaper", price=700.0), "lang": "ru"}
     assert watcher._headline(w, a, context(w, a, idx))[1] == "дешевле 700 GRAM"
+
+
+def test_fragment_image_goes_to_the_model_picture():
+    """15.12: лот Portals с картинкой на nft.fragment.com пришёл без картинки (Fragment отвечает серверу 403)
+    — такую ссылку меняем на картинку модели / превью t.me."""
+    frag = "https://nft.fragment.com/gift/hoarsehorse-5774.large.jpg"
+    ref = alertcard.image_ref(frag, "Hoarse Horse #5774", "Champagne")
+    assert ref == alertcard.alt_ref("Hoarse Horse #5774", "Champagne") and ref.startswith(alertcard.ALT)
+    ok = "https://storage.googleapis.com/generate_gifts/Victory%20Medal/Nice%20Try_Black_Elephant.png"
+    assert alertcard.image_ref(ok, "Victory Medal #1", "Nice Try") == ok
+    assert alertcard.image_ref(None, "Victory Medal #1", "Nice Try") == alertcard.alt_ref("Victory Medal #1", "Nice Try")

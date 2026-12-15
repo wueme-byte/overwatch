@@ -70,7 +70,7 @@ async def _dip_card(w: dict, name: str, idx: LotIndex, peak: Decimal, cur: Decim
         if not idx.lots:
             return None
         lot = idx.lots[0]
-        image = await alertcard.gift_image(lot.image_url or alertcard.alt_ref(lot.name, lot.model))
+        image = await alertcard.gift_image(alertcard.image_ref(lot.image_url, lot.name, lot.model))
         points = [float(f) for ts, f in _floors.get(name, []) if now - ts <= window]
         words = (w.get("lang") or "en") in alertcard.CARD_LANGS
         what = t(w.get("lang"), "card_dip", window=t(w.get("lang"), f"w{window}")) if words else ""
