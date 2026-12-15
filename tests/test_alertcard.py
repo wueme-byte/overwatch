@@ -79,8 +79,7 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     rows = payload["reply_markup"]["inline_keyboard"]
     buy, stop = rows[0][0], rows[1][-1]
     assert buy["style"] == "success" and rows[0][1]["style"] == "primary" and stop["style"] == "danger"
-    # 14.12 вечер: два ряда — купить/открыть и «🔴 TARGET»/«остановить» (без паузы и «Не интересно»)
-    assert [b["callback_data"][:4] for b in rows[1]] == ["w:t:", "w:s:"]
+    assert [b["callback_data"][:4] for b in rows[1]] == ["w:s:"]           # 15.12: без TARGET
     # 15.12: третий ряд — «👁 Показать подарок», открывает сам подарок в Telegram
     assert len(rows) == 3 and rows[2] == [{"text": "👁 Показать подарок", "url": "https://t.me/nft/MythMask-a"}]
     assert not sent["bot"]

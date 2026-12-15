@@ -117,13 +117,9 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param), "style": "primary"}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «Открыть в Overwatch» — синяя, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
-    # второй ряд: TARGET (под лотом, не у самих целей и не у Floor drop) и «остановить».
-    # 14.12 владелец: «Пауза 1 ч» и «Не интересно» лишние — убраны (старые сообщения с ними работают)
-    row = []
-    if lot and lot.nft_address and w.get("tool") not in ("target", "dip"):
-        row.append({"text": t(lang, "btn_target"), "callback_data": f"w:t:{w['id']}:{lot_ref(lot.nft_address)}"})
-    row.append({"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"})
-    rows.append(row)
+    # второй ряд: «остановить». 14.12 владелец: «Пауза 1 ч» и «Не интересно» лишние; 15.12 — и TARGET
+    # (цель ставят в приложении). Старые сообщения с этими кнопками работают (bot/watch_buttons.py)
+    rows.append([{"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"}])
     # третий ряд (15.12, идея владельца, как глазик в приложении): «👁 Показать подарок» — t.me/nft/…,
     # Telegram показывает сам подарок поверх чата
     if lot and (eye := eye_button(lot.name, lang)):
