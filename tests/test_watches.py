@@ -738,3 +738,15 @@ def test_open_in_overwatch_points_at_the_lot(tmp_path, monkeypatch, make_listing
     assert got["addr"] == "a" and got["collection"] == "Myth Masks" and got["model"] == a.model
     with pytest.raises(route.HTTPException):
         asyncio.run(route.lot_by_ref("../etc"))
+
+
+
+def test_eye_stays_when_stop_rebuilds_the_buttons():
+    """15.12: «Остановить» перестраивает кнопки (первый ряд + новый) — 👁 из второго ряда остаётся."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot import watch_buttons as wb
+    eye = InlineKeyboardButton("👁", url="https://t.me/nft/MythMask-1")
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("Open lot ↗", url="https://x")],
+                                   [eye, InlineKeyboardButton("🔴 TARGET", callback_data="w:t:1:abcdefabcdef"),
+                                    InlineKeyboardButton("Stop", callback_data="w:s:1")]])
+    assert wb._eye(markup) == [eye] and wb._eye(None) == []

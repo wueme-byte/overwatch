@@ -77,10 +77,12 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     assert payload["caption"].startswith('📐 <b>UNDER MODEL · <tg-emoji emoji-id="')     # живое эмодзи Myth Masks
     assert "🎁</tg-emoji> Myth Masks</b>" in payload["caption"]
     rows = payload["reply_markup"]["inline_keyboard"]
-    buy, stop = rows[0][0], rows[-1][1]
+    buy, stop = rows[0][0], rows[-1][-1]
     assert buy["style"] == "success" and rows[0][1]["style"] == "primary" and stop["style"] == "danger"
     # 14.12 вечер: два ряда — купить/открыть и «🔴 TARGET»/«остановить» (без паузы и «Не интересно»)
-    assert len(rows) == 2 and [b["callback_data"][:4] for b in rows[1]] == ["w:t:", "w:s:"]
+    # 15.12: первым во втором ряду — 👁, открывает сам подарок в Telegram
+    assert rows[1][0] == {"text": "👁", "url": "https://t.me/nft/MythMask-a"}
+    assert len(rows) == 2 and [b["callback_data"][:4] for b in rows[1][1:]] == ["w:t:", "w:s:"]
     assert not sent["bot"]
 
 
