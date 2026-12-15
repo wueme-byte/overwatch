@@ -5,15 +5,15 @@
 
 Что отдаём фронту:
 * gifts — уникальные подарки: имя, номер, модель, фон с цветами, картинка с Fragment
-  и оценка floor_ton. Дорогие — первыми. Фон для цены бывает только двух видов (09.12.2026):
-  Black — он заметно дороже, и любой другой — обычный. Оценка (price_by):
-    "black"      — подарок на Black: самый дешёвый лот коллекции на Black (все маркеты).
-                   Считается заранее при каждой загрузке коллекции (orchestrator → nft:bdfloor);
-    "floor"      — любой другой фон: обычный флор коллекции (floor.py);
-    "collection" — подарок на Black, но чёрных лотов сейчас нет (или коллекцию ещё ни разу не
-                   загружали): флор коллекции, примерно — на экране «≈»;
+  и оценка floor_ton. Дорогие — первыми. С 15.12.2026 (решение владельца) — по МОДЕЛИ: модель сильнее
+  всего влияет на цену, и редкая модель по флору коллекции оценивалась в разы дешевле. Оценка (price_by):
+    "model"      — самый дешёвый лот той же модели на любом фоне, все маркеты (orchestrator → nft:mdfloor);
+    "black"      — подарок на Black: большее из флора модели и самого дешёвого лота коллекции на Black
+                   (Black заметно дороже; nft:bdfloor), здесь — когда чёрный флор больше;
+    "floor"      — модели сейчас нет в продаже (или коллекцию ещё не загружали): флор коллекции (floor.py);
+    "collection" — то же у подарка на Black, когда нет ни модели, ни чёрных лотов — на экране «≈»;
     None         — флора нет — оценки нет.
-  model_floor — флор той же модели на любом фоне (для сравнения: насколько Black дороже).
+  model_floor — флор той же модели на любом фоне (у Black на экране «REGULAR»: насколько Black дороже).
 * regular — сколько обычных лимитных подарков (не улучшены, в сумму не входят).
 * total_ton — сумма оценок.
 * change — как изменилась сумма (по флору КОЛЛЕКЦИЙ — истории по фонам пока нет) по истории флора (history.py) за последние
@@ -118,15 +118,19 @@ def build(raw_gifts: list[dict], floors: dict[str, float]) -> dict:
             "ton_usd": None}
 
 
-def price_by_backdrop(data: dict, floors: dict[str, dict[str, float]]) -> dict:
-    """Подарки на Black — по флору чёрных лотов коллекции ({коллекция: {фон: цена}}); остальные
-    остаются по обычному флору коллекции. Пересчитать сумму."""
+def price_gifts(data: dict, backdrops: dict[str, dict[str, float]], models: dict[str, dict[str, float]]) -> dict:
+    """Оценка каждого подарка по его модели (15.12.2026), у Black — не ниже флора чёрных лотов.
+    backdrops, models — {коллекция: {фон | модель: цена}}. Чего нет — остаётся флор коллекции. Пересчитать сумму."""
     for g in data["gifts"]:
-        if g["backdrop"] != BLACK:
-            continue
-        bd = floors.get(g["collection"] or "", {}).get(BLACK)
-        if bd:
-            g["floor_ton"], g["price_by"] = bd, "black"
+        col = g["collection"] or ""
+        mf = models.get(col, {}).get(g["model"] or "")
+        g["model_floor"] = mf
+        if g["backdrop"] == BLACK:
+            bf = backdrops.get(col, {}).get(BLACK)
+            if bf or mf:
+                g["floor_ton"], g["price_by"] = (bf, "black") if (bf or 0) >= (mf or 0) else (mf, "model")
+        elif mf:
+            g["floor_ton"], g["price_by"] = mf, "model"
     data["gifts"].sort(key=lambda s: s["floor_ton"] or 0, reverse=True)
     data["total_ton"] = round(sum(s["floor_ton"] or 0 for s in data["gifts"]), 2)
     return data
@@ -193,10 +197,8 @@ async def get_hq(redis, user_id: int, orchestrator=None) -> dict:
         now_ts = time.time()
         await redis.zadd(SEEN_KEY, {f"{n}\t{user_id}": now_ts for n in names})
         floors = await orchestrator.backdrop_floors(names)
-        price_by_backdrop(data, floors)
         models = await orchestrator.model_floors(names)
-        for g in data["gifts"]:
-            g["model_floor"] = models.get(g["collection"] or "", {}).get(g["model"] or "")
+        price_gifts(data, floors, models)
         for name in set(names) - set(floors):      # ещё ни разу не загружалась
             orchestrator.prefetch(name)
             ttl = SHORT_TTL

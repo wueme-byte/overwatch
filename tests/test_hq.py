@@ -50,7 +50,7 @@ def test_black_backdrop_priced_by_its_own_floor(make_listing):
             make_listing(price_ton=Decimal("190"), attributes={"Backdrop": "Black"}),
             make_listing(price_ton=Decimal("160"), attributes={"Backdrop": "Black"})]
     # у Pepe есть лоты на Black — 160; у Cake на Black ничего нет — остаётся флор коллекции
-    hq.price_by_backdrop(data, {"Plush Pepes": backdrop_floors(lots), "Homemade Cakes": {}})
+    hq.price_gifts(data, {"Plush Pepes": backdrop_floors(lots), "Homemade Cakes": {}}, {})
     pepe, cake = data["gifts"]
     assert (pepe["floor_ton"], pepe["price_by"]) == (160.0, "black")
     assert (cake["floor_ton"], cake["price_by"]) == (4.0, "collection")
@@ -97,7 +97,7 @@ def test_hq_reads_ready_floors_and_prefetches_new(fake_redis, monkeypatch):
     fake_redis.zadd = zadd
     orch = FakeOrchestrator({"Plush Pepes": {"Black": 160.0}})
     data = asyncio.run(hq.get_hq(fake_redis, 7, orch))
-    assert data["total_ton"] == 164.0                       # Pepe по Black, Cake — по флору
+    assert data["total_ton"] == 164.0                       # Pepe — по Black (160 > модель 120), Cake — по флору
     pepe = next(g for g in data["gifts"] if g["collection"] == "Plush Pepes")
     assert pepe["model_floor"] == 120.0                     # та же модель на любом фоне
     assert orch.prefetched == ["Homemade Cakes"]            # новую коллекцию поставили на загрузку
@@ -200,11 +200,11 @@ def test_model_floors_any_backdrop(make_listing):
 
 
 def test_other_backdrops_use_regular_floor(make_listing):
-    """Только Black особенный: подарок на Onyx — по обычному флору коллекции, хотя лоты на Onyx есть."""
+    """Только Black особенный: флор фона Onyx не в счёт; модели в продаже нет — обычный флор коллекции."""
     from decimal import Decimal
     data = hq.build([unique("Plush Pepe", 1, backdrop="Onyx Black")], {"Plush Pepes": 100.0})
     lots = [make_listing(price_ton=Decimal("300"), attributes={"Backdrop": "Onyx Black"})]
-    hq.price_by_backdrop(data, {"Plush Pepes": backdrop_floors(lots)})
+    hq.price_gifts(data, {"Plush Pepes": backdrop_floors(lots)}, {})
     g = data["gifts"][0]
     assert (g["floor_ton"], g["price_by"]) == (100.0, "floor")
 
@@ -237,3 +237,21 @@ def test_not_started_user_gets_409(monkeypatch):
         raise AssertionError("должен быть 409")
     except HTTPException as e:
         assert e.status_code == 409 and e.detail == "start_bot"
+
+
+
+def test_gifts_valued_by_their_model(make_listing):
+    """15.12: оценка по модели — редкая модель дороже флора коллекции; Black — не ниже чёрного флора."""
+    data = hq.build([unique("Plush Pepe", 1), unique("Plush Pepe", 2), unique("Homemade Cake", 3, backdrop="Onyx")],
+                    {"Plush Pepes": 100.0, "Homemade Cakes": 4.0})
+    a, b, cake = data["gifts"]
+    a["model"], a["backdrop"] = "Rare One", "Onyx"
+    b["model"], b["backdrop"] = "Rare One", "Black"
+    cake["model"] = "Nobody Sells"
+    hq.price_gifts(data, {"Plush Pepes": {"Black": 160.0}},
+                   {"Plush Pepes": {"Rare One": 300.0}, "Homemade Cakes": {"Other": 9.0}})
+    by = {(g["number"]): (g["floor_ton"], g["price_by"]) for g in data["gifts"]}
+    assert by[1] == (300.0, "model")              # обычный фон — по модели, не по флору коллекции 100
+    assert by[2] == (300.0, "model")              # Black: модель 300 > чёрный флор 160
+    assert by[3] == (4.0, "floor")                # модели нет в продаже — флор коллекции
+    assert data["total_ton"] == 604.0
