@@ -190,7 +190,7 @@ async def from_hq(data: dict, username: str) -> Portfolio:
     # картинка: модель подарка (cdn.changes.tg), не вышло — превью со страницы t.me (alertcard.alt_ref);
     # Fragment нашему серверу отвечает 403
     def ref(g: dict | None) -> str | None:
-        return alt_ref(f"{g.get('title')} #{g.get('number')}", g.get("model")) if g else None
+        return alt_ref(f"{g.get('title')} #{g.get('number')}", g.get("model"), g.get("backdrop")) if g else None
     images = await asyncio.gather(*(gift_image(ref(top.get(s.name))) for s in slices[:7]), return_exceptions=True)
     for s, im in zip(slices, images, strict=False):
         s.image = None if isinstance(im, BaseException) else im

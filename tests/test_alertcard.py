@@ -77,12 +77,12 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     assert payload["caption"].startswith('📐 <b>UNDER MODEL · <tg-emoji emoji-id="')     # живое эмодзи Myth Masks
     assert "🎁</tg-emoji> Myth Masks</b>" in payload["caption"]
     rows = payload["reply_markup"]["inline_keyboard"]
-    buy, stop = rows[0][0], rows[-1][-1]
+    buy, stop = rows[0][0], rows[1][-1]
     assert buy["style"] == "success" and rows[0][1]["style"] == "primary" and stop["style"] == "danger"
     # 14.12 вечер: два ряда — купить/открыть и «🔴 TARGET»/«остановить» (без паузы и «Не интересно»)
-    # 15.12: первым во втором ряду — 👁, открывает сам подарок в Telegram
-    assert rows[1][0] == {"text": "👁", "url": "https://t.me/nft/MythMask-a"}
-    assert len(rows) == 2 and [b["callback_data"][:4] for b in rows[1][1:]] == ["w:t:", "w:s:"]
+    assert [b["callback_data"][:4] for b in rows[1]] == ["w:t:", "w:s:"]
+    # 15.12: третий ряд — «👁 Показать подарок», открывает сам подарок в Telegram
+    assert len(rows) == 3 and rows[2] == [{"text": "👁 Показать подарок", "url": "https://t.me/nft/MythMask-a"}]
     assert not sent["bot"]
 
 
@@ -251,10 +251,10 @@ def test_one_chat_gets_at_most_one_message_per_second(monkeypatch):
 def test_telegram_lot_gets_a_picture(make_listing, monkeypatch):
     """13.12: у лотов маркета Telegram своей картинки нет — картинка модели, иначе превью с t.me
     (у Floor drop была пустая рамка)."""
-    assert alertcard.alt_ref("Electric Skull #5125", "Clockwork") == "alt:Electric Skull #5125|Clockwork"
+    assert alertcard.alt_ref("Electric Skull #5125", "Clockwork") == "alt:Electric Skull #5125|Clockwork||"
     assert alertcard.alt_ref("Electric Skull", "Clockwork") is None and alertcard.alt_ref(None, None) is None
     a = make_listing(name="Electric Skull #5125", image_url=None, model="Clockwork", marketplace=Marketplace.TELEGRAM)
-    assert watcher._card_spec({**W(), "lang": "ru"}, [a], LotIndex([a])).urls == ["alt:Electric Skull #5125|Clockwork"]
+    assert watcher._card_spec({**W(), "lang": "ru"}, [a], LotIndex([a])).urls == ["alt:Electric Skull #5125|Clockwork||"]
     tried, pages = [], []
     real = alertcard.gift_image
 
@@ -343,3 +343,39 @@ def test_real_gift_first_then_model(monkeypatch):
     monkeypatch.setattr(settings, "FRAGMENT_PROXY", "")
     asyncio.run(alertcard.gift_image(alertcard.alt_ref("Hoarse Horse #5774", "Champagne")))
     assert all("fragment" not in u for u, _ in asked)
+
+
+
+def test_gift_is_composed_from_parts_first(monkeypatch):
+    """15.12: модель, фон и символ известны — подарок собираем сами (giftart), без прокси Fragment."""
+    import asyncio
+    import giftart
+    got = []
+
+    async def gift(name, model, backdrop, symbol=None):
+        got.append((name, model, backdrop, symbol))
+        return Image.new("RGB", (8, 8))
+
+    async def frag(name):
+        raise AssertionError("собранный подарок есть — к Fragment не ходим")
+    monkeypatch.setattr(giftart, "gift", gift)
+    monkeypatch.setattr(alertcard, "_fragment_gift", frag)
+    a = type("L", (), {"image_url": "https://nft.fragment.com/gift/x.large.jpg", "name": "Hoarse Horse #5774",
+                       "model": "Champagne", "attributes": {"Backdrop": "Feldgrau", "Symbol": "Potion"}})()
+    assert asyncio.run(alertcard.gift_image(alertcard.lot_image_ref(a))) is not None
+    assert got == [("Hoarse Horse #5774", "Champagne", "Feldgrau", "Potion")]
+
+
+def test_compose_looks_like_a_gift():
+    """Сборка: размер, цвет фона в углу — край фона, в центре — модель."""
+    import giftart
+    buf = io.BytesIO()
+    Image.new("RGBA", (100, 100), (255, 0, 0, 255)).save(buf, "PNG")
+    pat = io.BytesIO()
+    Image.new("RGBA", (50, 50), (0, 0, 0, 255)).save(pat, "PNG")
+    colors = {"centerColor": "#899288", "edgeColor": "#5e6b63", "patternColor": "#1c261f"}
+    img = giftart.compose(buf.getvalue(), colors, pat.getvalue(), size=200)
+    assert img.size == (200, 200)
+    assert img.getpixel((100, 100)) == (255, 0, 0)                    # модель по центру
+    r, g, _b = img.getpixel((199, 199))
+    assert abs(r - 0x5e) < 30 and abs(g - 0x6b) < 30                   # угол — цвет края фона

@@ -104,9 +104,9 @@ def lot_ref(addr: str) -> str:
 EYE_PREFIX = "https://t.me/nft/"
 
 
-def eye_button(name: str | None) -> dict | None:
-    """Кнопка 👁: открывает подарок в Telegram (t.me/nft/HoarseHorse-5774). Без номера — None."""
-    return {"text": "👁", "url": EYE_PREFIX + tme_slug(name)} if name and "#" in name else None
+def eye_button(name: str | None, lang: str | None) -> dict | None:
+    """Кнопка «👁 Показать подарок»: открывает подарок в Telegram (t.me/nft/HoarseHorse-5774). Без номера — None."""
+    return {"text": t(lang, "btn_gift"), "url": EYE_PREFIX + tme_slug(name)} if name and "#" in name else None
 
 
 def _buttons(w: dict, lot: NFTListing | None) -> dict:
@@ -117,16 +117,17 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     open_app = {"text": t(lang, "btn_app"), "url": APP_LINK.format(param=param), "style": "primary"}
     # цвет кнопок (style, Bot API 9.4): «открыть лот» — зелёная, «Открыть в Overwatch» — синяя, «остановить» — красная
     rows = [[{"text": t(lang, "btn_open"), "url": _open_url(w, lot), "style": "success"}, open_app] if lot else [open_app]]
-    # второй ряд: 👁 (15.12, идея владельца: как глазик в приложении — t.me/nft/…, Telegram показывает
-    # сам подарок поверх чата), TARGET (под лотом, не у самих целей и не у Floor drop) и «остановить».
+    # второй ряд: TARGET (под лотом, не у самих целей и не у Floor drop) и «остановить».
     # 14.12 владелец: «Пауза 1 ч» и «Не интересно» лишние — убраны (старые сообщения с ними работают)
     row = []
-    if lot and (eye := eye_button(lot.name)):
-        row.append(eye)
     if lot and lot.nft_address and w.get("tool") not in ("target", "dip"):
         row.append({"text": t(lang, "btn_target"), "callback_data": f"w:t:{w['id']}:{lot_ref(lot.nft_address)}"})
     row.append({"text": t(lang, "btn_stop"), "callback_data": f"w:s:{w['id']}", "style": "danger"})
     rows.append(row)
+    # третий ряд (15.12, идея владельца, как глазик в приложении): «👁 Показать подарок» — t.me/nft/…,
+    # Telegram показывает сам подарок поверх чата
+    if lot and (eye := eye_button(lot.name, lang)):
+        rows.append([eye])
     return {"inline_keyboard": rows}
 
 
@@ -277,6 +278,6 @@ def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> CardSpe
         kind, card = "summary", alertcard.Card(w.get("tool", "sniper"), "", _criterion(w, idx) if words else "",
                                                cards, total=len(lots), title=title)
     # у лотов Telegram своей картинки нет, у многих лотов Portals она на Fragment (сервер получает 403)
-    urls = [alertcard.image_ref(lot.image_url, lot.name, lot.model) for lot in shown]
+    urls = [alertcard.lot_image_ref(lot) for lot in shown]
     key = hashlib.sha1(repr((kind, card, urls)).encode()).hexdigest()
     return CardSpec(key, kind, card, urls)

@@ -29,6 +29,7 @@ from urllib.parse import quote, urlparse
 import aiohttp
 from PIL import Image, ImageDraw, ImageFont
 
+import giftart
 import net
 import parsehealth
 
@@ -44,7 +45,7 @@ CARD_LANGS = {"en", "ru", "tr"}
 GIFT_TIMEOUT = 6              # с — ждать картинку подарка
 FRAG_TIMEOUT = 3              # с — сам подарок с Fragment через прокси (обычно 1.2–2.5 с); дольше — картинка модели
 GIFT_MAX_BYTES = 3_000_000
-ALT = "alt:"                  # заглушка «своей картинки у лота нет — найти» (alt_ref: «alt:<подарок>|<модель>»)
+ALT = "alt:"                  # «своей картинки у лота нет — найти» (alt_ref: «alt:<подарок>|<модель>|<фон>|<символ>»)
 MODEL_PNG = "https://cdn.changes.tg/gifts/models/{gift}/png/{model}.png"   # модель 1024 px, фон прозрачный
 _tme_urls: OrderedDict[str, str | None] = OrderedDict()   # имя подарка → og:image со страницы t.me
 TME_URLS_MAX = 2000
@@ -376,12 +377,15 @@ def render_dip(card: Card, was: str, now: str, points: list[float]) -> bytes:
 
 # ── картинка подарка ────────────────────────────────────────────────────
 
-def alt_ref(name: str | None, model: str | None) -> str | None:
+def alt_ref(name: str | None, model: str | None, backdrop: str | None = None, symbol: str | None = None) -> str | None:
     """У лота своей картинки нет (маркет Telegram; 13.12.2026: у Floor drop была пустая рамка,
-    Fragment серверу напрямую отвечает 403). Найдём (gift_image): настоящий подарок с Fragment через
-    прокси (15.12.2026), не вышло — картинка модели (cdn.changes.tg, крупная, без фона), не вышло —
-    превью со страницы t.me/nft (160 px). Без номера — None."""
-    return f"{ALT}{name}|{model or ''}" if name and "#" in name else None
+    Fragment серверу напрямую отвечает 403). Найдём (gift_image), 15.12.2026: подарок, собранный из
+    модели, фона и символа (giftart.py, ~0.2 с); не вышло — настоящий подарок с Fragment через прокси;
+    не вышло — картинка модели (cdn.changes.tg, без фона); не вышло — превью со страницы t.me/nft
+    (160 px). Без номера — None."""
+    if not (name and "#" in name):
+        return None
+    return f"{ALT}{name}|{model or ''}|{backdrop or ''}|{symbol or ''}"
 
 
 # картинки этих сайтов нашему серверу не отдают (nft.fragment.com — 403; 15.12.2026: лоты Portals
@@ -392,12 +396,18 @@ NO_IMAGE_HOSTS = {"nft.fragment.com", "fragment.com"}
 FRAG_GIFT = "https://nft.fragment.com/gift/{slug}.large.jpg"   # настоящий подарок 640 px: модель, фон, символ
 
 
-def image_ref(url: str | None, name: str | None, model: str | None) -> str | None:
+def image_ref(url: str | None, name: str | None, model: str | None,
+              backdrop: str | None = None, symbol: str | None = None) -> str | None:
     """Что рисовать на карточке: своя картинка лота, если сервер может её скачать (GetGems, MRKT —
-    уже настоящий подарок с фоном и символом), иначе — alt_ref: настоящий подарок с Fragment через
-    прокси, не вышло — картинка модели (gift_image)."""
+    уже настоящий подарок с фоном и символом), иначе — alt_ref (gift_image найдёт подарок сам)."""
     host = (urlparse(url).hostname or "") if url else ""
-    return url if url and host not in NO_IMAGE_HOSTS else alt_ref(name, model)
+    return url if url and host not in NO_IMAGE_HOSTS else alt_ref(name, model, backdrop, symbol)
+
+
+def lot_image_ref(lot) -> str | None:
+    """image_ref для лота (NFTListing): фон и символ — из его атрибутов."""
+    a = lot.attributes or {}
+    return image_ref(lot.image_url, lot.name, lot.model, a.get("Backdrop"), a.get("Symbol"))
 
 
 async def _fragment_gift(name: str) -> Image.Image | None:
@@ -438,8 +448,12 @@ async def gift_image(url: str | None) -> Image.Image | None:
     """Картинка подарка с CDN маркета (или со страницы t.me — tme_ref); не вышло — None
     (карточка нарисует пустую рамку)."""
     if url and url.startswith(ALT):
-        name, _, model = url[len(ALT):].partition("|")
-        img = await _fragment_gift(name)          # 15.12: сам подарок, а не голая модель на чёрном
+        name, model, backdrop, symbol = [*url[len(ALT):].split("|"), "", "", ""][:4]
+        if model and backdrop:                    # 15.12: собираем подарок сами — быстро и без прокси
+            img = await giftart.gift(name, model, backdrop, symbol or None)
+            if img is not None:
+                return img
+        img = await _fragment_gift(name)          # сам подарок с Fragment, а не голая модель на чёрном
         if img is not None:
             return img
         if model:

@@ -120,7 +120,7 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
                                   price_usd=None, marketplace=_market(last.market), listing_url="", image_url=None,
                                   fetched_at=now, model=(w.get("models") or [None])[0],
                                   attributes={"Backdrop": b} if (b := (w.get("backdrops") or [None])[0]) else {})
-        image = await alertcard.gift_image(alertcard.image_ref(shown.image_url, shown.name, shown.model))
+        image = await alertcard.gift_image(alertcard.lot_image_ref(shown))
         card = await asyncio.to_thread(alertcard.render_lot, alertcard.Card("target", big, what, [_card_lot(w, shown, image)]))
     except Exception as e:
         log.warning(f"карточка TARGET {w['id']}: {type(e).__name__}: {e!r}")
