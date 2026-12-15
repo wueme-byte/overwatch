@@ -162,3 +162,11 @@ def test_steps_show_where_people_got(db):
     assert "↳ Equipment, смотрел Sniper×2" in daily_report._row(anna)
     taras = next(v for v in stats.day_summary_sync(DAY)["visitors"] if v["id"] == "tg:2")
     assert taras["did"] == {} and "↳" not in daily_report._row(taras)
+
+
+def test_portals_line():
+    """15.12: сколько ушло запросов к Portals — хватает ли бесплатного тарифа."""
+    from bot.daily_report import portals_line
+    assert portals_line({}) is None
+    assert portals_line({"n": 43200}) == "Portals: 43200 запросов (50% бесплатного лимита)"
+    assert "«слишком часто» — 3 раз" in portals_line({"n": 10, "e429": 3})

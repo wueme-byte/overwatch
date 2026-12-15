@@ -32,6 +32,8 @@ GG_BG_PAUSE = _num("GG_BG_PAUSE", 60)         # с — после 429 фон м�
 PT_GAP_MS = _num("PT_GAP_MS", 1050)           # мс между запросами к Portals (на все процессы)
 PT_MAX_LISTINGS = _num("PT_MAX_LISTINGS", 300)  # самых дешёвых лотов коллекции с Portals (по 50 за запрос) — фон
 PT_USER_LISTINGS = _num("PT_USER_LISTINGS", 100)  # …когда коллекцию ждёт человек (2 запроса); остальное — фон
+PT_FEED_EVERY = _num("PT_FEED_EVERY", 2.0)    # с — опрос ленты событий Portals (~половина лимита)
+PT_TRUST = _num("PT_TRUST", 20)               # с — лот из ленты моложе этого не перепроверяем перед сообщением
 
 # ── полные загрузки и копии (orchestrator.py, refresh.py) ────────────────────
 BG_LOADS = _num("BG_LOADS", 2)                # фоновых полных загрузок одновременно
@@ -43,6 +45,7 @@ COLD_WINDOW = _num("COLD_WINDOW", 300)        # …за столько секу�
 
 # ── слежка (watcher.py, watch_lots.py) ───────────────────────────────────────
 TICK = _num("TICK", 5)                        # с — как часто смотрим, каким коллекциям пора
+WAKE_GAP = _num("WAKE_GAP", 2.0)              # с — по сигналу ленты одну коллекцию проверяем не чаще (1 ядро)
 SLOW_EVERY = _num("SLOW_EVERY", 30)           # с — обычная коллекция
 FAST_EVERY = _num("FAST_EVERY", 10)           # с — коллекция быстрого инструмента
 FP_PER_5MIN = _num("FP_PER_5MIN", 120)        # запросов первой страницы за 5 мин на все коллекции

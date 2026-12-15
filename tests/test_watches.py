@@ -649,8 +649,40 @@ def test_woken_collection_is_checked_now_without_a_new_first_page(monkeypatch):
     async def nothing(by_col):
         return None
     monkeypatch.setattr(watcher, "_refresh_due", nothing)
+    monkeypatch.setattr(watcher, "_woke", {})
     asyncio.run(watcher.check_once())
     assert checked == [("Myth Masks", False)]
+
+
+def test_woken_too_often_waits_its_turn(monkeypatch):
+    """15.12: лента Portals будит почти каждую секунду — одну коллекцию по сигналу не чаще WAKE_GAP;
+    ранний сигнал не теряется, а возвращается в очередь."""
+    checked, back = [], []
+
+    async def collection(name, group, cache, now, fresh_page=True):
+        checked.append(name)
+        return []
+
+    class R:
+        async def spop(self, k, n):
+            return ["Myth Masks"]
+
+        async def sadd(self, k, *v):
+            back.extend(v)
+    monkeypatch.setattr(watcher, "_collection", collection)
+    monkeypatch.setattr(watcher, "redis", R())
+    monkeypatch.setattr(watcher.watches, "running", lambda now: [{**W(id=1, collection="Myth Masks"), "tool": "sniper"}])
+    monkeypatch.setattr(watcher, "intervals", lambda groups, act=None: {n: 999 for n in groups})
+    monkeypatch.setattr(watcher, "_checked", {"Myth Masks": watcher.time.monotonic()})
+    monkeypatch.setattr(watcher, "_woke", {})
+
+    async def nothing(*a):
+        return None
+    monkeypatch.setattr(watcher, "_heartbeat", nothing)
+    monkeypatch.setattr(watcher, "_refresh_due", nothing)
+    asyncio.run(watcher.check_once())
+    asyncio.run(watcher.check_once())                        # сразу ещё сигнал — рано
+    assert checked == ["Myth Masks"] and back == ["Myth Masks"]
 
 
 def test_busy_collections_get_more_of_the_first_page_budget():

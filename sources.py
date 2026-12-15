@@ -173,7 +173,8 @@ class PortalsSource(ListingSource):
             return await PRIMARY.check(lot)
 
 
-def replace_mirror(gg_lots: list[NFTListing], own: list[NFTListing], market: Marketplace) -> list[NFTListing]:
+def replace_mirror(gg_lots: list[NFTListing], own: list[NFTListing], market: Marketplace,
+                   addrs: dict[str, str] | None = None) -> list[NFTListing]:
     """Выдача GetGems, где зеркальные лоты `market` заменены лотами его собственного источника.
 
     own — самые дешёвые лоты маркета по его API, по возрастанию цены. own.complete (по умолчанию
@@ -181,7 +182,9 @@ def replace_mirror(gg_lots: list[NFTListing], own: list[NFTListing], market: Mar
     снятые). False — свой источник видел лоты только до своей самой высокой цены: зеркальные
     дороже неё остаются (их проверит слежка перед уведомлением), дешевле — убираются.
     Лот, который есть и в зеркале, берёт его адрес и картинку: по адресу его узнают живой опрос,
-    первая страница GetGems и цели (live.py, firstpage.py, target_watch.py)."""
+    первая страница GetGems и цели (live.py, firstpage.py, target_watch.py).
+    addrs — постоянные адреса лотов {подарок: адрес} (ptfeed.ADDR_KEY): они главнее — по адресу
+    слежка помнит, о чём писала, и смена адреса дала бы второе сообщение о том же лоте."""
     mirror = {lot.name: lot for lot in gg_lots if lot.marketplace is market}
     top = own[-1].price_ton if own and not getattr(own, "complete", True) else None
     names = {lot.name for lot in own}
@@ -189,7 +192,12 @@ def replace_mirror(gg_lots: list[NFTListing], own: list[NFTListing], market: Mar
             if lot.marketplace is not market or (top is not None and lot.price_ton >= top and lot.name not in names)]
     fixed = [replace(lot, uid=m.uid, nft_address=m.nft_address, image_url=m.image_url or lot.image_url)
              if (m := mirror.get(lot.name)) else lot for lot in own]
-    return kept + fixed
+    out = kept + fixed
+    if addrs:
+        out = [replace(lot, uid=f"{market.value.lower()}:{a}", nft_address=a)
+               if lot.marketplace is market and (a := addrs.get(lot.name)) and a != lot.nft_address else lot
+               for lot in out]
+    return out
 
 
 # Порядок важен: в нём лоты складываются в общую выдачу. Первый — главный (без него копии нет).

@@ -34,6 +34,8 @@ from routes import access, info, internal, listings, portfolio, status, themes, 
 from routes import clicks as clicks_route
 from supply import load_supply_seed, supply_loop
 from events import events_loop
+from fetchers import portals
+from ptfeed import feed_loop as portals_feed_loop
 from warm import warm_loop
 from watcher import watch_loop
 
@@ -88,6 +90,8 @@ async def lifespan(app: FastAPI):
     watch_task = None if settings.WATCHER_SEPARATE else asyncio.create_task(watch_loop())
     # лента событий GetGems — пока в теневом режиме: только сверка с полными загрузками (events.py)
     events_task = asyncio.create_task(events_loop(redis, catalog.collections_list)) if settings.EVENTS_SHADOW else None
+    # лента событий Portals (15.12.2026): продажи, снятия, новые лоты и цены — за секунды (ptfeed.py)
+    pt_feed_task = asyncio.create_task(portals_feed_loop(redis, catalog.collections_list)) if portals.enabled() else None
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     yield
@@ -101,6 +105,8 @@ async def lifespan(app: FastAPI):
         watch_task.cancel()
     if events_task:
         events_task.cancel()
+    if pt_feed_task:
+        pt_feed_task.cancel()
     stats_task.cancel()
     await net.close()          # общая HTTP-сессия (net.py)
     await redis.aclose()

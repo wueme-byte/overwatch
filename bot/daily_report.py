@@ -60,11 +60,38 @@ def format_summary(day: str, summary: dict, week: int) -> str:
     return "\n".join(lines)
 
 
+def portals_line(use: dict[str, int]) -> str | None:
+    """Сколько запросов к Portals ушло за день: хватает ли бесплатного тарифа (1 запрос в секунду)."""
+    n = use.get("n", 0)
+    if not n:
+        return None
+    line = f"Portals: {n} запросов ({100 * n / 86400:.0f}% бесплатного лимита)"
+    if use.get("e429"):
+        line += f", «слишком часто» — {use['e429']} раз"
+    if use.get("denied"):
+        line += f", отказ по ключу — {use['denied']} раз"
+    return line
+
+
 async def build(day: str, admin_id: int) -> str:
     exclude = {f"tg:{admin_id}"}
     summary = await stats.day_summary(day, exclude)
     week = await stats.unique_tg_visitors(day, 7, exclude)
-    return format_summary(day, summary, week)
+    text = format_summary(day, summary, week)
+    line = None
+    try:
+        from redis.asyncio import from_url
+
+        from config.settings import settings
+        from fetchers import portals
+        r = from_url(settings.REDIS_URL, decode_responses=True)
+        try:
+            line = portals_line(await portals.usage(r, day))
+        finally:
+            await r.aclose()
+    except Exception as e:                 # нет Redis — отчёт без этой строки
+        log.info(f"Portals в отчёте: {type(e).__name__}")
+    return text + (f"\n\n{line}" if line else "")
 
 
 def _yesterday() -> str:

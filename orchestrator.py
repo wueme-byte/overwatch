@@ -11,6 +11,7 @@ from redis.asyncio import Redis
 import badgifts
 import parsehealth
 import events
+import ptfeed
 import net
 from jobs import start_once
 import sources
@@ -361,13 +362,18 @@ class NFTOrchestrator:
             results["Fragment"] = _enrich_fragment(gg_lots, frag)
         # свой источник маркета, который GetGems показывает зеркалом (Portals, 15.12.2026): ответил —
         # его лоты вместо зеркальных; не спрашивали или ошибка — зеркало как есть
+        pt_addrs = None                 # постоянные адреса лотов Portals (ptfeed.py) — если Portals ответил
         for s in sources.SOURCES[1:]:
             own = results.get(s.name)
             if (s.name in jobs and set(s.markets) <= set(sources.PRIMARY.markets)
                     and not isinstance(own, Exception) and not isinstance(results[sources.PRIMARY.name], Exception)):
                 for market in s.markets:
                     mine = own if len(s.markets) == 1 else [x for x in own if x.marketplace is market]
-                    results[sources.PRIMARY.name] = sources.replace_mirror(results[sources.PRIMARY.name], mine, market)
+                    addrs = None
+                    if market is Marketplace.PORTALS:
+                        pt_addrs = addrs = await ptfeed.known_addresses(self.redis, collection_slug)
+                    results[sources.PRIMARY.name] = sources.replace_mirror(results[sources.PRIMARY.name], mine,
+                                                                           market, addrs)
                 results[s.name] = []
 
         all_listings: list[NFTListing] = []
@@ -380,6 +386,11 @@ class NFTOrchestrator:
 
         deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
         await self._store(collection_slug, deduped)
+        if pt_addrs is not None:
+            try:
+                await ptfeed.remember_addresses(self.redis, collection_slug, deduped, pt_addrs)
+            except Exception as e:          # не запомнили — в следующий раз; загрузку не роняет
+                log.warning(f"адреса Portals ({display_name}): {type(e).__name__}: {e!r}")
         if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
             try:
                 # сверяем с СЫРЫМ ответом GetGems: в deduped у подарка одна карточка (самая

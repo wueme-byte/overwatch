@@ -28,6 +28,9 @@
 по первой странице (свежая, раз в 30 с) или по полной выдаче (раз в 5 мин).
 Фронт показывает «подешевел/подорожал» и переставляет карточку (04.12.2026).
 
+Лоты Portals (15.12.2026): продан, снят и новая цена — точно, из ленты событий Portals
+(ptfeed.py, pt_events: подарок → последнее событие), а не по догадке «пропал — значит продан».
+
 Пропавшие лоты сервер запоминает в Redis (zset nft:hidden) и больше не отдаёт
 в /listings: сгоревшие — навсегда, проданные/снятые — на 30 минут и только
 по той же цене (если подарок снова выставят, новый лот покажется).
@@ -49,6 +52,7 @@ from jobs import start_once
 import logging
 import parsehealth
 import sales
+from models import Marketplace
 log = logging.getLogger("Live")
 
 
@@ -265,6 +269,17 @@ class _Snapshot:
     also_present: set      # лоты маркета Telegram, показанные вне общей выдачи
     crafted: set           # крафтовые модели — они не сгорают
     check_now: set         # адреса, где нажали глазик
+    pt: dict | None = None  # лента Portals: подарок → последнее событие (ptfeed.pending)
+
+
+def _portals_event(it: dict, present: dict, pt: dict | None) -> dict | None:
+    """Последнее событие ленты Portals для карточки — если карточка и правда лот Portals."""
+    if not pt:
+        return None
+    lot = present.get(it["address"])
+    if not (it["address"].startswith("pt:") or (lot is not None and lot.marketplace is Marketplace.PORTALS)):
+        return None
+    return pt.get(lot.name if lot is not None else it.get("name") or "")
 
 
 def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
@@ -280,6 +295,14 @@ def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
         return GONE, None
     if ev == "sold":
         return SOLD, None
+    pe = _portals_event(it, snap.present, snap.pt)
+    if pe is not None:
+        if pe.get("k") == "sold":
+            return SOLD, None                  # купили на Portals — точно, из ленты
+        if pe.get("k") == "gone":
+            return GONE, None                  # сняли с Portals
+        if addr not in snap.check_now:
+            return None, None                  # в продаже по ленте: сгореть, лёжа на Portals, нельзя
     missing = (addr not in snap.present or addr in snap.gone_now) and addr not in snap.also_present
     if missing:
         # крафтовые не сгорают — пропал, значит продан/снят; остальных проверим в t.me
@@ -324,7 +347,8 @@ async def _ask_tme(redis, queue: list[tuple[int, dict]]) -> dict[str, str]:
     return result
 
 
-async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> None:
+async def _remember_hidden(redis, items: list[dict], result: dict[str, str],
+                           recorded: frozenset[str] = frozenset()) -> None:
     """Пропавшие — в nft:hidden, чтобы /listings их больше не отдавал."""
     until = time.time() + HIDE_GONE
     mapping = {}
@@ -335,7 +359,8 @@ async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> 
             mapping[_burned_member(addr)] = FOREVER
         elif st == SOLD:
             mapping[_sold_member(addr, price)] = until
-            await sales.record(redis, it.get("name"), it.get("model"), price)   # шаг 11: для «последних продаж»
+            if addr not in recorded:           # продажу Portals уже записала лента (ptfeed.handle)
+                await sales.record(redis, it.get("name"), it.get("model"), price)   # шаг 11: для «последних продаж»
         elif st == GONE:
             mapping[_gone_member(addr, price)] = until
     try:
@@ -346,7 +371,8 @@ async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> 
 
 
 async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None,
-                      crafted: set[str] | None = None, check_now: set[str] | None = None) -> dict[str, str]:
+                      crafted: set[str] | None = None, check_now: set[str] | None = None,
+                      pt_events: dict | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
     items: [{"address", "name", "price_ton", "model"?}] — карточки с экрана по данным
@@ -356,6 +382,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
     пропал с продажи — сразу SOLD.
     check_now: адреса, по которым пользователь только что нажал глазик, — спрашиваем t.me
     сразу, вне очереди и без памяти «жив» (сгорел — карточка сгорит у всех).
+    pt_events: лента Portals коллекции {подарок: событие} (ptfeed.pending) — продажи и снятия Portals.
     """
     if not items:
         return {}
@@ -372,6 +399,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         also_present=also_present or set(),
         crafted=crafted or set(),
         check_now=check_now or set(),
+        pt=pt_events,
     )
 
     result: dict[str, str] = {}
@@ -391,7 +419,9 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
             log.info(f"first page: {addr[:10]}... {result[addr]} (в полной выдаче ещё висит)")
 
     if result:
-        await _remember_hidden(redis, items, result)
+        fed = frozenset(it["address"] for it in items
+                        if (e := _portals_event(it, present, pt_events)) and e.get("k") == "sold")
+        await _remember_hidden(redis, items, result, fed)
     return result
 
 
@@ -420,11 +450,13 @@ def _differs(new: str | None, shown: str) -> bool:
         return False
 
 
-async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dict[str, str]:
+async def live_prices(redis, listings, items: list[dict], skip: set[str],
+                      pt_events: dict | None = None) -> dict[str, str]:
     """{адрес: новая цена} для карточек с экрана, у которых цена сменилась.
 
     skip — адреса, у которых уже есть статус (сгорел/продан/снят): им цена не нужна.
-    Первая страница (firstpage) свежее полной выдачи, поэтому её цена важнее.
+    Первая страница (firstpage) свежее полной выдачи, поэтому её цена важнее; у лотов Portals
+    главнее всего лента Portals (pt_events) — она свежее и страницы, и выдачи.
     """
     if not items or not listings:
         return {}
@@ -443,6 +475,9 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str]) -> dic
         if addr in skip:
             continue
         new = _current_price(fresh.get(addr), mem, present.get(addr))
+        pe = _portals_event(it, present, pt_events)
+        if pe is not None and pe.get("k") == "put" and pe.get("price"):
+            new = pe["price"]
         if _differs(new, it["price_ton"]):
             out[addr] = new
             if addr in fresh:

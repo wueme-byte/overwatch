@@ -1,8 +1,9 @@
 """Откуда слежка берёт лоты (13.12.2026: вынесено из watcher.py, п.2 списка улучшений).
 
 Копия коллекции (orchestrator, обновляется по расписанию refresh.py) + события ленты, которых
-ещё нет в копии (events.pending) + свежая первая страница GetGems поверх; сломанные подарки
-(badgifts) и скрытые (live.hidden_set) убираются. Плюс маркет Telegram по фильтру слежки.
+ещё нет в копии (events.pending) + события ленты Portals (ptfeed.pending, 15.12.2026) + свежая
+первая страница GetGems поверх; сломанные подарки (badgifts) и скрытые (live.hidden_set)
+убираются. Плюс маркет Telegram по фильтру слежки.
 """
 import asyncio
 import logging
@@ -17,14 +18,17 @@ import apilink
 import badgifts
 import events
 import net
+import ptfeed
 import refresh
 import sales
 from common import orchestrator, redis
 from config.settings import settings
+from fetchers import portals
 from fetchers.getgems import GetGemsClient
 from jobs import start_once
 from live import hidden_set, is_hidden
 from models import Marketplace, NFTListing
+from orchestrator import deserialize_listing
 from watch_match import LotIndex, matching
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
@@ -75,8 +79,16 @@ async def _lots(name: str, fresh_page: bool = True) -> list[NFTListing]:
             await _apply_events(name, col_addr, by_addr)
         except Exception as e:                       # лента — только ускорение: без неё как раньше
             log.warning(f"лента {name}: {type(e).__name__}: {e!r}")
+    pt_on = portals.enabled()
+    if pt_on:
+        try:
+            await _apply_portals(name, by_addr)
+        except Exception as e:                       # лента Portals — только ускорение
+            log.warning(f"лента Portals {name}: {type(e).__name__}: {e!r}")
     if col_addr:
         for lot in (await _first_page(name, col_addr) if fresh_page else _fp_lots.get(name, [])):
+            if pt_on and lot.marketplace is Marketplace.PORTALS:
+                continue                              # Portals свой (копия + лента) свежее зеркала GetGems
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in badgifts.clean(list(by_addr.values())) if not (hidden and is_hidden(lot, hidden))]
@@ -156,6 +168,39 @@ async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]
                                 price_usd=None, currency="TON", marketplace=Marketplace.GETGEMS,
                                 listing_url=f"https://getgems.io/nft/{addr}", fetched_at=ts / 1000,
                                 attributes={**base.attributes, "listed_at": ts / 1000})   # для «нашли через N с» (шаг 9)
+
+
+async def _apply_portals(name: str, by_addr: dict[str, NFTListing]) -> None:
+    """Лента Portals поверх копии: продан / снят — лот Portals убираем; новый лот или новая цена —
+    лот Portals по цене из ленты (одна карточка на подарок: дешевле на другом маркете — не трогаем).
+    Адрес у лота прежний (ptfeed.sticky) — слежка не напишет о нём второй раз."""
+    ver = await redis.get(orchestrator.ver_key(name))
+    evs = await ptfeed.pending(redis, name, float(ver) - ptfeed.MARGIN if ver else 0)
+    if not evs:
+        return
+    by_name = {lot.name: addr for addr, lot in by_addr.items() if "#" in (lot.name or "")}
+    for gift, e in sorted(evs.items(), key=lambda kv: float(kv[1].get("ts") or 0)):
+        addr = by_name.get(gift)
+        cur = by_addr.get(addr) if addr else None
+        if e.get("k") != "put":
+            if cur is not None and cur.marketplace is Marketplace.PORTALS:
+                del by_addr[addr]
+                by_name.pop(gift, None)
+            continue
+        if not e.get("lot"):
+            continue
+        lot = deserialize_listing(e["lot"])
+        if cur is not None and cur.marketplace is not Marketplace.PORTALS:
+            if cur.currency == "TON" and cur.price_ton <= lot.price_ton:
+                continue                              # тот же подарок дешевле на другом маркете
+            del by_addr[addr]
+        elif cur is not None:
+            if cur.price_ton == lot.price_ton:
+                continue                              # уже в копии по этой цене
+            del by_addr[addr]
+            lot = replace(lot, uid=cur.uid, nft_address=cur.nft_address, image_url=cur.image_url or lot.image_url)
+        by_addr[lot.nft_address] = lot
+        by_name[gift] = lot.nft_address
 
 
 async def _refresh(name: str, every: float) -> None:

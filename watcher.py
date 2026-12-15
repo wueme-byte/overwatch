@@ -74,6 +74,8 @@ from config import tuning   # «ручки» — в одном месте (п.10
 log = logging.getLogger("Watch")
 
 TICK = tuning.TICK   # с — как часто смотрим, каким коллекциям пора на проверку
+WAKE_GAP = tuning.WAKE_GAP   # с — одну коллекцию по сигналу ленты проверяем не чаще
+_woke: dict[str, float] = {}   # коллекция → когда последний раз проверяли по сигналу ленты
 SLOW_EVERY = tuning.SLOW_EVERY   # с — обычная коллекция
 ACTIVITY_UNIT = 10        # столько событий за час — коллекция «весит» вдвое больше тихой (intervals, шаг 8)
 MAX_CHECK_EVERY = 600     # с — даже самую тихую коллекцию проверяем не реже
@@ -182,6 +184,10 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
     ok, failed, later = [], [], []
     for lot in lots:
+        fed = lot.attributes.get("pt_feed") if lot.marketplace is Marketplace.PORTALS else None
+        if fed and time.time() - float(fed) < tuning.PT_TRUST:
+            ok.append(lot)                    # только что из ленты Portals — свежее проверки (ptfeed.py)
+            continue
         checker = sources.checker_for(lot.marketplace)    # кто умеет проверить лот этого маркета
         if checker is None:
             # Telegram — без /nft, поэтому только из свежего ответа маркета (в копии лот бывает
@@ -359,7 +365,15 @@ async def check_once() -> int:
     woken = set()
     with suppress(Exception):
         woken = {n for n in await redis.spop(WAKE_KEY, 100) or [] if n in by_col and n not in due}
+    # 15.12: лента Portals будит живые коллекции почти каждую секунду (боты двигают цены) — одну
+    # коллекцию по сигналу проверяем не чаще WAKE_GAP; рано — сигнал возвращаем, проверим чуть позже
+    early = {n for n in woken if mono - _woke.get(n, 0) < WAKE_GAP}
+    if early:
+        woken -= early
+        with suppress(Exception):
+            await redis.sadd(WAKE_KEY, *early)
     for n in woken:
+        _woke[n] = mono
         due[n] = by_col[n]
 
     checked_ok: list[str] = []

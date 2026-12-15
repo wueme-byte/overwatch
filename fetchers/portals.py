@@ -17,10 +17,12 @@ https://docs.portals.tg/ru/developers/api/
 не списываются: Portals просто отказывает в запросе.
 """
 import asyncio
+import contextvars
 import logging
 import os
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 import aiohttp
@@ -28,6 +30,7 @@ import aiohttp
 import net
 from config import tuning
 from fetchers.telegram import _gift_title_candidates, _norm
+from giftnames import tme_slug
 from models import Marketplace, NFTListing
 
 log = logging.getLogger("Portals")
@@ -63,6 +66,9 @@ def enabled() -> bool:
 
 # --- общая очередь: не чаще одного запроса в PT_GAP мс на все процессы -------------------
 _next_local = 0.0
+# True — лента событий (ptfeed.py): идёт раз в пару секунд всё время, поэтому не отмечает
+# «человек ждёт» (иначе фон не дождался бы очереди никогда) и сама фон не ждёт
+quiet: contextvars.ContextVar[bool] = contextvars.ContextVar("pt_quiet", default=False)
 
 
 async def pt_slot() -> None:
@@ -71,10 +77,11 @@ async def pt_slot() -> None:
     gap = tuning.PT_GAP_MS
     r = net._shared
     bg = net.gg_background.get()
+    mark = not bg and not quiet.get()
     while True:
         if r is not None:
             try:
-                if not bg:
+                if mark:
                     await r.set(BUSY_KEY, "1", px=3 * gap)
                 elif await r.exists(BUSY_KEY):
                     await asyncio.sleep(gap / 1000)
@@ -114,10 +121,33 @@ async def _note_access(code: str | None) -> None:
         net._fallback(e)
 
 
+USE_KEY = "pt:use:{}"          # hash за день (по Киеву, как отчёт — stats.KYIV): n — запросов, e429, denied, err
+KYIV = timezone(timedelta(hours=2))
+
+
+async def _count(field: str) -> None:
+    """Счётчик запросов к Portals за день — для ежедневного отчёта (хватает ли бесплатного тарифа)."""
+    r = net._shared
+    if r is None:
+        return
+    try:
+        k = USE_KEY.format(datetime.now(KYIV).strftime("%Y-%m-%d"))
+        await r.hincrby(k, field, 1)
+        await r.expire(k, 8 * 86400)
+    except Exception as e:
+        net._fallback(e)
+
+
+async def usage(redis, day: str) -> dict[str, int]:
+    """Счётчики запросов к Portals за день `day` (YYYY-MM-DD, по Киеву)."""
+    return {k: int(v) for k, v in (await redis.hgetall(USE_KEY.format(day)) or {}).items()}
+
+
 async def _get(path: str, params: dict | None = None) -> dict:
     headers = {"Authorization": f"partners {api_key()}", "Accept": "application/json"}
     for attempt in range(TRIES):
         await pt_slot()
+        await _count("n")
         async with net.session().get(f"{BASE}{path}", params=params, headers=headers,
                                      timeout=aiohttp.ClientTimeout(total=15)) as resp:
             if resp.status == 200:
@@ -130,6 +160,7 @@ async def _get(path: str, params: dict | None = None) -> dict:
             err = PortalsError(resp.status, str(body.get("code") or ""), str(body.get("message") or ""))
             if resp.status in (401, 403):
                 await _note_access(err.code or str(resp.status))
+            await _count("e429" if resp.status == 429 else "denied" if resp.status in (401, 403) else "err")
             if resp.status in (429, 503) and attempt < TRIES - 1:
                 wait = float(resp.headers.get("X-RateLimit-Reset") or 1)
                 log.info(f"{path}: {err} — жду {wait:.0f} с")
@@ -182,8 +213,7 @@ def _price(raw) -> Decimal | None:
 
 def slug_of(name: str) -> str:
     """«Hoarse Horse #9710» → «HoarseHorse-9710» (так Portals зовёт подарок в tg_ids; как t.me/nft)."""
-    title, _, num = (name or "").rpartition("#")
-    return f"{''.join(ch for ch in title if ch.isalnum())}-{num.strip()}"
+    return tme_slug(name or "")
 
 
 def to_listing(item: dict, collection_name: str, collection_address: str) -> NFTListing | None:
@@ -197,7 +227,7 @@ def to_listing(item: dict, collection_name: str, collection_address: str) -> NFT
     name = f"{item.get('name') or collection_name} #{num}"
     # у большинства подарков на Portals нет адреса в блокчейне (лежат в Telegram);
     # свой ключ по названию — orchestrator заменит его адресом того же лота из GetGems, если он там есть
-    addr = item.get("ton_address") or f"pt:{item.get('tg_id') or slug_of(name)}"
+    addr = item.get("ton_address") or f"pt:{slug_of(name)}"
     return NFTListing(
         uid=f"portals:{addr}",
         name=name,
@@ -243,3 +273,10 @@ async def price_now(name: str) -> str | None:
         if it.get("status") == "listed" and (p := _price(it.get("price"))) is not None:
             return str(p)
     return None
+
+
+async def feed(after: str) -> tuple[list[dict], str]:
+    """Лента событий всего маркета после `after` (RFC 3339, не старше 15 мин), от старых к новым:
+    (события, курсор для следующего запроса). /market/actions/after — до 100 событий за запрос."""
+    data = await _get("/market/actions/after", {"after": after, "limit": 100})
+    return data.get("actions") or [], str(data.get("next") or after)

@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field
 
 import badgifts
 import catalog
+import ptfeed
 from common import listing_dict, orchestrator, redis
+from fetchers import portals
 from fetchers.telegram import telegram_market
 from filters import apply_filters, filter_options
 from live import hidden_set, is_hidden, live_prices, live_status, remember_shown, trusted_items
@@ -164,6 +166,17 @@ class LiveCheck(BaseModel):
     check_now: list[str] = Field(default_factory=list, max_length=3)
 
 
+async def _portals_events(collection: str) -> dict | None:
+    """Лента Portals коллекции (ptfeed.py) — события новее последней копии (с запасом)."""
+    if not portals.enabled():
+        return None
+    try:
+        ver = await redis.get(orchestrator.ver_key(collection))
+    except Exception:
+        ver = None
+    return await ptfeed.pending(redis, collection, float(ver) - ptfeed.MARGIN if ver else 0)
+
+
 @router.post("/listings/live")
 async def listings_live(body: LiveCheck):
     """Что случилось с карточками на экране:
@@ -180,7 +193,8 @@ async def listings_live(body: LiveCheck):
         crafted = set()
     on_screen = [i.model_dump() for i in body.items]
     trusted = await trusted_items(redis, listings, [i["address"] for i in on_screen])
-    status = await live_status(redis, listings, trusted,
-                               also_present=tg_seen, crafted=crafted, check_now=set(body.check_now))
-    prices = await live_prices(redis, listings, on_screen, skip=set(status))
+    pt = await _portals_events(body.collection)
+    status = await live_status(redis, listings, trusted, also_present=tg_seen, crafted=crafted,
+                               check_now=set(body.check_now), pt_events=pt)
+    prices = await live_prices(redis, listings, on_screen, skip=set(status), pt_events=pt)
     return {"status": status, "prices": prices}
