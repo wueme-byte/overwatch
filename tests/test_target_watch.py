@@ -20,12 +20,6 @@ def env(tmp_path, monkeypatch, make_listing):
         sent.append(payload["caption"])
         return {"ok": True}
 
-    async def bot(method, payload):
-        # 15.12 (вариант B): цель — текстом с превью подарка от Telegram
-        assert method == "sendMessage" and payload["link_preview_options"]["url"].startswith("https://t.me/nft/")
-        sent.append(payload["text"])
-        return {"ok": True}
-
     async def no_tg(w, col_addr):
         return []
 
@@ -41,7 +35,6 @@ def env(tmp_path, monkeypatch, make_listing):
         return None
 
     monkeypatch.setattr(tw.alert_send, "_bot_photo", photo)
-    monkeypatch.setattr(tw.alert_send, "_bot", bot)
     monkeypatch.setattr(tw.watch_lots, "_telegram", no_tg)
     monkeypatch.setattr(tw.events, "pending", no_pending)
     monkeypatch.setattr(tw, "hidden_set", hidden_set)
