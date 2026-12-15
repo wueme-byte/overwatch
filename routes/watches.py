@@ -9,6 +9,7 @@
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
 import asyncio
+import contextlib
 import json
 import re
 import time
@@ -242,10 +243,8 @@ async def create_watch(body: NewWatch):
 
 async def _made(user: dict, tool: str) -> None:
     """В статистику (15.12.2026): человек поставил слежку этим инструментом. Сбой статистики слежке не мешает."""
-    try:
+    with contextlib.suppress(Exception):
         await record_visit("watch", tool, user, None, None)
-    except Exception:
-        pass
 
 
 class QuietPrefs(Auth):
