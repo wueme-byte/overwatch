@@ -138,7 +138,8 @@ def test_alert_text_languages(make_listing):
     cap = watcher._caption({**W(mode="price", price=12.0), "lang": "ru"}, [a], idx=idx, checked=True)
     # 14.12: у цены в подписи — «💎 GRAM», у количества — «шт.»
     assert "Ваша цена 12 💎 GRAM" in cap and "от флора модели 10 💎 GRAM" in cap and "таких в продаже: 3 шт." in cap
-    assert "цена проверена только что" in cap
+    # 15.12 владелец: без «цена проверена только что» и «нашли через N с»
+    assert "цена проверена" not in cap and "нашли через" not in cap
     en = watcher._caption({**W(mode="price", price=12.0), "lang": "en"}, [a], idx=idx, checked=True)
     assert "vs model floor 10 💎 GRAM" in en and "3 of this model on sale" in en
 

@@ -161,14 +161,10 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
         if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась и как давно последняя
             blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))}")
-        listed = lot.attributes.get("listed_at")
-        if listed and 0 < time.time() - listed < 900:     # шаг 9: как быстро нашли (время выставления — из ленты)
-            blocks.append(f"⚡ {t(lang, 'fast', n=max(1, round(time.time() - listed)))}")
+        # 15.12 владелец: «⚡ нашли через N с после выставления» и «✓ цена проверена только что» — убраны
         if also:            # лот нашли и другие слежки человека (шаг 4): одно сообщение вместо нескольких
             names = " · ".join(f"{alertcard.tool_of(x)[2]} {alertcard.tool_of(x)[0]}" for x in also)
             blocks.append(f"<b>{t(lang, 'also', list=names)}</b>")
-        if checked:
-            blocks.append(f"<i>✓ {t(lang, 'checked')}</i>")
         return "\n\n".join(blocks)
     blocks = [f"{head}\n<b>{t(lang, 'new_many', n=len(lots))}</b>"]
     if w.get("tool") == "rares" and idx:
