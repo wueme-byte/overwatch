@@ -127,6 +127,27 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     return {"inline_keyboard": rows}
 
 
+def _pct_of(value) -> float | None:
+    """«3%» → 3.0; «Rare» (крафтовая модель) и мусор — None."""
+    v = str(value or "").strip()
+    try:
+        return float(v[:-1]) if v.endswith("%") else None
+    except ValueError:
+        return None
+
+
+def rarity_bits(rarity: dict | None, model: str | None) -> tuple[str, str]:
+    """(редкость модели «2%», все проценты редкости коллекции точками: «⚪️ 1%  🟣 <b>2%</b>  ⚪️ 3%» — фиолетовая
+    точка у категории лота). 15.12.2026, выбор владельца: видно, к какой категории редкости относится лот.
+    Нет данных — пустые строки."""
+    tiers = sorted({p for m, v in (rarity or {}).items() if not m.startswith("__") and (p := _pct_of(v)) is not None})
+    mine = _pct_of((rarity or {}).get(model or ""))
+    if mine is None:
+        return "", ""
+    row = "  ".join(f"🟣 <b>{p:g}%</b>" if p == mine else f"⚪️ {p:g}%" for p in tiers)
+    return f"{mine:g}%", row
+
+
 def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
     """«Uncle Sam 0.5%, Stan Lee 0.6% +2» — модели двух самых редких категорий (как берёт Rares)."""
     tiers = idx.rarest(2)
@@ -154,11 +175,15 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         if _model_leads(w, lot, ctx):
             reasons.reverse()                       # главная причина — первой, как на карточке
         reasons = [x for x in reasons if x]
+        mine, tiers = rarity_bits(idx.rarity if idx else None, lot.model)
         blocks = [head,
-                  model + (f" · {html.escape(bg)}" if bg else "") + (f"\n{html.escape(lot.name)}" if lot.model else ""),
+                  model + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else "")
+                  + (f"\n{html.escape(lot.name)}" if lot.model else ""),
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
+        if tiers:
+            blocks.append(f"🔹 {t(lang, 'rarity_tiers')}: {tiers}")
         if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась и как давно последняя
             blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))}")
         # 15.12 владелец: «⚡ нашли через N с после выставления» и «✓ цена проверена только что» — убраны

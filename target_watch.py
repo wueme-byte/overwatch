@@ -23,7 +23,7 @@ import events
 import sources
 import watch_lots
 import watches
-from alert_compose import _buttons, _card_lot, _num, _pct
+from alert_compose import _buttons, _card_lot, _num, _pct, rarity_bits
 from alert_send import MAX_PER_USER_HOUR, MAX_PER_WATCH_HOUR
 from alerts_text import t
 from common import redis
@@ -77,8 +77,9 @@ async def _why_gone(name: str, addr: str | None) -> tuple[str, Decimal | None] |
     return None
 
 
-def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None) -> tuple[str, str, str]:
-    """(подпись, главная цифра карточки, пояснение на карточке) на языке человека."""
+def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | None = None) -> tuple[str, str, str]:
+    """(подпись, главная цифра карточки, пояснение на карточке) на языке человека.
+    15.12: как у всех инструментов — модель с эмодзи и редкостью, фон, все проценты редкости коллекции."""
     lang = w.get("lang")
     k = ev.kind
     pct = _pct((ev.now - ev.was) / ev.was * 100) if ev.was and ev.now is not None else ""
@@ -93,8 +94,16 @@ def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None) -> tuple[str, s
     mark = {"drop": "▼", "rise": "▲", "move": "➜", "sold": "✕", "gone": "⏸", "back": "↺", "burned": "🔥"}[k]
     name, _, icon = alertcard.tool_of("target")
     head = f"{icon} <b>{name} · {alertcard.collection_emoji(w['collection'])}{html.escape(gift)}</b>"
+    model = (lot.model if lot else None) or (w.get("models") or [None])[0]
+    bg = (lot.attributes.get("Backdrop") if lot else None) or (w.get("backdrops") or [None])[0]
+    mine, tiers = rarity_bits(rarity, model)
+    who = ""
+    if model:
+        who = (f"\n\n{alertcard.model_emoji(w['collection'], model)}<b>{html.escape(model)}</b>"
+               + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else ""))
     where = f"\n\n💎 <b>{_num(lot.price_ton)} {args['cur']}</b> · {lot.marketplace.value}" if lot else ""
-    return f"{head}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>", big, what
+    rare = f"\n\n🔹 {t(lang, 'rarity_tiers')}: {tiers}" if tiers else ""
+    return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>{rare}", big, what
 
 
 def _market(value: str | None) -> Marketplace:
@@ -109,7 +118,11 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
     per_watch, per_user = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
     if per_watch >= MAX_PER_WATCH_HOUR or per_user >= MAX_PER_USER_HOUR:
         return True
-    caption, big, what = _text(w, gift, ev, lot)
+    try:
+        rarity = await redis.hgetall(f"nft:rarity:{w['collection']}")
+    except Exception:
+        rarity = {}
+    caption, big, what = _text(w, gift, ev, lot, rarity)
     if lot:
         await alert_send.remember_lot(lot, w["collection"])     # «Открыть в Overwatch» — на этот лот
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, lot), "caption": caption}

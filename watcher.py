@@ -280,11 +280,12 @@ async def _collection(name: str, group: list[dict], cache: dict, now: float, fre
     lots = await _lots(name, fresh_page)
     col_addr = lots[0].collection_address if lots else ""
     rarity = {}
-    if any(w.get("tool") == "rares" for w in group):
-        try:
-            rarity = await redis.hgetall(f"nft:rarity:{name}")     # модель → «3%» / «Rare» (rarity.py)
-        except Exception as e:
-            log.warning(f"редкость {name}: {type(e).__name__}")
+    try:
+        # модель → «3%» / «Rare» (rarity.py): Rares отбирает по ней, а с 15.12 в каждом сообщении —
+        # редкость модели лота и все проценты редкости коллекции (alert_compose.rarity_bits)
+        rarity = await redis.hgetall(f"nft:rarity:{name}")
+    except Exception as e:
+        log.warning(f"редкость {name}: {type(e).__name__}")
     idx = await asyncio.to_thread(LotIndex, lots, rarity)
     if _note_floor(name, idx.floor, now):
         await asyncio.to_thread(watches.floor_add, name, float(idx.floor), now)
