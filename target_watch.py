@@ -79,7 +79,7 @@ async def _why_gone(name: str, addr: str | None) -> tuple[str, Decimal | None] |
 
 def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | None = None) -> tuple[str, str, str]:
     """(подпись, главная цифра карточки, пояснение на карточке) на языке человека.
-    15.12: как у всех инструментов — модель с эмодзи и редкостью, фон, все проценты редкости коллекции."""
+    15.12: как у всех инструментов — модель с эмодзи и редкостью, фон."""
     lang = w.get("lang")
     k = ev.kind
     pct = _pct((ev.now - ev.was) / ev.was * 100) if ev.was and ev.now is not None else ""
@@ -96,14 +96,13 @@ def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | 
     head = f"{icon} <b>{name} · {alertcard.collection_emoji(w['collection'])}{html.escape(gift)}</b>"
     model = (lot.model if lot else None) or (w.get("models") or [None])[0]
     bg = (lot.attributes.get("Backdrop") if lot else None) or (w.get("backdrops") or [None])[0]
-    mine, tiers = rarity_bits(rarity, model)
+    mine, _ = rarity_bits(rarity, model)
     who = ""
     if model:
         who = (f"\n\n{alertcard.model_emoji(w['collection'], model)}<b>{html.escape(model)}</b>"
                + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else ""))
     where = f"\n\n💎 <b>{_num(lot.price_ton)} {args['cur']}</b> · {lot.marketplace.value}" if lot else ""
-    rare = f"\n\n{t(lang, 'rarity_tiers')}:\n{tiers}" if tiers else ""
-    return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>{rare}", big, what
+    return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>", big, what
 
 
 def _market(value: str | None) -> Marketplace:

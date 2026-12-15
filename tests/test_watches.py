@@ -764,4 +764,6 @@ def test_rarity_tiers_in_every_message(make_listing):
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")], rarity)
     cap = watcher._caption({**W(tool="model"), "lang": "ru"}, [a], idx=idx)
-    assert "<b>Pink Crush</b> · 2% · Black" in cap and "Редкость моделей:\n1% · (<b>2%</b>) · 3%" in cap and "🔹" not in cap
+    assert "<b>Pink Crush</b> · 2% · Black" in cap and "Редкость моделей" not in cap      # список — только у Rares
+    rares = watcher._caption({**W(tool="rares", params={"auto": 2}), "lang": "ru"}, [a], idx=idx)
+    assert "Редкость моделей:\n1% · (<b>2%</b>) · 3%" in rares
