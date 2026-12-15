@@ -3,6 +3,13 @@ import { Component } from 'react'
 // Сбой при отрисовке любой страницы (аудит, шаг 4): вместо пустого чёрного экрана —
 // понятная плашка и кнопка на главную. Без неё в Telegram это выглядело как «приложение
 // сломалось», и помогал только перезапуск мини-аппа.
+// 15.12.2026: приложение открыто до выкладки, а экран (Portfolio, пульт) грузится отдельным файлом —
+// после выкладки старого файла на сайте уже нет, и экран падал. Такую ошибку чиним сами: одна
+// перезагрузка — и приложение уже новой версии. Метка в sessionStorage — чтобы не крутиться по кругу.
+const RELOADED = 'ow:chunk-reload'
+const isStaleChunk = e => /dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk|module script/i
+  .test(String(e?.message || e))
+
 export default class ErrorBoundary extends Component {
   state = { failed: false }
 
@@ -12,6 +19,17 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Overwatch: screen crashed', error, info?.componentStack)
+    try {
+      if (isStaleChunk(error) && !sessionStorage.getItem(RELOADED)) {
+        sessionStorage.setItem(RELOADED, '1')
+        window.location.reload()
+      }
+    } catch { /* без sessionStorage — остаётся плашка с кнопкой */ }
+  }
+
+  componentDidMount() {
+    // загрузились нормально — метку снимаем, чтобы следующая выкладка тоже починилась сама
+    setTimeout(() => { try { if (!this.state.failed) sessionStorage.removeItem(RELOADED) } catch { /* ничего */ } }, 5000)
   }
 
   render() {
