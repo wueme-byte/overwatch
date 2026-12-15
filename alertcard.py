@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 import aiohttp
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import giftart
 import net
@@ -196,7 +196,38 @@ def _fit(d, text: str, sizes: tuple[int, ...], width: float, font=chakra):
 
 # ── основа: фон, чип, подпись бренда ────────────────────────────────────
 
-def _base(tool: str) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, int]]:
+# Эмблема инструмента водяным знаком на фоне (15.12.2026, просьба владельца): та же сценка, что в
+# Equipment (assets/tool_emblems/<id>.png — нарисованы из Equipment/Emblem.jsx), крупно, с наклоном,
+# размыта и еле видна — карточка узнаётся по инструменту, а текст читается как раньше. Только на
+# карточке одного лота (render_lot): на сводке её рвут плитки, на Floor drop она спорит с графиком.
+WM = {"size": 520, "angle": -10, "center": (250, 560), "blur": 10, "soft": 0.28, "sharp": 0.10}   # слева, в свободном месте под моделью
+_emblems: dict[str, Image.Image | None] = {}
+
+
+def _emblem(tool: str) -> Image.Image | None:
+    if tool not in _emblems:
+        try:
+            _emblems[tool] = Image.open(Path(__file__).parent / "assets" / "tool_emblems" / f"{tool}.png").convert("RGBA")
+        except OSError:
+            _emblems[tool] = None
+    return _emblems[tool]
+
+
+def _watermark(img: Image.Image, tool: str) -> None:
+    em = _emblem(tool)
+    if em is None:
+        return
+    em = em.resize((WM["size"], WM["size"]), Image.LANCZOS).rotate(WM["angle"], resample=Image.BICUBIC, expand=True)
+    x, y = WM["center"][0] - em.width // 2, WM["center"][1] - em.height // 2
+    alpha = em.getchannel("A")
+    for blur, k in ((WM["blur"], WM["soft"]), (0, WM["sharp"])):   # мягкое свечение + еле заметный чёткий контур
+        a = alpha.filter(ImageFilter.GaussianBlur(blur)) if blur else alpha
+        layer = em.copy()
+        layer.putalpha(a.point(lambda v, k=k: int(v * k)))
+        img.paste(layer, (x, y), layer)
+
+
+def _base(tool: str, watermark: bool = False) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, int]]:
     name, hexcolor, _ = tool_of(tool)
     color = _rgb(hexcolor)
     img = Image.new("RGB", (S, S), (11, 11, 16))
@@ -205,6 +236,8 @@ def _base(tool: str) -> tuple[Image.Image, ImageDraw.ImageDraw, tuple[int, int, 
     glow = glow.crop((S // 2 - 300, S // 2 + 160, S // 2 - 300 + S, S // 2 + 160 + S))
     glow = glow.point(lambda v: int((255 - v) * 0.30))
     img.paste(Image.new("RGB", (S, S), color), (0, 0), glow)
+    if watermark:
+        _watermark(img, tool or "sniper")            # под сеткой и текстом
     d = ImageDraw.Draw(img, "RGBA")
     for y in range(24, S, 48):                       # точечная сетка, как на главной
         for x in range(24, S, 48):
@@ -307,7 +340,7 @@ def _left_column(d, lot: Lot, top: str, x0: int, width: int, y: int = 200) -> in
 
 def render_lot(card: Card) -> bytes:
     lot = card.lots[0]
-    img, d, color = _base(card.tool)
+    img, d, color = _base(card.tool, watermark=True)
     gx, gy, gs = S - M - 500, 176, 500
     _gift(img, d, lot.image, gx, gy, gs, color)
     _left_column(d, lot, lot.number, M, gx - M - 30)

@@ -378,3 +378,16 @@ def test_compose_looks_like_a_gift():
     assert img.getpixel((100, 100)) == (255, 0, 0)                    # модель по центру
     r, g, _b = img.getpixel((199, 199))
     assert abs(r - 0x5e) < 30 and abs(g - 0x6b) < 30                   # угол — цвет края фона
+
+
+def test_tool_emblem_watermark_on_single_lot_card(monkeypatch):
+    """15.12: на карточке одного лота — эмблема инструмента водяным знаком (assets/tool_emblems)."""
+    from pathlib import Path
+    lot = alertcard.Lot("Myth Masks", "#1", "Pink Crush", "Black", "9", "Portals")
+    for tool in ("sniper", "model", "arb", "rares", "black", "dip", "numbers", "target"):
+        assert (Path(alertcard.__file__).parent / "assets" / "tool_emblems" / f"{tool}.png").exists(), tool
+    with_mark = _img(alertcard.render_lot(alertcard.Card("rares", "−20%", "", [lot])))
+    monkeypatch.setattr(alertcard, "WM", {**alertcard.WM, "soft": 0, "sharp": 0})
+    without = _img(alertcard.render_lot(alertcard.Card("rares", "−20%", "", [lot])))
+    x, y = alertcard.WM["center"]
+    assert with_mark.getpixel((x, y)) != without.getpixel((x, y))
