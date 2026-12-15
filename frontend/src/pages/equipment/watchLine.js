@@ -3,7 +3,7 @@ import { TOOLS } from './tools'
 // Слежка одной строкой (12.12.2026): инструмент слежки и её условие словами — для строки
 // слежки (WatchRow) в Equipment и Portfolio.
 
-export const toolOf = w => TOOLS.find(t => t.id === (w.tool || 'sniper')) || TOOLS[0]
+export const toolOf = w => TOOLS.find(t => t.id === (w.tool || 'sniper')) || TOOLS.find(t => t.id === 'sniper')
 
 export const fmt = n => String(Math.round(n * 100) / 100)
 const listText = (arr, any) => !arr.length ? any
