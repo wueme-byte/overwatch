@@ -30,3 +30,17 @@ export function trackClick(market, collection) {
     }).catch(() => {})
   } catch { /* статистика не должна ломать приложение */ }
 }
+
+// «Я тут» (15.12.2026): открытое приложение раз в ~30 с говорит серверу, на каком оно экране —
+// на «Пульте» владельца видно, сколько людей сейчас в Overwatch (сервер: presence.py, POST /here).
+export function pingHere(screen, detail) {
+  try {
+    const init_data = window.Telegram?.WebApp?.initData || null
+    apiFetch(`/here`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ screen, detail: detail || null, init_data }),
+      keepalive: true,
+    }).catch(() => {})
+  } catch { /* не должно ломать приложение */ }
+}

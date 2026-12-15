@@ -7,6 +7,7 @@ import { useModelSprite } from '../../../hooks/useModelSprite'
 import ListingCard from './ListingCard'
 import { makeModelIcons } from '../../../lib/modelIcons'
 import { useLiveList } from './useLiveList'
+import { setHereDetail } from '../../../lib/here'
 import ModelsSheet from './ModelsSheet'
 import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
@@ -81,6 +82,9 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   const [reloadTick, setReloadTick]         = useState(0)    // «Try again» → +1
   const loading = done.key !== paramsKey
   const error = loading ? null : done.error
+
+  // «я тут» на пульте владельца: какая коллекция открыта (lib/here.js → Presence.jsx)
+  useEffect(() => { setHereDetail(col.name); return () => setHereDetail(null) }, [col.name])
 
   // живой список: опрос, пропажи, смена цен и переезды, добор снизу (useLiveList.js)
   const { fates, resetLive, checkOnEye, onFateDone, pointer } = useLiveList({

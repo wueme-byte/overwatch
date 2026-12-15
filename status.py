@@ -9,6 +9,9 @@
   * events   — лента событий GetGems (events.py): отставание и итоги сверки;
   * system   — память api и watcher, память сервера, маркет Telegram;
   * parsing  — сколько раз за сегодня разобрали / не разобрали t.me, Fragment, маркет Telegram (parsehealth);
+  * people   — кто сейчас в Overwatch (presence.py: приложение отмечается раз в ~30 с), 15.12.2026;
+  * overwatches — все инструменты людей: работают / выключены / на паузе, по инструментам;
+  * portals  — Partner API Portals: пускает ли ключ, отставание ленты, запросы за сегодня;
   * warnings — короткие предупреждения, если что-то из этого не в норме.
 
 Пороги предупреждений — здесь, константами. Сбор только читает Redis и память процесса:
@@ -16,18 +19,25 @@
 """
 import asyncio
 import time
+from datetime import datetime
 
 import clicks
 import events
 import net
 import parsehealth
+import presence
+import ptfeed
+import stats
 import watches
+from config.settings import settings
+from fetchers import portals
 
 BEAT_KEY = "watch:beat"      # пишет watcher._heartbeat: at, rss, col:<имя>
 COPY_WARN = 10 * 60          # с — полная копия слежки старше: уведомления опаздывают
 CHECK_WARN = 60              # с — слежка не проверяла коллекцию дольше
 EVENTS_LAG_WARN = 120        # с — лента событий отстала
 PEOPLE_MIN = 100             # людям за окно должно оставаться не меньше
+PT_FEED_LAG_WARN = 60        # с — лента Portals отстала
 
 
 def rss_mb() -> int:
@@ -97,7 +107,15 @@ async def collect(redis, orchestrator) -> dict:
         click_stats = await asyncio.to_thread(clicks.summary_sync)
     except Exception:
         click_stats = None
+    here = await _people(redis, now)
+    over = await asyncio.to_thread(watches.overview, now)
+    pt = await _portals(redis, now)
+
     warnings = parsehealth.warnings(parsing)
+    if pt and pt.get("denied"):
+        warnings.append(f"Portals не пускает по ключу: {pt['denied']}")
+    if pt and pt.get("feed_lag") is not None and pt["feed_lag"] > PT_FEED_LAG_WARN:
+        warnings.append(f"лента Portals отстала на {pt['feed_lag']} с")
     for r in rows:
         if r["copy_age"] is not None and r["copy_age"] > COPY_WARN:
             warnings.append(f"{r['tool']} · {r['collection']}: копия {r['copy_age'] // 60} мин — уведомления опаздывают")
@@ -123,5 +141,33 @@ async def collect(redis, orchestrator) -> dict:
         "system": system,
         "parsing": parsing,
         "clicks": click_stats,
+        "people": here,
+        "overwatches": over,
+        "portals": pt,
         "warnings": warnings,
     }
+
+
+async def _people(redis, now: float) -> dict:
+    """Кто сейчас в Overwatch: из Telegram — по именам (кого знает статистика), из браузера — числом."""
+    rows = await presence.online(redis, now)
+    tg = [r for r in rows if r[0].startswith("tg:")]
+    names = await asyncio.to_thread(stats.users_sync, [v for v, _, _ in tg]) if tg else {}
+    owner = f"tg:{settings.ADMIN_CHAT_ID}" if settings.ADMIN_CHAT_ID else ""
+    return {"now": len(rows), "web": len(rows) - len(tg),
+            "tg": [{"name": (names.get(v) or {}).get("name") or "", "username": (names.get(v) or {}).get("username") or "",
+                    "me": v == owner, "where": where, "ago": ago} for v, ago, where in tg]}
+
+
+async def _portals(redis, now: float) -> dict | None:
+    """Portals Partner API: ключ, лента, запросы за сегодня (fetchers/portals.py, ptfeed.py)."""
+    if not portals.enabled():
+        return None
+    denied = await redis.hgetall(portals.DENIED_KEY)
+    cursor = await redis.get(ptfeed.CURSOR_KEY)
+    feed = {k: int(v) for k, v in (await redis.hgetall(ptfeed.STATS_KEY) or {}).items()}
+    use = await portals.usage(redis, datetime.fromtimestamp(now, portals.KYIV).strftime("%Y-%m-%d"))   # день по Киеву
+    return {"denied": denied.get("code") if denied else None,
+            "feed_lag": round(now - ptfeed._ts(cursor)) if cursor else None,
+            "feed": feed, "requests": use.get("n", 0), "e429": use.get("e429", 0),
+            "limit_day": 86400}

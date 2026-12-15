@@ -246,6 +246,15 @@ def unique_tg_visitors_sync(last_day: str, days: int, exclude: set[str] = frozen
     return sum(1 for v in seen - set(exclude) if v.startswith("tg:"))
 
 
+def users_sync(vids: list[str], path: str | None = None) -> dict[str, dict]:
+    """Имена посетителей {vid: {name, username, first_seen}} — кого знаем (для «Пульта»)."""
+    con = _connect(path)
+    try:
+        return {v: u for v in vids if (u := _user(con, v))}
+    finally:
+        con.close()
+
+
 async def day_summary(day: str, exclude: set[str] = frozenset()) -> dict:
     return await asyncio.to_thread(day_summary_sync, day, exclude)
 

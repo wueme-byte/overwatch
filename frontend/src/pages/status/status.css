@@ -68,3 +68,9 @@
 .st-line { font-weight: 600; font-size: 13px; }
 .st-line em { font-style: normal; }
 .st-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+
+/* 15.12: кто сейчас в Overwatch — имя слева, экран справа; длинное обрезается, а не переносится */
+.st-person { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; font-size: 14px; }
+.st-person > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-person > span:first-child { flex: 0 1 auto; }
+.st-person > span:last-child { flex: 0 1 auto; text-align: right; }

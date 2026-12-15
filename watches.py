@@ -226,6 +226,33 @@ def running(now: float | None = None, path: str | None = None) -> list[dict]:
     return [_row(r) for r in rows]
 
 
+def overview(now: float | None = None, path: str | None = None) -> dict:
+    """Все слежки (overwatches) разом — для «Пульта» (15.12.2026): сколько работает, выключено, на паузе,
+    у скольких людей, по инструментам (работающие) и у скольких людей все MAX_PER_USER мест заняты."""
+    now = now or time.time()
+    with _connect(path) as con:
+        rows = con.execute("SELECT user_id, tool, active, blocked, paused_until FROM watches").fetchall()
+    out = {"total": len(rows), "running": 0, "off": 0, "paused": 0, "blocked": 0, "by_tool": {},
+           "people": len({r[0] for r in rows}), "people_running": 0, "full": 0, "limit": MAX_PER_USER}
+    running_people, per_user = set(), {}
+    for user_id, tool, active, blocked, paused_until in rows:
+        per_user[user_id] = per_user.get(user_id, 0) + 1
+        if blocked:
+            out["blocked"] += 1
+        elif not active:
+            out["off"] += 1
+        elif paused_until > now:
+            out["paused"] += 1
+        else:
+            out["running"] += 1
+            running_people.add(user_id)
+            t = tool or "sniper"
+            out["by_tool"][t] = out["by_tool"].get(t, 0) + 1
+    out["people_running"] = len(running_people)
+    out["full"] = sum(1 for n in per_user.values() if n >= MAX_PER_USER)
+    return out
+
+
 def hit(watch_id: int, n: int = 1, now: float | None = None, path: str | None = None) -> None:
     with _connect(path) as con:
         con.execute("UPDATE watches SET hits = hits + ?, last_hit = ? WHERE id = ?",

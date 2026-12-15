@@ -22,7 +22,11 @@ const ago = s => s == null ? '—' : s < 60 ? `${s} с` : s < 3600 ? `${Math.flo
 const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '—'
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? 'предупреждение'
   : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'предупреждения' : 'предупреждений'
+const people = n => [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'человека' : 'человек'
 const level = age => age == null ? 'bad' : age <= COPY_OK ? 'ok' : age <= COPY_WARN ? 'warn' : 'bad'
+// экран, на котором человек сейчас (presence.py): «search · Hoarse Horses» → «Search · Hoarse Horses»
+const SCREEN = { home: 'главная', portfolio: 'Portfolio', search: 'Search', equipment: 'Equipment', themes: 'Themes', status: 'пульт', app: 'приложение' }
+const screenRu = w => { const [s, ...rest] = String(w || 'app').split(' · '); return [SCREEN[s] || s, ...rest].join(' · ') }
 
 export default function Status() {
   useLockPage()
@@ -71,6 +75,10 @@ function Body({ d }) {
           {d.warnings.map(w => <div key={w}>{w}</div>)}
         </div>
       )}
+
+      {/* 15.12: кто сейчас в Overwatch (приложение отмечается раз в ~30 с) и все инструменты людей */}
+      {d.people && <People p={d.people} />}
+      {d.overwatches && <Overwatches o={d.overwatches} />}
 
       <section className="st-card st-budget">
         <div className="st-row">
@@ -135,6 +143,16 @@ function Body({ d }) {
         </section>
       </div>
 
+      {/* 15.12: Portals Partner API — ключ, лента, запросы за сегодня */}
+      {d.portals && (
+        <section className="st-card st-small">
+          <span className="st-label">PORTALS · API</span>
+          <span className={`st-mono ${d.portals.denied ? 'bad' : 'ok'}`}>{d.portals.denied ? `ключ не пускает: ${d.portals.denied}` : 'ключ работает'}</span>
+          <span className={`st-mono ${d.portals.feed_lag == null || d.portals.feed_lag > 60 ? 'warn' : 'dim'}`}>лента: отстаёт {ago(d.portals.feed_lag)} · событий {Object.values(d.portals.feed || {}).reduce((a, b) => a + b, 0)}</span>
+          <span className={`st-mono ${d.portals.e429 ? 'warn' : 'dim'}`}>сегодня запросов {d.portals.requests} ({pct(d.portals.requests, d.portals.limit_day)} лимита){d.portals.e429 ? ` · 429: ${d.portals.e429}` : ''}</span>
+        </section>
+      )}
+
       {/* п.13: разбор чужих страниц за сегодня — t.me, Fragment, маркет Telegram (parsehealth.py) */}
       {d.parsing && Object.keys(d.parsing).length > 0 && (
         <section className="st-card st-small">
@@ -167,5 +185,45 @@ function Body({ d }) {
         <span>Telegram {d.system.telegram ? '✓' : '✕'}</span>
       </div>
     </div>
+  )
+}
+
+function People({ p }) {
+  return (
+    <section className="st-card">
+      <div className="st-row">
+        <span className="st-label">СЕЙЧАС В OVERWATCH</span>
+        <span className="st-mono dim">{p.web ? `из браузера ${p.web}` : 'за 75 с'}</span>
+      </div>
+      <div className="st-big"><b>{p.now}</b><span>{people(p.now)}</span></div>
+      {p.tg.map((u, i) => (
+        <div className="st-person" key={i}>
+          <span>{u.me ? 'ты' : u.username ? `@${u.username}` : u.name || 'без имени'}</span>
+          <span className="st-mono dim">{screenRu(u.where)} · {ago(u.ago)}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function Overwatches({ o }) {
+  const tools = Object.entries(o.by_tool || {}).sort((a, b) => b[1] - a[1])
+  return (
+    <section className="st-card">
+      <div className="st-row">
+        <span className="st-label">OVERWATCHES · ИНСТРУМЕНТЫ</span>
+        <span className="st-mono dim">у {o.people_running} из {o.people} чел.</span>
+      </div>
+      <div className="st-big"><b>{o.running}</b><span>работают</span>
+        <em className="dim">выкл. {o.off}{o.paused ? ` · пауза ${o.paused}` : ''}{o.blocked ? ` · бот заблокирован ${o.blocked}` : ''}</em>
+      </div>
+      <div className="st-legend">
+        {tools.map(([id, n]) => {
+          const t = TOOL[id] || { name: id, color: '#a78bfa' }
+          return <span key={id} style={{ color: t.color }}>{t.name.toUpperCase()} {n}</span>
+        })}
+      </div>
+      {o.full > 0 && <div className="st-mono dim">все {o.limit} мест заняты у {o.full} чел.</div>}
+    </section>
   )
 }
