@@ -2,10 +2,11 @@
 //   fate     — лот пропал (сгорел/продан/снят/уехал): играем анимацию из fate.js, потом onFateDone;
 //   _price   — цена сменилась: «хил»/«удар» и перелистывание цифр (priceFx.js);
 //   isBest   — стала Best Price, пока на экране: пробегает блик;
-//   entering — добралась снизу после пропажи другой: «въезд».
+//   entering — добралась снизу после пропажи другой: «въезд»;
+//   item._drop — новый лот Portals: падает сверху «трёхтонным блоком» (fate.playDrop, этап 3).
 // Возвращает ref на саму карточку и на цену (туда кладётся слой перелистывания цифр).
-import { useState, useEffect, useRef } from 'react'
-import { FATE_ANIM, enter } from './fate'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { FATE_ANIM, enter, playDrop } from './fate'
 import { playPriceFx, rollDigits, shine } from './priceFx'
 
 export function useCardFx({ item, isBest, fate, entering, onFateDone }) {
@@ -46,6 +47,11 @@ export function useCardFx({ item, isBest, fate, entering, onFateDone }) {
   // въезд снизу играем один раз — по значению entering в момент появления карточки
   const [enterOnMount] = useState(entering)
   useEffect(() => { if (enterOnMount && hostRef.current) enter(hostRef.current) }, [enterOnMount])
+
+  // новый лот: падение играем один раз, при появлении — до первой отрисовки (иначе на миг видно
+  // карточку на месте, а потом она «улетает» вверх и падает)
+  const [dropOnMount] = useState(!!item._drop)
+  useLayoutEffect(() => { if (dropOnMount && hostRef.current) playDrop(hostRef.current).catch(() => {}) }, [dropOnMount])
 
   return { hostRef, priceRef }
 }

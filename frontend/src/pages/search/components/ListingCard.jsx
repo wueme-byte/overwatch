@@ -11,6 +11,7 @@ import ModelIcon from './ModelIcon'
 import gramLogo from '../../../assets/markets/gram.png'
 import { trackClick } from '../../../api/visit'
 import TargetCorners from './target/TargetCorners'
+import { DROP_CHIP_DELAY } from './fate'
 
 // отступ глазика от левого края карточки (px); слева от него — модель + редкость
 const EYE_LEFT = 122
@@ -165,6 +166,8 @@ function CardBadges({ item, isBest }) {
       {/* цена сменилась, пока карточка на экране: «▼ 0.45» — остаётся до конца просмотра.
           У Best Price не показываем — там и так видно, что дешевле всех */}
       {item._price && !isBest && <PriceChip change={item._price} />}
+      {/* новый лот (этап 3): значок «NEW · 4s» — через сколько Overwatch его заметил */}
+      {item._drop && <NewChip drop={item._drop} />}
       {isBest && (
         <span style={{
           ...PILL,
@@ -219,6 +222,33 @@ function PriceChip({ change }) {
         <path d={change.dir === 'down' ? 'M6 11 L11 3 H1 Z' : 'M6 1 L11 9 H1 Z'} fill={color} />
       </svg>
       {change.diff}
+    </span>
+  )
+}
+
+// значок NEW: появляется, когда штамп NEW LOT улетел в угол (fate.playDrop), и гаснет, как
+// плашка смены цены, через CHIP_MS
+function NewChip({ drop }) {
+  const ref = useRef(null)
+  const [phase, setPhase] = useState('wait')
+  useEffect(() => {
+    const born = drop.at + DROP_CHIP_DELAY - Date.now()
+    const left = drop.at + CHIP_MS - Date.now()
+    const t0 = setTimeout(() => setPhase('on'), Math.max(0, born))
+    const t1 = setTimeout(() => setPhase('fading'), Math.max(0, left))
+    const t2 = setTimeout(() => setPhase('off'), Math.max(0, left + CHIP_FADE_MS))
+    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2) }
+  }, [drop.at])
+  useEffect(() => { if (phase === 'on') popIn(ref.current) }, [phase])
+  if (phase === 'wait' || phase === 'off') return null
+  const lag = Number(drop.lag)
+  return (
+    <span ref={ref} style={{
+      ...PILL, fontSize: 9, fontWeight: 800, letterSpacing: '0.6px', color: '#ffffff',
+      background: 'linear-gradient(180deg, #a78bfa, #6d28d9)', boxShadow: '0 0 10px rgba(167,139,250,.55)',
+      opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${CHIP_FADE_MS}ms ease`,
+    }}>
+      NEW{Number.isFinite(lag) && lag > 0 ? ` · ${Math.round(lag)}s` : ''}
     </span>
   )
 }

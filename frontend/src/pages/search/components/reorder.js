@@ -32,6 +32,28 @@ export function placeByPrice(items, addr, isLiving, { hasPrev, nextPrice }) {
   return next.every((x, i) => x === items[i]) ? { items } : { items: next }
 }
 
+/**
+ * Куда встаёт НОВЫЙ лот (этап 3, 15.12.2026). Чистая функция, без DOM.
+ *   items, isLiving — как у placeByPrice; hasPrev — до этой страницы есть ещё страницы;
+ *   pageSize — сколько карточек на странице; hasNext — после этой страницы есть ещё лоты.
+ * null — лоту не место на этой странице (уже есть такой подарок; дешевле начала не первой
+ * страницы; дороже последней карточки полной страницы). Иначе { before: адрес карточки, перед
+ * которой встать (null — в конец), pushOut: адрес последней карточки, которую выдавливает (или null) }.
+ */
+export function placeNew(items, lot, isLiving, { hasPrev, hasNext = false, pageSize }) {
+  if (items.some(x => x.nft_address === lot.nft_address || x.name === lot.name)) return null
+  const p = price(lot)
+  const living = items.filter(isLiving)
+  if (hasPrev && living.length && p < price(living[0])) return null
+  const full = living.length >= pageSize
+  const last = living[living.length - 1]
+  if (full && last && p >= price(last)) return null
+  // перед первой живой дороже (при равной цене — после неё)
+  const after = living.find(x => price(x) > p)
+  if (!after && hasNext) return null              // дороже всех на странице, а дальше есть лоты — не наш
+  return { before: after ? after.nft_address : null, pushOut: full && last ? last.nft_address : null }
+}
+
 // что двигается: карточки (data-addr) и всё, что стоит под ними (data-flip, например Pager)
 const MOVABLE = '[data-addr], [data-flip]'
 const idOf = el => el.dataset.addr || el.dataset.flip

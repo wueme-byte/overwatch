@@ -272,3 +272,48 @@ def test_load_keeps_known_address(make_listing):
     own = portals.Lots([_pt(make_listing, "Myth Mask #1", "10", addr="pt:MythMask-1")])
     out = sources.replace_mirror(gg, own, Marketplace.PORTALS, {"Myth Mask #1": "pt:MythMask-1"})
     assert [(x.nft_address, x.uid) for x in out] == [("pt:MythMask-1", "portals:pt:MythMask-1")]
+
+
+# --- этап 3: новые лоты на экран Search ------------------------------------------------------
+
+def _listing_ev(make_listing, gift, price, ev="listing", ago=3, model="Pink Crush", bg="Black"):
+    x = _pt(make_listing, gift, price)
+    x = x.__class__(**{**vars(x), "model": model, "attributes": {"Model": model, "Backdrop": bg}})
+    now = time.time()
+    return {"k": "put", "ev": ev, "ts": now - ago, "got": now - ago + 4, "price": price,
+            "lot": json.loads(json.dumps(vars(x), default=str))}
+
+
+def _pick(models=None, backdrops=None):
+    from functools import partial
+    from filters import apply_filters
+    return partial(apply_filters, model=models, backdrop=backdrops, exact_model=True)
+
+
+def test_new_lots_for_the_screen(make_listing):
+    evs = {"Myth Mask #1": _listing_ev(make_listing, "Myth Mask #1", "9"),
+           "Myth Mask #2": _listing_ev(make_listing, "Myth Mask #2", "8", ev="price_update"),   # смена цены — не новый
+           "Myth Mask #3": _listing_ev(make_listing, "Myth Mask #3", "7", ago=120),             # давно — не новый
+           "Myth Mask #4": _listing_ev(make_listing, "Myth Mask #4", "6"),                      # уже на экране
+           "Myth Mask #5": _listing_ev(make_listing, "Myth Mask #5", "5", model="Other")}       # не под фильтр
+    out = live.new_lots([], evs, 0, {"Myth Mask #4"}, _pick(["Pink Crush"]))
+    assert [(lot.name, round(lag)) for lot, lag in out] == [("Myth Mask #1", 4)]
+
+
+def test_new_lot_cheaper_elsewhere_is_skipped(make_listing):
+    gg = make_listing(uid="getgems:g", nft_address="g", name="Myth Mask #1", price_ton=Decimal("8"))
+    evs = {"Myth Mask #1": _listing_ev(make_listing, "Myth Mask #1", "9")}
+    assert live.new_lots([gg], evs, 0, set(), _pick()) == []
+
+
+def test_new_lots_only_after_since(make_listing):
+    evs = {"Myth Mask #1": _listing_ev(make_listing, "Myth Mask #1", "9", ago=10)}
+    assert live.new_lots([], evs, time.time() - 5, set(), _pick()) == []          # уже отдавали в прошлый раз
+    assert len(live.new_lots([], evs, time.time() - 20, set(), _pick())) == 1
+
+
+def test_feed_remembers_what_happened_and_when_we_saw_it():
+    r = R()
+    asyncio.run(ptfeed.handle(r, ev("listing", "140", at=ptfeed._iso(time.time() - 3)), COLS))
+    e = json.loads(r.h["ptev:Hoarse Horses"]["Hoarse Horse #9710"])
+    assert e["ev"] == "listing" and 2 < e["got"] - e["ts"] < 5

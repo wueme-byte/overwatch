@@ -484,3 +484,40 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str],
                 with suppress(Exception):
                     await redis.setex(f"nft:reprice:{addr}", REPRICE_TTL, f"{new}|{time.time()}")
     return out
+
+
+NEW_BACK = 30          # с — новые лоты не старше этого (первый опрос экрана и после паузы)
+NEW_MAX = 5            # новых лотов за один ответ — не больше (падают на экране по очереди)
+
+
+def new_lots(listings, pt_events: dict | None, since: float, shown: set[str], pick) -> list[tuple]:
+    """Новые лоты Portals для экрана Search (15.12.2026, этап 3): выставлены после since (не
+    раньше NEW_BACK с назад), подходят под фильтры экрана (pick: список лотов → подходящие),
+    их подарка ещё нет на экране и нигде он не дешевле. → [(лот, через сколько с заметили)]
+    по возрастанию цены. Только новое выставление (listing), не смена цены."""
+    if not pt_events:
+        return []
+    from orchestrator import deserialize_listing
+    edge = max(since, time.time() - NEW_BACK)
+    cands = []
+    for gift, e in pt_events.items():
+        if e.get("k") != "put" or e.get("ev") != "listing" or float(e.get("ts") or 0) <= edge:
+            continue
+        if gift in shown or not e.get("lot"):
+            continue
+        try:
+            lot = deserialize_listing(e["lot"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        cands.append((lot, max(0.0, float(e.get("got") or 0) - float(e["ts"]))))
+    if not cands:
+        return []
+    ok = {id(x) for x in pick([lot for lot, _ in cands])}
+    cands = [(lot, lag) for lot, lag in cands if id(lot) in ok]
+    if not cands:
+        return []
+    names = {lot.name for lot, _ in cands}
+    cheaper = {x.name for x in listings if x.name in names and x.marketplace is not Marketplace.PORTALS
+               and x.currency == "TON" and x.price_ton <= next(lot.price_ton for lot, _ in cands if lot.name == x.name)}
+    out = [(lot, lag) for lot, lag in cands if lot.name not in cheaper]
+    return sorted(out, key=lambda c: c[0].price_ton)[:NEW_MAX]

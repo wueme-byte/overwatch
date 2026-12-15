@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextLots, placeByPrice } from './reorder'
+import { nextLots, placeByPrice, placeNew } from './reorder'
 
 const lot = (a, p) => ({ nft_address: a, price_ton: String(p) })
 const living = () => true
@@ -30,5 +30,35 @@ describe('nextLots', () => {
     const pool = [lot('a', 1), lot('x', 2.5), lot('y', 5), lot('z', 6)]
     const shown = [lot('a', 1), lot('b', 3)]
     expect(nextLots(pool, shown, living, 2).map(x => x.nft_address)).toEqual(['y', 'z'])
+  })
+})
+
+describe('placeNew — новый лот Portals (этап 3)', () => {
+  const L = (addr, p, name = addr) => ({ nft_address: addr, price_ton: String(p), name })
+  const all = () => true
+  const list = [L('a', 10), L('b', 12), L('c', 14)]
+
+  it('встаёт перед первой карточкой дороже себя', () => {
+    expect(placeNew(list, L('n', 11), all, { hasPrev: false, pageSize: 15 })).toEqual({ before: 'b', pushOut: null })
+    expect(placeNew(list, L('n', 9), all, { hasPrev: false, pageSize: 15 })).toEqual({ before: 'a', pushOut: null })
+  })
+  it('полная страница: выдавливает последнюю; дороже последней — не наш лот', () => {
+    expect(placeNew(list, L('n', 11), all, { hasPrev: false, pageSize: 3 })).toEqual({ before: 'b', pushOut: 'c' })
+    expect(placeNew(list, L('n', 15), all, { hasPrev: false, pageSize: 3 })).toBeNull()
+  })
+  it('не первая страница: дешевле её начала — не наш', () => {
+    expect(placeNew(list, L('n', 9), all, { hasPrev: true, pageSize: 15 })).toBeNull()
+  })
+  it('дороже всех, а дальше есть лоты — не наш; последняя страница — в конец', () => {
+    expect(placeNew(list, L('n', 20), all, { hasPrev: false, hasNext: true, pageSize: 15 })).toBeNull()
+    expect(placeNew(list, L('n', 20), all, { hasPrev: false, hasNext: false, pageSize: 15 })).toEqual({ before: null, pushOut: null })
+  })
+  it('такой подарок уже на экране — пропускаем', () => {
+    expect(placeNew(list, L('x', 11, 'b'), all, { hasPrev: false, pageSize: 15 })).toBeNull()
+  })
+  it('доигрывающие SOLD/BURN карточки не в счёт', () => {
+    const living = x => x.nft_address !== 'a'
+    expect(placeNew(list, L('n', 13), living, { hasPrev: true, pageSize: 15 })).toEqual({ before: 'c', pushOut: null })
+    expect(placeNew(list, L('n', 11), living, { hasPrev: false, pageSize: 2 })).toEqual({ before: 'b', pushOut: 'c' })
   })
 })

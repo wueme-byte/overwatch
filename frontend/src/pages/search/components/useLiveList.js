@@ -4,10 +4,13 @@
 //   • пропавшие (сгорел/продан/снят) играют анимацию, место закрывается, снизу добирается лот;
 //   • у кого сменилась цена — «хил»/«удар», потом переезд на место по цене (reorder.js),
 //     переезды ждут, пока палец на экране;
-//   • глазик — срочная проверка одного подарка.
+//   • глазик — срочная проверка одного подарка;
+//   • новый лот Portals (этап 3, 15.12.2026) — встаёт на своё место по цене и падает сверху
+//     «трёхтонным блоком» (fate.playDrop); несколько — по очереди, раз в DROP_GAP_MS.
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { fetchListingsShared, checkLive } from '../../../api/listings'
 import { MOVED } from './fate'
+import { placeNew } from './reorder'
 import { placeByPrice, nextLots, snapshot, flip, MoveQueue } from './reorder'
 import { HEAL_MS, BAM_MS, priceColor } from './priceFx'
 import { isAppActive } from '../../../lib/appActive'
@@ -17,6 +20,8 @@ const LIVE_POLL_MS = 3000   // 15.12: 6 → 3 с — лента Portals знае
 const LIVE_FIRST_MS = 3000
 // сколько лотов брать сверх текущей страницы, чтобы найти следующие за последней карточкой
 const AHEAD_EXTRA = 30
+// новые лоты падают по одному: несколько сразу — землетрясение вместо новости
+const DROP_GAP_MS = 900
 
 // лот маркета Telegram за звёзды: на карточке цена в звёздах, смену цены в TON не показываем
 const paysInStars = x => x.marketplace === 'Telegram' && !x.attributes?.tg_ton_only && x.attributes?.tg_stars
@@ -43,12 +48,37 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
   const paramsRef = useRef(paramsKey)
   useEffect(() => { fatesRef.current = fates; itemsRef.current = items; paramsRef.current = paramsKey })
 
-  // новая страница/фильтр — прошлые анимации и переезды не нужны
-  const resetLive = useCallback(() => { setFates({}); moves.clear() }, [moves])
+  // новые лоты: очередь падений и время прошлого ответа сервера (с него спрашиваем новые)
+  const dropQueue = useRef([])
+  const dropTimer = useRef(null)
+  const sinceRef  = useRef(0)
+  const dropOneRef = useRef(null)
+
+  // новая страница/фильтр — прошлые анимации, переезды и падения не нужны
+  const resetLive = useCallback(() => {
+    setFates({}); moves.clear()
+    dropQueue.current = []; clearTimeout(dropTimer.current); dropTimer.current = null
+  }, [moves])
+
+  // в очередь падений — по одному раз в DROP_GAP_MS
+  const queueDrops = useCallback(lots => {
+    const known = new Set([...(itemsRef.current || []).map(x => x.name), ...dropQueue.current.map(x => x.name)])
+    for (const lot of lots) if (!known.has(lot.name)) { dropQueue.current.push(lot); known.add(lot.name) }
+    if (dropTimer.current || !dropQueue.current.length) return
+    const next = () => {
+      const lot = dropQueue.current.shift()
+      if (!lot) { dropTimer.current = null; return }
+      dropOneRef.current?.(lot)
+      dropTimer.current = setTimeout(next, DROP_GAP_MS)
+    }
+    next()
+  }, [])
 
   // Ответ живого опроса: пропавшие играют свою анимацию (fates), у кого сменилась цена —
   // новая цена, «хил»/«удар» на карточке (ListingCard) и переезд на новое место в очереди.
-  const applyLive = useCallback(({ status, prices }) => {
+  const applyLive = useCallback(({ status, prices, new: fresh, now }) => {
+    if (now) sinceRef.current = now
+    if (fresh?.length) queueDrops(fresh)
     if (Object.keys(status).length) setFates(f => ({ ...f, ...status }))
     const changed = {}
     for (const x of itemsRef.current || []) {
@@ -64,7 +94,7 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     if (Object.keys(changed).length) {
       setItems(list => list && list.map(x => (changed[x.nft_address] ? { ...x, ...changed[x.nft_address] } : x)))
     }
-  }, [moves, setItems])
+  }, [moves, setItems, queueDrops])
 
   // Живой список: раз в LIVE_POLL_MS спрашиваем сервер про карточки на экране.
   // Сгоревшие/проданные играют анимацию, место схлопывается, снизу добирается следующий лот.
@@ -76,7 +106,8 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
       const shown = (itemsRef.current || []).filter(x => x.nft_address && !fatesRef.current[x.nft_address])
       if (isAppActive() && shown.length) {          // свёрнуто или скрыто — пропускаем ход
         try {
-          const news = await checkLive(col.name, shown)
+          const news = await checkLive(col.name, shown, [],
+            { models: modelFilter, backdrops: backdropFilter, since: sinceRef.current })
           if (alive) applyLive(news)
         } catch { /* сеть моргнула — спросим в следующий раз */ }
       }
@@ -84,7 +115,7 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     }
     timer = setTimeout(poll, LIVE_FIRST_MS)
     return () => { alive = false; clearTimeout(timer) }
-  }, [paramsKey, loading, error, col.name, applyLive])
+  }, [paramsKey, loading, error, col.name, applyLive, modelFilter, backdropFilter])
 
   useEffect(() => () => clearTimeout(refillTimer.current), [])
 
@@ -128,6 +159,28 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
   }
 
   useEffect(() => { moveOneRef.current = moveOne })
+
+  // Новый лот Portals: место по цене среди живых карточек (reorder.placeNew). Дешевле начала не
+  // первой страницы или дороже конца полной — не наша страница, пропускаем. Встал на полную
+  // страницу — последняя карточка уезжает вниз (MOVED), её место теперь на следующей.
+  function dropOne(lot) {
+    const list = itemsRef.current || []
+    const isLiving = x => !fatesRef.current[x.nft_address]
+    const res = placeNew(list, lot, isLiving, { hasPrev: page > 1, hasNext: page * PAGE_SIZE < total, pageSize: PAGE_SIZE })
+    if (!res) return
+    const card = { ...lot, _drop: { at: Date.now(), lag: lot.lag } }
+    flipRef.current = { before: snapshot(scrollRef.current), opts: { quick: true } }
+    setItems(cur => {
+      const c = cur || []
+      const i = res.before ? c.findIndex(x => x.nft_address === res.before) : c.length
+      return [...c.slice(0, i < 0 ? c.length : i), card, ...c.slice(i < 0 ? c.length : i)]
+    })
+    setTotal(t => (t || 0) + 1)
+    if (res.pushOut) setFates(f => ({ ...f, [res.pushOut]: MOVED }))
+  }
+  useEffect(() => { dropOneRef.current = dropOne })
+
+  useEffect(() => () => clearTimeout(dropTimer.current), [])
 
   // новый порядок уже в DOM — ведём карточки со старых мест на новые
   useLayoutEffect(() => {

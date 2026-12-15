@@ -43,7 +43,9 @@ export async function fetchRarity(collection) {
 //   status — { адрес: "burned" | "sold" | "gone" } — только пропавшие;
 //   prices — { адрес: новая цена } — у кого цена сменилась.
 // checkNow — адреса, по которым только что нажали глазик: сервер спросит t.me сразу
-export async function checkLive(collection, items, checkNow = []) {
+// extra (этап 3, 15.12.2026): { models, backdrops, since } — фильтры экрана и время прошлого ответа
+// сервера: в ответе тогда и новые лоты Portals для этого экрана (new) и время сервера (now)
+export async function checkLive(collection, items, checkNow = [], extra = {}) {
   const res = await apiFetch(`/listings/live`, {
     timeout: 15_000,   // опрос раз в 6 с: подвисший ответ не держим дольше
     method: 'POST',
@@ -52,11 +54,14 @@ export async function checkLive(collection, items, checkNow = []) {
       collection,
       items: items.map(x => ({ address: x.nft_address, name: x.name, price_ton: x.price_ton, model: x.model || null })),
       check_now: checkNow,
+      models: extra.models || [],
+      backdrops: extra.backdrops || [],
+      since: extra.since || 0,
     }),
   })
-  if (!res.ok) return { status: {}, prices: {} }
+  if (!res.ok) return { status: {}, prices: {}, new: [], now: 0 }
   const data = await res.json()
-  return { status: data.status || {}, prices: data.prices || {} }
+  return { status: data.status || {}, prices: data.prices || {}, new: data.new || [], now: data.now || 0 }
 }
 
 // Одна картинка со всеми моделями коллекции (сервер собирает её сам, первый раз — в фоне):

@@ -106,7 +106,9 @@ async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | Non
     gift = f"{nft.get('name') or name} #{num}"
     ts = _ts(ev.get("created_at"))
     price = _dec(ev.get("amount"))
-    entry: dict = {"k": kind, "ts": ts, "price": str(price) if price else None}
+    # ev — что именно было (listing — новый лот, price_update — новая цена: экран Search показывает
+    # падение «нового лота» только для listing); got — когда узнали мы (на значке «NEW · 4 с»)
+    entry: dict = {"k": kind, "ev": ev.get("type"), "ts": ts, "got": time.time(), "price": str(price) if price else None}
     if kind == "put":
         lot = portals.to_listing({**nft, "price": str(price) if price else None, "status": "listed"}, name, col_addr)
         if lot is None:

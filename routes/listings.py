@@ -3,8 +3,10 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 from collections import OrderedDict
 from contextlib import suppress
+from functools import partial
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -16,7 +18,7 @@ from common import listing_dict, orchestrator, redis
 from fetchers import portals
 from fetchers.telegram import telegram_market
 from filters import apply_filters, filter_options
-from live import hidden_set, is_hidden, live_prices, live_status, remember_shown, trusted_items
+from live import hidden_set, is_hidden, live_prices, live_status, new_lots, remember_shown, trusted_items
 from models import Marketplace
 from orchestrator import deserialize_listing, usd_sort_key
 from rarity import KEY as RARITY_KEY
@@ -164,6 +166,10 @@ class LiveCheck(BaseModel):
     items: list[LiveItem] = Field(default_factory=list, max_length=60)
     # глазик: эти карточки проверить в t.me прямо сейчас (не больше 3 за раз)
     check_now: list[str] = Field(default_factory=list, max_length=3)
+    # этап 3 (15.12.2026): фильтры экрана и время прошлого ответа — для новых лотов
+    models: list[str] = Field(default_factory=list, max_length=100)
+    backdrops: list[str] = Field(default_factory=list, max_length=100)
+    since: float = 0
 
 
 async def _portals_events(collection: str) -> dict | None:
@@ -180,7 +186,8 @@ async def _portals_events(collection: str) -> dict | None:
 @router.post("/listings/live")
 async def listings_live(body: LiveCheck):
     """Что случилось с карточками на экране:
-    {"status": {адрес: "burned"|"sold"|"gone"}, "prices": {адрес: новая цена}}."""
+    {"status": {адрес: "burned"|"sold"|"gone"}, "prices": {адрес: новая цена},
+     "new": [лот + "lag" — новые лоты Portals для экрана], "now": время сервера (since следующего опроса)}."""
     body.collection, listings = await catalog.listings_of(body.collection)
     try:
         tg_seen = set(await redis.smembers(f"nft:tgseen:{body.collection}"))
@@ -197,4 +204,13 @@ async def listings_live(body: LiveCheck):
     status = await live_status(redis, listings, trusted, also_present=tg_seen, crafted=crafted,
                                check_now=set(body.check_now), pt_events=pt)
     prices = await live_prices(redis, listings, on_screen, skip=set(status), pt_events=pt)
-    return {"status": status, "prices": prices}
+    now = time.time()
+    shown_names = {i["name"] for i in trusted} | {i["name"] for i in on_screen}
+    pick = partial(apply_filters, model=body.models or None, backdrop=body.backdrops or None, exact_model=True)
+    hidden = await hidden_set(redis) if pt else set()
+    fresh = [(lot, lag) for lot, lag in new_lots(listings, pt, body.since, shown_names, pick)
+             if not (hidden and is_hidden(lot, hidden))]
+    if fresh:
+        await remember_shown(redis, [lot for lot, _ in fresh])   # живой опрос будет им доверять
+    return {"status": status, "prices": prices, "now": now,
+            "new": [{**listing_dict(lot), "lag": round(lag, 1)} for lot, lag in fresh]}
