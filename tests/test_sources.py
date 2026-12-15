@@ -11,16 +11,17 @@ from tests.test_watches import W, lot
 
 
 def test_registry_keeps_todays_behaviour():
-    assert [s.name for s in sources.SOURCES] == ["GetGems", "Fragment", "Telegram"]
+    assert [s.name for s in sources.SOURCES] == ["GetGems", "Fragment", "Telegram", "Portals"]
     assert sources.PRIMARY.name == "GetGems"
     # склейка одного подарка: Fragment главнее Telegram, остальные после — как было до слоя
     assert sources.priority_of(Marketplace.FRAGMENT) == 0
     assert sources.priority_of(Marketplace.TELEGRAM) == 1
     assert sources.priority_of(Marketplace.MRKT) == sources.priority_of(Marketplace.GETGEMS) == 9
-    # перед уведомлением проверяются лоты GetGems, MRKT, Portals (через /nft GetGems)
+    # перед уведомлением проверяются лоты GetGems, MRKT, Portals (без ключа Portals — все через /nft GetGems)
     assert sources.checked_markets() == {"GetGems", "MRKT", "Portals"} == watcher.VERIFIED
     assert sources.checker_for(Marketplace.MRKT) is sources.PRIMARY
     assert sources.checker_for(Marketplace.TELEGRAM) is None
+    assert sources.checker_for(Marketplace.PORTALS) is sources.PRIMARY      # ключа нет — как раньше
 
 
 def _setup(monkeypatch, make_listing, extra=None):

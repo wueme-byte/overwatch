@@ -176,8 +176,8 @@ def _verify_slot(now: float) -> bool:
 
 
 async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
-    """Лоты маркетов, которые умеют проверку (sources.checker_for: сейчас GetGems, MRKT, Portals —
-    через /nft GetGems), перед отправкой проверяем.
+    """Лоты маркетов, которые умеют проверку (sources.checker_for: GetGems и MRKT — через /nft GetGems,
+    Portals — на самом Portals, если есть ключ), перед отправкой проверяем.
     → (можно писать, не прошли — продан/подорожал, не успели — лимит проверок за проход).
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
     ok, failed, later = [], [], []

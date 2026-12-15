@@ -74,6 +74,12 @@ def no_first_page(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_portals_key(monkeypatch):
+    """Без ключа Portals — как до него (лоты Portals только зеркалом GetGems). Тесты Portals ставят его сами."""
+    monkeypatch.delenv("PORTALS_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def no_real_http(monkeypatch):
     """Тесты в сеть не ходят: вместо общей HTTP-сессии (net.py) — пустышка,
     чтобы не открывать настоящую сессию и не оставлять её незакрытой."""

@@ -8,6 +8,9 @@ class R:
     def __init__(self, at=None, e429=()):
         self.h = {"at": str(at)} if at else {}
         self.e429, self.kv, self.s = [f"{t:.6f}" for t in e429], {}, set()
+        self.pt = {}                                   # pt:denied
+
+    async def hgetall(self, k): return dict(self.pt)
 
     async def hget(self, k, f): return self.h.get(f)
     async def zrangebyscore(self, k, a, b): return list(self.e429)
@@ -53,3 +56,21 @@ def test_tells_once_then_recovery(monkeypatch):
     r.h["at"] = "1395"
     assert asyncio.run(watchdog.check_once(r, now=1400)) == ["ok:silent"]       # снова работает
     assert "молчит уже 5 мин" in told[0] and "снова работает" in told[1]
+
+
+def test_portals_key_denied(monkeypatch):
+    """15.12: Portals не пускает по ключу дольше 5 мин — пишем владельцу; короткий отказ — нет."""
+    told = []
+
+    async def tell(text):
+        told.append(text)
+        return True
+    monkeypatch.setattr(watchdog, "_tell", tell)
+    r = R(at=1000)
+    r.pt = {"code": "PARTNER_FREE_PLAN_CONDITIONS", "since": "900"}
+    assert asyncio.run(watchdog.check_once(r, now=1010)) == []                  # 2 мин — подождём
+    r.h["at"] = "1240"
+    assert asyncio.run(watchdog.check_once(r, now=1250)) == ["portals"]
+    assert "PARTNER_FREE_PLAN_CONDITIONS" in told[0] and "10 GRAM" in told[0]
+    r.pt, r.h["at"] = {}, "1300"
+    assert asyncio.run(watchdog.check_once(r, now=1310)) == ["ok:portals"]

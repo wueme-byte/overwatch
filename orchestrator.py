@@ -359,6 +359,16 @@ class NFTOrchestrator:
         frag = results.get("Fragment")
         if frag is not None and not isinstance(gg_lots, Exception) and not isinstance(frag, Exception):
             results["Fragment"] = _enrich_fragment(gg_lots, frag)
+        # свой источник маркета, который GetGems показывает зеркалом (Portals, 15.12.2026): ответил —
+        # его лоты вместо зеркальных; не спрашивали или ошибка — зеркало как есть
+        for s in sources.SOURCES[1:]:
+            own = results.get(s.name)
+            if (s.name in jobs and set(s.markets) <= set(sources.PRIMARY.markets)
+                    and not isinstance(own, Exception) and not isinstance(results[sources.PRIMARY.name], Exception)):
+                for market in s.markets:
+                    mine = own if len(s.markets) == 1 else [x for x in own if x.marketplace is market]
+                    results[sources.PRIMARY.name] = sources.replace_mirror(results[sources.PRIMARY.name], mine, market)
+                results[s.name] = []
 
         all_listings: list[NFTListing] = []
         for name, result in results.items():

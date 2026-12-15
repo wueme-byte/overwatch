@@ -16,15 +16,21 @@
 
 Как подключить официальный API маркета (MRKT, Portals): новый класс здесь (или в fetchers/),
 отдающий тот же NFTListing, и одна строка в SOURCES. Слежка, инструменты и приложение работают
-с NFTListing и не меняются. Лоты MRKT и Portals сейчас приходят через GetGems (ExternalSale) —
-это «зеркало»: когда появится свой источник маркета, зеркальные лоты этого маркета убираются.
+с NFTListing и не меняются. Лоты MRKT и Portals приходят и через GetGems (ExternalSale) —
+это «зеркало»: когда есть свой источник маркета, зеркальные лоты этого маркета заменяются его
+лотами (replace_mirror). Свой источник не ответил — остаётся зеркало, как было.
+
+Portals — свой источник с 15.12.2026 (PortalsSource, Partner API, только чтение).
 """
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+import net
+
+from config import tuning
 from config.settings import get_fragment_cookies
-from fetchers import FragmentClient, GetGemsClient
+from fetchers import FragmentClient, GetGemsClient, portals
 from fetchers.telegram import telegram_market
 from models import Marketplace, NFTListing
 
@@ -96,7 +102,6 @@ class GetGemsSource(ListingSource):
         return listings
 
     async def check(self, lot: NFTListing) -> str | None:
-        import net
         from firstpage import sale_price
         return await sale_price(net.session(), lot.nft_address)
 
@@ -137,8 +142,58 @@ class TelegramSource(ListingSource):
         return await telegram_market.get_listings(ctx.col_addr, ctx.col_name)
 
 
+class PortalsSource(ListingSource):
+    """Portals напрямую, Partner API (fetchers/portals.py): самые дешёвые лоты коллекции и
+    проверка лота перед уведомлением. Заменяет зеркальные лоты Portals из GetGems
+    (replace_mirror в orchestrator); не ответил — зеркало остаётся."""
+    name = "Portals"
+    markets = (Marketplace.PORTALS,)
+    timeout = 30.0             # до 6 страниц при 1 запросе в секунду (+ очередь с другими)
+
+    @property
+    def checks(self) -> tuple[Marketplace, ...]:
+        return (Marketplace.PORTALS,) if portals.enabled() else ()
+
+    def enabled(self, ctx: FetchCtx) -> bool:
+        return portals.enabled() and bool(ctx.col_name)
+
+    async def fetch(self, ctx: FetchCtx) -> list[NFTListing]:
+        # человек ждёт коллекцию — 100 самых дешёвых (2 запроса); фон дособирает до PT_MAX_LISTINGS
+        limit = tuning.PT_MAX_LISTINGS if net.gg_background.get() else tuning.PT_USER_LISTINGS
+        return await portals.listings(ctx.col_name, ctx.col_addr, limit)
+
+    async def check(self, lot: NFTListing) -> str | None:
+        try:
+            return await portals.price_now(lot.name)
+        except Exception as e:
+            # Portals не ответил — проверим, как раньше, через GetGems (если у лота настоящий адрес)
+            if lot.nft_address.startswith("pt:"):
+                raise
+            log.info(f"проверка на Portals не удалась ({type(e).__name__}: {e}) — через GetGems")
+            return await PRIMARY.check(lot)
+
+
+def replace_mirror(gg_lots: list[NFTListing], own: list[NFTListing], market: Marketplace) -> list[NFTListing]:
+    """Выдача GetGems, где зеркальные лоты `market` заменены лотами его собственного источника.
+
+    own — самые дешёвые лоты маркета по его API, по возрастанию цены. own.complete (по умолчанию
+    True) — это все лоты маркета, и зеркальные убираются все (зеркало показывало проданные и
+    снятые). False — свой источник видел лоты только до своей самой высокой цены: зеркальные
+    дороже неё остаются (их проверит слежка перед уведомлением), дешевле — убираются.
+    Лот, который есть и в зеркале, берёт его адрес и картинку: по адресу его узнают живой опрос,
+    первая страница GetGems и цели (live.py, firstpage.py, target_watch.py)."""
+    mirror = {lot.name: lot for lot in gg_lots if lot.marketplace is market}
+    top = own[-1].price_ton if own and not getattr(own, "complete", True) else None
+    names = {lot.name for lot in own}
+    kept = [lot for lot in gg_lots
+            if lot.marketplace is not market or (top is not None and lot.price_ton >= top and lot.name not in names)]
+    fixed = [replace(lot, uid=m.uid, nft_address=m.nft_address, image_url=m.image_url or lot.image_url)
+             if (m := mirror.get(lot.name)) else lot for lot in own]
+    return kept + fixed
+
+
 # Порядок важен: в нём лоты складываются в общую выдачу. Первый — главный (без него копии нет).
-SOURCES: list[ListingSource] = [GetGemsSource(), FragmentSource(), TelegramSource()]
+SOURCES: list[ListingSource] = [GetGemsSource(), FragmentSource(), TelegramSource(), PortalsSource()]
 PRIMARY = SOURCES[0]
 
 
@@ -152,8 +207,10 @@ def priority_of(market: Marketplace) -> int:
 
 
 def checker_for(market: Marketplace) -> ListingSource | None:
-    """Кто умеет проверить лот этого маркета перед уведомлением; None — проверить нечем."""
-    return next((s for s in SOURCES if market in s.checks), None)
+    """Кто умеет проверить лот этого маркета перед уведомлением; None — проверить нечем.
+    Свой источник маркета (меньше маркетов) точнее зеркала: Portals — через Portals, не GetGems."""
+    able = [s for s in SOURCES if market in s.checks]
+    return min(able, key=lambda s: len(s.markets), default=None)
 
 
 def checked_markets() -> set[str]:

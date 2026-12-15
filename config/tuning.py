@@ -28,6 +28,11 @@ GG_WATCH_CAP = _num("GG_WATCH_CAP", 280)      # слежка останавли�
 GG_BG_CAP = _num("GG_BG_CAP", 250)            # фон (полные загрузки, подогрев) останавливается здесь
 GG_BG_PAUSE = _num("GG_BG_PAUSE", 60)         # с — после 429 фон молчит
 
+# ── Portals Partner API: бесплатный тариф — 1 запрос в секунду (fetchers/portals.py) ──
+PT_GAP_MS = _num("PT_GAP_MS", 1050)           # мс между запросами к Portals (на все процессы)
+PT_MAX_LISTINGS = _num("PT_MAX_LISTINGS", 300)  # самых дешёвых лотов коллекции с Portals (по 50 за запрос) — фон
+PT_USER_LISTINGS = _num("PT_USER_LISTINGS", 100)  # …когда коллекцию ждёт человек (2 запроса); остальное — фон
+
 # ── полные загрузки и копии (orchestrator.py, refresh.py) ────────────────────
 BG_LOADS = _num("BG_LOADS", 2)                # фоновых полных загрузок одновременно
 REFRESH_BUDGET = _num("REFRESH_BUDGET", 70.0)  # запросов за 5 мин на обновление копий для слежек
