@@ -218,3 +218,22 @@ def test_trends_compact_and_skip_short(tmp_path, monkeypatch):
     history.save({"Plush Pepes": {"GetGems": Decimal("11"), "MRKT": Decimal("10.5")}}, now=now - 3600, path=db)
     assert history.trends(["Plush Pepes", "Bow Ties"], path=db) == {"Plush Pepes": [10.0, 10.5]}   # у Bow Ties одна точка
 
+
+
+def test_not_started_user_gets_409(monkeypatch):
+    """15.12: человек не нажимал Start в боте — Telegram: «user not found». Не 500 («Connection lost»),
+    а 409 start_bot: приложение покажет кнопку «открыть бота и нажать Start»."""
+    import asyncio
+    from fastapi import HTTPException
+    import hq
+    from routes import portfolio as route
+
+    async def gifts(redis, user_id, orchestrator=None):
+        raise hq.NotStarted(user_id)
+    monkeypatch.setattr(hq, "get_hq", gifts)
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+    try:
+        asyncio.run(route.get_hq(route.HqRequest(init_data=None)))
+        raise AssertionError("должен быть 409")
+    except HTTPException as e:
+        assert e.status_code == 409 and e.detail == "start_bot"

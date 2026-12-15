@@ -47,6 +47,9 @@ async def get_hq(body: HqRequest):
         raise HTTPException(status_code=401, detail="Open from Telegram")
     try:
         return await hq.get_hq(redis, user_id, orchestrator)
+    except hq.NotStarted:
+        # не ошибка сервера: человеку надо один раз нажать Start в боте (приложение покажет кнопку)
+        raise HTTPException(status_code=409, detail="start_bot") from None
     except Exception as e:
         raise internal_error(e) from e
 

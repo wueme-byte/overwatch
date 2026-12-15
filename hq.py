@@ -149,6 +149,11 @@ def change(gifts: list[dict], then: dict[str, tuple[int, float]], now: float) ->
     return {"pct": round((cur - was) / was * 100, 1), "days": max(1, round((now - first) / 86400))}
 
 
+class NotStarted(Exception):
+    """Telegram не отдаёт боту подарки человека: тот ни разу не нажимал Start в чате с ботом
+    (getUserGifts → «user not found»; 15.12.2026, @Tonyitsme видел «Connection lost»)."""
+
+
 async def fetch_gifts(user_id: int) -> list[dict]:
     """Все подарки из профиля, кроме безлимитных (те ничего не стоят)."""
     url = BOT_API.format(token=settings.BOT_TOKEN)
@@ -158,6 +163,8 @@ async def fetch_gifts(user_id: int) -> list[dict]:
         async with net.session().post(url, data=params, timeout=aiohttp.ClientTimeout(total=15)) as resp:
             body = await resp.json(content_type=None)
         if not body.get("ok"):
+            if "user not found" in str(body.get("description") or "").lower():
+                raise NotStarted(user_id)
             raise RuntimeError(f"getUserGifts: {body.get('description')}")
         result = body["result"]
         out += result.get("gifts") or []

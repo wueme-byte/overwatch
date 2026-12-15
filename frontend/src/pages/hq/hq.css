@@ -445,3 +445,11 @@
 .hqw-card b { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; }
 @keyframes hqw-deal { from { transform: translateX(0) translateY(30px) rotate(0); opacity: 0; } }
 @keyframes hqw-breathe { 0%, 70%, 100% { transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r)); } 80% { transform: translateX(var(--x)) translateY(calc(var(--y) - 14px)) rotate(var(--r)); } }
+
+/* 15.12: «нажми Start в боте» — Telegram отдаёт боту подарки только после этого */
+.hq-start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 0 28px; text-align: center; }
+.hq-start .hq-lb { animation: none; color: #a78bfa; }
+.hq-start p { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,.7); max-width: 300px; }
+.hq-start p b { color: #fff; }
+.hq-start-btn { padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(139,92,246,.6); background: rgba(139,92,246,.22);
+  color: #ede9fe; font: 700 12px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; cursor: pointer; min-height: 44px; }

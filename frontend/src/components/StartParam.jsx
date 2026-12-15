@@ -31,6 +31,8 @@ export default function StartParam() {
         .catch(() => notify('This lot is no longer known — open the collection in Search'))
       return
     }
+    // 15.12: из ответа бота на Start (Portfolio ждал, пока человек нажмёт Start) — сразу в Portfolio
+    if (start === 'portfolio') { navigate('/hq'); return }
     const m = /^w(\d+)$/.exec(start)
     if (!m) return
     listWatches()

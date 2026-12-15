@@ -5,6 +5,7 @@ import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { fetchHq, tgAgent } from '../../api/hq'
 import useLockPage from '../../hooks/useLockPage'
+import { isAppActive } from '../../lib/appActive'
 import AssetRing from './components/AssetRing'
 import Dec from './components/Dec'
 import GiftList from './components/GiftList'
@@ -24,6 +25,17 @@ import './hq.css'
 
 const REVEAL_MS = 1000
 const CLOSE_MS = 450
+const RETRY_MS = 4000
+const BOT_START = 'https://t.me/Overwatch_Gifts_bot?start=portfolio'
+
+// чат с ботом: Telegram покажет там кнопку Start (бот ответит «Готово» и кнопкой обратно в Portfolio)
+function openBotStart() {
+  const tg = window.Telegram?.WebApp
+  try {
+    if (tg?.openTelegramLink) { tg.openTelegramLink(BOT_START); return }
+  } catch { /* старый Telegram — откроем ссылкой */ }
+  window.open(BOT_START, '_blank')
+}
 
 // стрелка на плашках ALL GIFTS LIST и STATS: на них можно нажать (12.12)
 const Chevron = () => (
@@ -52,6 +64,8 @@ export default function Hq() {
   const scrollRef = useRef(null)
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
+  // 15.12: Telegram не отдаёт боту подарки, пока человек ни разу не нажал Start в чате с ботом (сервер: 409)
+  const [needStart, setNeedStart] = useState(false)
   const [picked, setPicked] = useState(null)      // выбранная коллекция на кольце
   const [sheet, setSheet] = useState(null)        // 'list' | 'info' — лист поверх штаба
   const [mode, setMode] = useState('value')       // кольцо по стоимости или по количеству
@@ -67,15 +81,24 @@ export default function Hq() {
   useLockPage()
 
   useEffect(() => {
-    let alive = true
-    fetchHq()
-      .then(d => alive && setData(d))
+    let alive = true, timer
+    const load = fresh => fetchHq({ fresh })
+      .then(d => { if (alive) { setData(d); setNeedStart(false) } })
       .catch(e => {
         if (!alive) return
         if (e.status === 401 || e.status === 403) navigate('/', { replace: true })
-        else setFailed(true)
+        else if (e.status === 409) {
+          // ждём, пока нажмёт Start в боте: спрашиваем снова раз в RETRY_MS, пока приложение на экране
+          setNeedStart(true)
+          timer = setTimeout(function again() {
+            if (!alive) return
+            if (isAppActive()) load(true)
+            else timer = setTimeout(again, RETRY_MS)
+          }, RETRY_MS)
+        } else setFailed(true)
       })
-    return () => { alive = false }
+    load(false)
+    return () => { alive = false; clearTimeout(timer) }
   }, [navigate])
 
   // раскрытие кругом из отпечатка: старт — круг 0, на следующем кадре — на весь экран
@@ -173,9 +196,17 @@ export default function Hq() {
             )}
           </>
         ) : (
-          <div className="hq-load" style={{ height: ringSize }}>
-            <span className="hq-lb">{failed ? 'CONNECTION LOST · TRY AGAIN LATER' : 'DECRYPTING…'}</span>
-          </div>
+          needStart ? (
+            <div className="hq-load hq-start" style={{ height: ringSize }}>
+              <span className="hq-lb">ONE STEP LEFT</span>
+              <p>Telegram shows your gifts to Overwatch only after you tap <b>Start</b> in the bot. Do it once — then come back.</p>
+              <button className="hq-start-btn" onClick={openBotStart}>OPEN BOT · START</button>
+            </div>
+          ) : (
+            <div className="hq-load" style={{ height: ringSize }}>
+              <span className="hq-lb">{failed ? 'CONNECTION LOST · TRY AGAIN LATER' : 'DECRYPTING…'}</span>
+            </div>
+          )
         )}
 
         {/* твои оверватчи (11.12); вход в Equipment — их кнопка OPEN */}

@@ -20,6 +20,9 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # человек снова запустил бота — его слежки, замершие после блокировки бота, оживают (12.12)
     with suppress(Exception):
         await asyncio.to_thread(watches.unblock_user, update.effective_user.id)
+    if context.args and context.args[0] == "portfolio":
+        await _portfolio_ready(update)
+        return
     keyboard = InlineKeyboardMarkup([
         [
             # Ссылка на Main App, а не web_app: так приложение открывается в режиме
@@ -42,3 +45,15 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
+
+
+async def _portfolio_ready(update: Update):
+    """Start из Portfolio (15.12.2026): пока человек не нажал Start, Telegram не отдаёт боту его подарки.
+    Теперь отдаёт — коротко об этом и кнопка обратно в Portfolio."""
+    ru = (update.effective_user.language_code or "").startswith(("ru", "uk", "be"))
+    text = ("✅ <b>Готово!</b> Теперь Overwatch видит подарки в вашем профиле — возвращайтесь в Portfolio."
+            if ru else "✅ <b>Done!</b> Overwatch can now see the gifts on your profile — head back to Portfolio.")
+    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "Открыть Portfolio" if ru else "Open Portfolio",
+        url="https://t.me/Overwatch_Gifts_bot?startapp=portfolio&mode=fullscreen", style="success")]])
+    await update.message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
