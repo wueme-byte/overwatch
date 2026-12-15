@@ -47,7 +47,7 @@ def test_summary_and_dip():
                               "9050", "8159", [9050, 9000, 8800, 8400, 8159]))
 
 
-def _capture(monkeypatch, photo_reply=None):
+def _capture(monkeypatch, photo_reply=None, preview_reply=None):
     sent = {"photo": [], "bot": []}
 
     async def bot_photo(payload, image):
@@ -56,6 +56,8 @@ def _capture(monkeypatch, photo_reply=None):
 
     async def bot(method, payload):
         sent["bot"].append((method, payload))
+        if "link_preview_options" in payload and "url" in payload["link_preview_options"]:
+            return preview_reply or {"ok": True}
         return {"ok": True}
 
     async def no_image(url):
@@ -66,22 +68,43 @@ def _capture(monkeypatch, photo_reply=None):
     return sent
 
 
-def test_send_uses_the_card(make_listing, monkeypatch):
+def test_single_lot_goes_with_the_gift_preview(make_listing, monkeypatch):
+    """15.12 (вариант B): один лот — текст и над ним превью самого подарка от Telegram, без карточки."""
     sent = _capture(monkeypatch)
     a = lot(make_listing, "a", "9.0")
     idx = LotIndex([a, lot(make_listing, "b", "10"), lot(make_listing, "c", "11")])
     w = {**W(mode="price", price=12.0, tool="model"), "lang": "ru"}
     assert asyncio.run(watcher._send(w, [a], idx=idx))
-    payload, image = sent["photo"][0]
-    _img(image)
-    assert payload["caption"].startswith('📐 <b>UNDER MODEL · <tg-emoji emoji-id="')     # живое эмодзи Myth Masks
-    assert "🎁</tg-emoji> Myth Masks</b>" in payload["caption"]
+    assert not sent["photo"]
+    method, payload = sent["bot"][0]
+    assert method == "sendMessage"
+    assert payload["link_preview_options"] == {"url": "https://t.me/nft/MythMask-a", "prefer_large_media": True,
+                                               "show_above_text": True}
+    assert payload["text"].startswith('📐 <b>UNDER MODEL · <tg-emoji emoji-id="')     # живое эмодзи Myth Masks
+    assert "🎁</tg-emoji> Myth Masks</b>" in payload["text"]
     rows = payload["reply_markup"]["inline_keyboard"]
     buy, stop = rows[0][0], rows[-1][1]
     assert buy["style"] == "success" and rows[0][1]["style"] == "primary" and stop["style"] == "danger"
     # 14.12 вечер: два ряда — купить/открыть и «🔴 TARGET»/«остановить» (без паузы и «Не интересно»)
     assert len(rows) == 2 and [b["callback_data"][:4] for b in rows[1]] == ["w:t:", "w:s:"]
-    assert not sent["bot"]
+
+
+def test_preview_refused_then_the_card(make_listing, monkeypatch):
+    """Превью подарка Telegram не взял — сразу карточка Overwatch, сообщение не теряется."""
+    sent = _capture(monkeypatch, preview_reply={"ok": False, "error_code": 400, "description": "bad preview"})
+    a = lot(make_listing, "a", "9.0")
+    assert asyncio.run(watcher._send({**W(tool="model"), "lang": "ru"}, [a]))
+    assert len(sent["bot"]) == 1 and len(sent["photo"]) == 1
+    payload, image = sent["photo"][0]
+    _img(image)
+    assert payload["caption"].startswith("📐 <b>UNDER MODEL")
+
+
+def test_summary_still_uses_the_card(make_listing, monkeypatch):
+    sent = _capture(monkeypatch)
+    a, b = lot(make_listing, "a", "9.0"), lot(make_listing, "b", "9.5")
+    assert asyncio.run(watcher._send({**W(tool="model"), "lang": "ru"}, [a, b]))
+    assert len(sent["photo"]) == 1 and not sent["bot"]
 
 
 def test_card_failure_falls_back_to_the_old_message(make_listing, monkeypatch):
@@ -97,8 +120,8 @@ def test_card_failure_falls_back_to_the_old_message(make_listing, monkeypatch):
 
 def test_rejected_card_is_resent_the_old_way(make_listing, monkeypatch):
     sent = _capture(monkeypatch, photo_reply={"ok": False, "error_code": 400, "description": "bad photo"})
-    a = lot(make_listing, "a", "9.0")
-    assert asyncio.run(watcher._send({**W(), "lang": "en"}, [a]))
+    a, b = lot(make_listing, "a", "9.0"), lot(make_listing, "b", "9.5")
+    assert asyncio.run(watcher._send({**W(), "lang": "en"}, [a, b]))
     assert len(sent["photo"]) == 1 and len(sent["bot"]) == 1
 
 
@@ -219,13 +242,14 @@ def test_same_card_is_drawn_once_and_resent_by_file_id(make_listing, monkeypatch
     async def no_wait(chat_id):
         return None
     monkeypatch.setattr(alert_send, "_pace", no_wait)
-    a = lot(make_listing, "a", "9.0")
+    monkeypatch.setattr(alertcard, "render_summary", render)
+    a, b = lot(make_listing, "a", "9.0"), lot(make_listing, "b", "9.5")      # сводка — она с карточкой
     for uid in (1, 2, 3):
-        assert asyncio.run(watcher._send({**W(user_id=uid, tool="model"), "lang": "ru"}, [a]))
+        assert asyncio.run(watcher._send({**W(user_id=uid, tool="model"), "lang": "ru"}, [a, b]))
     assert len(renders) == 1 and uploads == [1]
     assert by_id == [(2, "BIG"), (3, "BIG")]
     # другой язык карточки — другая картинка
-    assert asyncio.run(watcher._send({**W(user_id=4, tool="model"), "lang": "en"}, [a]))
+    assert asyncio.run(watcher._send({**W(user_id=4, tool="model"), "lang": "en"}, [a, b]))
     assert len(renders) == 2
 
 

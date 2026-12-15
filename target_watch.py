@@ -7,7 +7,8 @@
 той же проверкой, что у всех слежек (watcher._verify, общий лимит проверок).
 
 Что знаем о подарке между проверками — в watches.meta («target:<id>»). Сообщение — карточка в цвете
-TARGET (alertcard.render_lot) с подписью; не больше потолка сообщений в час, как у всех слежек.
+TARGET: текст и над ним превью подарка от Telegram (alert_send.send_gift, 15.12.2026; не взяли — карточка
+alertcard.render_lot); не больше потолка сообщений в час, как у всех слежек.
 Сожжён — слежка удаляется сама.
 """
 import asyncio
@@ -113,6 +114,11 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
     if lot:
         await alert_send.remember_lot(lot, w["collection"])     # «Открыть в Overwatch» — на этот лот
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, lot), "caption": caption}
+    await alert_send._pace(w["user_id"])
+    # 15.12 (вариант B): текст и над ним превью самого подарка от Telegram; не взяли — карточка
+    r = await alert_send.send_gift({k: v for k, v in payload.items() if k != "caption"}, gift, caption)
+    if r.get("ok") or r.get("error_code") != 400:
+        return await _after_send(w, gift, ev, lot, r, now)
     card = None
     try:
         shown = lot or NFTListing(uid="", name=gift, collection_name=w["collection"], collection_address="",
@@ -124,11 +130,15 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
         card = await asyncio.to_thread(alertcard.render_lot, alertcard.Card("target", big, what, [_card_lot(w, shown, image)]))
     except Exception as e:
         log.warning(f"карточка TARGET {w['id']}: {type(e).__name__}: {e!r}")
-    await alert_send._pace(w["user_id"])
     r = await alert_send._bot_photo(payload, card) if card else {"ok": False, "error_code": 400}
     if not r.get("ok") and r.get("error_code") == 400:            # без карточки — текстом
         text = payload.pop("caption")
         r = await alert_send._bot("sendMessage", {**payload, "text": text})
+    return await _after_send(w, gift, ev, lot, r, now)
+
+
+async def _after_send(w: dict, gift: str, ev: Event, lot: NFTListing | None, r: dict, now: float) -> bool:
+    """Ответ Telegram на сообщение цели: учёт сообщения и находки. False — бот заблокирован."""
     if r.get("error_code") == 403:
         await asyncio.to_thread(watches.block_user, w["user_id"])
         return False

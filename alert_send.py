@@ -1,5 +1,10 @@
 """Отправка уведомлений в Telegram (13.12.2026: вынесено из watcher.py, п.2 списка улучшений):
 Bot API, одна карточка на всех (кэш file_id), пауза между сообщениями одному человеку.
+
+15.12.2026 (решение владельца, вариант B): сообщение об ОДНОМ лоте — текст и над ним превью самого
+подарка от Telegram (ссылка t.me/nft/…, как в сообщениях маркетов): настоящий подарок с фоном и
+символами и кнопкой «Показать подарок», а серверу нечего качать и рисовать — уходит быстрее.
+Карточка Overwatch (alertcard) — для сводок о нескольких лотах и запасной путь, если превью не взяли.
 """
 import asyncio
 import json
@@ -20,6 +25,7 @@ from config.settings import settings
 from models import NFTListing
 from watch_match import LotIndex
 from alert_compose import CardSpec, _buttons, _caption, _card_spec, lot_ref
+from giftnames import tme_slug
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
 log = logging.getLogger("Watch")
@@ -103,6 +109,20 @@ async def _send_card(payload: dict, spec: CardSpec) -> dict:
     return r
 
 
+def gift_link(name: str | None) -> str | None:
+    """Ссылка на подарок в Telegram (t.me/nft/HoarseHorse-5774) — по ней Telegram сам покажет подарок."""
+    return f"https://t.me/nft/{tme_slug(name)}" if name and "#" in name else None
+
+
+async def send_gift(payload: dict, name: str | None, text: str) -> dict:
+    """Текст с превью подарка от Telegram над ним (вариант B). Нет номера — {"ok": False, 400}."""
+    link = gift_link(name)
+    if not link:
+        return {"ok": False, "error_code": 400, "description": "no gift link"}
+    return await _bot("sendMessage", {**payload, "text": text, "link_preview_options": {
+        "url": link, "prefer_large_media": True, "show_above_text": True}})
+
+
 async def _send_plain(payload: dict, single: NFTListing | None, caption: str) -> dict:
     """Без карточки — как до 13.12: фото лота по ссылке или просто текст."""
     if single and single.image_url:
@@ -140,8 +160,8 @@ async def remember_lot(lot: NFTListing, collection: str) -> None:
 
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
                 checked: bool = False, also: list[str] | None = None) -> bool:
-    """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
-    (человек заблокировал бота)."""
+    """Одно сообщение о лотах слежки: один лот — текст с превью подарка от Telegram (send_gift),
+    несколько — карточка (стиль B) с подписью. False — писать некуда (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, single)}
     if single:
@@ -151,14 +171,27 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
         with suppress(Exception):
             sold = await sales.recent(redis, single.name, single.model)
     caption = _caption(w, lots, idx, checked, also, sold)
-    try:
-        spec = _card_spec(w, lots, idx)
-    except Exception as e:
-        log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
-        spec = None
+    gift = bool(single and gift_link(single.name))
+    spec = None
+    if not gift:
+        try:
+            spec = _card_spec(w, lots, idx)
+        except Exception as e:
+            log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
     await _pace(w["user_id"])
     for attempt in range(2):
-        if spec:
+        if gift:
+            r = await send_gift(payload, single.name, caption)
+            if not r.get("ok") and r.get("error_code") == 400:      # превью не взяли — карточкой, сейчас же
+                log.warning(f"превью подарка {single.name}: {r.get('description')}")
+                gift = False
+                with suppress(Exception):
+                    spec = _card_spec(w, lots, idx)
+                r = await (_send_card({**payload, "caption": caption}, spec) if spec else _send_plain(payload, single, caption))
+                if not r.get("ok") and r.get("error_code") == 400 and spec:
+                    spec = None
+                    r = await _send_plain(payload, single, caption)
+        elif spec:
             r = await _send_card({**payload, "caption": caption}, spec)
             if not r.get("ok") and r.get("error_code") == 400:      # карточку не взял — по-старому
                 log.warning(f"карточка слежки {w['id']} не принята: {r.get('description')}")
