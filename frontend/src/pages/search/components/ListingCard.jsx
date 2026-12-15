@@ -226,17 +226,19 @@ function PriceChip({ change }) {
   )
 }
 
-// значок NEW: появляется, когда штамп NEW LOT улетел в угол (fate.playDrop), и гаснет, как
-// плашка смены цены, через CHIP_MS
+// значок NEW: появляется, когда штамп NEW LOT улетел в угол (fate.playDrop), и через NEW_CHIP_MS
+// гаснет (15.12: решение владельца — 7 с, «новый» должен быть видно новым, а не висеть минутами)
+const NEW_CHIP_MS = 7000
+const NEW_CHIP_FADE_MS = 600
 function NewChip({ drop }) {
   const ref = useRef(null)
   const [phase, setPhase] = useState('wait')
   useEffect(() => {
     const born = drop.at + DROP_CHIP_DELAY - Date.now()
-    const left = drop.at + CHIP_MS - Date.now()
+    const left = born + NEW_CHIP_MS
     const t0 = setTimeout(() => setPhase('on'), Math.max(0, born))
     const t1 = setTimeout(() => setPhase('fading'), Math.max(0, left))
-    const t2 = setTimeout(() => setPhase('off'), Math.max(0, left + CHIP_FADE_MS))
+    const t2 = setTimeout(() => setPhase('off'), Math.max(0, left + NEW_CHIP_FADE_MS))
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2) }
   }, [drop.at])
   useEffect(() => { if (phase === 'on') popIn(ref.current) }, [phase])
@@ -246,7 +248,7 @@ function NewChip({ drop }) {
     <span ref={ref} style={{
       ...PILL, fontSize: 9, fontWeight: 800, letterSpacing: '0.6px', color: '#ffffff',
       background: 'linear-gradient(180deg, #a78bfa, #6d28d9)', boxShadow: '0 0 10px rgba(167,139,250,.55)',
-      opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${CHIP_FADE_MS}ms ease`,
+      opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${NEW_CHIP_FADE_MS}ms ease`,
     }}>
       NEW{Number.isFinite(lag) && lag > 0 ? ` · ${Math.round(lag)}s` : ''}
     </span>
