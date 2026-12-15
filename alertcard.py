@@ -42,6 +42,7 @@ CUR_LOGO = Path(__file__).parent / "assets" / "gram.png"   # логотип мо
 _cur_logo: dict[int, Image.Image | None] = {}
 CARD_LANGS = {"en", "ru", "tr"}
 GIFT_TIMEOUT = 6              # с — ждать картинку подарка
+FRAG_TIMEOUT = 3              # с — сам подарок с Fragment через прокси (обычно 1.2–2.5 с); дольше — картинка модели
 GIFT_MAX_BYTES = 3_000_000
 ALT = "alt:"                  # заглушка «своей картинки у лота нет — найти» (alt_ref: «alt:<подарок>|<модель>»)
 MODEL_PNG = "https://cdn.changes.tg/gifts/models/{gift}/png/{model}.png"   # модель 1024 px, фон прозрачный
@@ -377,7 +378,8 @@ def render_dip(card: Card, was: str, now: str, points: list[float]) -> bytes:
 
 def alt_ref(name: str | None, model: str | None) -> str | None:
     """У лота своей картинки нет (маркет Telegram; 13.12.2026: у Floor drop была пустая рамка,
-    Fragment серверу отвечает 403). Найдём: картинка модели (cdn.changes.tg, крупная), не вышло —
+    Fragment серверу напрямую отвечает 403). Найдём (gift_image): настоящий подарок с Fragment через
+    прокси (15.12.2026), не вышло — картинка модели (cdn.changes.tg, крупная, без фона), не вышло —
     превью со страницы t.me/nft (160 px). Без номера — None."""
     return f"{ALT}{name}|{model or ''}" if name and "#" in name else None
 
@@ -387,10 +389,27 @@ def alt_ref(name: str | None, model: str | None) -> str | None:
 NO_IMAGE_HOSTS = {"nft.fragment.com", "fragment.com"}
 
 
+FRAG_GIFT = "https://nft.fragment.com/gift/{slug}.large.jpg"   # настоящий подарок 640 px: модель, фон, символ
+
+
 def image_ref(url: str | None, name: str | None, model: str | None) -> str | None:
-    """Что рисовать на карточке: своя картинка лота, если сервер может её скачать, иначе — alt_ref."""
+    """Что рисовать на карточке: своя картинка лота, если сервер может её скачать (GetGems, MRKT —
+    уже настоящий подарок с фоном и символом), иначе — alt_ref: настоящий подарок с Fragment через
+    прокси, не вышло — картинка модели (gift_image)."""
     host = (urlparse(url).hostname or "") if url else ""
     return url if url and host not in NO_IMAGE_HOSTS else alt_ref(name, model)
+
+
+async def _fragment_gift(name: str) -> Image.Image | None:
+    """Настоящий подарок (модель на своём фоне с символами) — картинка Fragment. Нашему серверу
+    Fragment отвечает 403, поэтому через резидентный прокси (FRAGMENT_PROXY, как у fetchers/fragment;
+    трафик платный, но картинка ~45 КБ). Прокси нет или не вышло — None."""
+    from config.settings import settings
+    from giftnames import tme_slug
+    if not settings.FRAGMENT_PROXY:
+        return None
+    return await _download(FRAG_GIFT.format(slug=tme_slug(name).lower()), proxy=settings.FRAGMENT_PROXY,
+                           wait_s=FRAG_TIMEOUT)
 
 
 async def _tme_image_url(name: str) -> str | None:
@@ -420,6 +439,9 @@ async def gift_image(url: str | None) -> Image.Image | None:
     (карточка нарисует пустую рамку)."""
     if url and url.startswith(ALT):
         name, _, model = url[len(ALT):].partition("|")
+        img = await _fragment_gift(name)          # 15.12: сам подарок, а не голая модель на чёрном
+        if img is not None:
+            return img
         if model:
             gift = name.split(" #")[0]
             img = await gift_image(MODEL_PNG.format(gift=quote(gift), model=quote(model)))
@@ -428,9 +450,14 @@ async def gift_image(url: str | None) -> Image.Image | None:
         url = await _tme_image_url(name)
     if not url or not url.startswith("https://"):
         return None
+    return await _download(url)
+
+
+async def _download(url: str, proxy: str | None = None, wait_s: float = GIFT_TIMEOUT) -> Image.Image | None:
+    """Скачать и открыть картинку; не вышло — None (карточка нарисует пустую рамку)."""
     try:
-        async with net.session().get(url, headers=net.BROWSER_UA,
-                                     timeout=aiohttp.ClientTimeout(total=GIFT_TIMEOUT)) as r:
+        async with net.session().get(url, headers=net.BROWSER_UA, proxy=proxy,
+                                     timeout=aiohttp.ClientTimeout(total=wait_s)) as r:
             if r.status != 200:
                 log.warning(f"картинка подарка {url[:60]}…: HTTP {r.status}")
                 return None

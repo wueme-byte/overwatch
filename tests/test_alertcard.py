@@ -318,3 +318,26 @@ def test_fragment_image_goes_to_the_model_picture():
     ok = "https://storage.googleapis.com/generate_gifts/Victory%20Medal/Nice%20Try_Black_Elephant.png"
     assert alertcard.image_ref(ok, "Victory Medal #1", "Nice Try") == ok
     assert alertcard.image_ref(None, "Victory Medal #1", "Nice Try") == alertcard.alt_ref("Victory Medal #1", "Nice Try")
+
+
+def test_real_gift_first_then_model(monkeypatch):
+    """15.12: своей картинки нет — сам подарок с Fragment через прокси (фон и символ как у подарка);
+    не вышло — картинка модели."""
+    import asyncio
+    from config.settings import settings
+    asked = []
+
+    async def download(url, proxy=None, wait_s=None):
+        asked.append((url, proxy))
+        return None if "fragment" in url else Image.new("RGB", (4, 4))
+    monkeypatch.setattr(alertcard, "_download", download)
+    monkeypatch.setattr(settings, "FRAGMENT_PROXY", "http://proxy:1")
+    img = asyncio.run(alertcard.gift_image(alertcard.alt_ref("Hoarse Horse #5774", "Champagne")))
+    assert img is not None
+    assert asked[0] == ("https://nft.fragment.com/gift/hoarsehorse-5774.large.jpg", "http://proxy:1")
+    assert "cdn.changes.tg/gifts/models/Hoarse%20Horse/png/Champagne.png" in asked[1][0] and asked[1][1] is None
+    # без прокси к Fragment не ходим
+    asked.clear()
+    monkeypatch.setattr(settings, "FRAGMENT_PROXY", "")
+    asyncio.run(alertcard.gift_image(alertcard.alt_ref("Hoarse Horse #5774", "Champagne")))
+    assert all("fragment" not in u for u, _ in asked)
