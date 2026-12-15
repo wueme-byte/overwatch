@@ -15,13 +15,12 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from alertcard import _logo, _rgb, _spaced, _spaced_len, alt_ref, chakra, gift_image, mono
+from alertcard import _download, _logo, _rgb, _spaced, _spaced_len, alt_ref, chakra, gift_image, mono
 
 PALETTE = ["#34e07a", "#a78bfa", "#38bdf8", "#ffb547", "#f472b6", "#2dd4bf", "#f87171", "#facc15"]  # как fmt.js
 GREEN = (52, 224, 122)
 RED = (248, 113, 113)
 BG = (6, 9, 8)
-MAX_SLICES = 8          # остальные коллекции — одним серым куском
 
 
 @dataclass
@@ -41,6 +40,8 @@ class Portfolio:
     change_pct: float | None
     nft: int
     slices: list[Slice] = field(default_factory=list)
+    collections: int = 0                 # сколько коллекций (на кольце — все)
+    change_ton: float | None = None      # прибыль/убыток за 7 дней в GRAM, как в Portfolio
     app_link: str = "t.me/Overwatch_Gifts_bot"
 
 
@@ -62,79 +63,221 @@ def _bg(w: int, h: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
     return img, d
 
 
-def _ring(img: Image.Image, cx: int, cy: int, R: int, W: int, slices: list[Slice], total: float):
-    """Кольцо по коллекциям со свечением; картинки подарков — в середине своих кусков."""
-    K = 2                                                   # рисуем вдвое крупнее — ровные края
-    size = (R + W) * 2 * K + 40
+# ── кольцо как в приложении (15.12.2026, Portfolio/AssetRing.jsx + ringLayout.js) ───────────────
+# Владелец: карточка «поделиться» выглядела «совсем не то» — 7 коллекций и серый «остальные».
+# Теперь то же, что человек видит в Portfolio: все коллекции, цвет — фон самого дорогого подарка,
+# картинки по орбите в два ряда с линией к куску, сумма в $ у каждого куска, шкала и прицел.
+# Размеры приложения (кольцо ~360 px) умножены на K.
+MIN_ARC, TRUE_SHARE, OUTSIDE_MAX = 32, 0.25, 12
+ON_RING, ORBIT_BIG = 22, 28
+
+
+def _lum(hexcolor: str) -> float:
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = _rgb(hexcolor)
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def slice_color(center: str | None, i: int) -> tuple[int, int, int]:
+    """Как fmt.giftColor: цвет фона подарка; тёмный фон не виден на тёмном — цвет палитры по порядку."""
+    if center and len(center) == 7 and center.startswith("#") and _lum(center) > 0.12:
+        return _rgb(center)
+    return _rgb(PALETTE[i % len(PALETTE)])
+
+
+def fmt_usd(v: float) -> str:
+    if v >= 1e6:
+        return f"${v / 1e6:.1f}M"
+    if v >= 1e3:
+        return f"${v / 1e3:.1f}K"
+    return f"${round(v):,}"
+
+
+def segments(slices: list[Slice], C: float, usd: float | None) -> tuple[list[dict], float]:
+    """Как ringLayout.ringSegments (режим VALUE): каждому куску minL, остаток — по долям."""
+    units = sum(s.value for s in slices) or 1
+    active = sum(1 for s in slices if s.value > 0) or 1
+    min_l = min(MIN_ARC, C * (1 - TRUE_SHARE) / active)
+    spare = C - min_l * active
+    out = []
+    for i, s in enumerate(slices):
+        out.append({"s": s, "col": slice_color(s.bg, i),
+                    "len": (min_l + spare * s.value / units) if s.value > 0 else 0,
+                    "label": fmt_usd(s.value * usd) if usd else f"×{s.count}"})
+    return out, min_l
+
+
+def _rot_text(img: Image.Image, text: str, font, color, angle: float, at: tuple[float, float]):
+    """Текст, повёрнутый на angle (градусы, против часовой — как в PIL), серединой в точке at."""
+    w = int(ImageDraw.Draw(img).textlength(text, font=font)) + 6
+    h = int(font.size * 1.5)
+    t = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(t).text((w / 2, h / 2), text, font=font, fill=color, anchor="mm")
+    r = t.rotate(angle, resample=Image.BICUBIC, expand=True)
+    img.paste(r, (round(at[0] - r.width / 2), round(at[1] - r.height / 2)), r)
+
+
+def _app_ring(img: Image.Image, cx: int, cy: int, S: float, slices: list[Slice], usd: float | None) -> float:
+    """Кольцо Portfolio. Возвращает радиус внутреннего тёмного круга (центр — туда)."""
+    K = S / 360
+    R, W = S / 2 - 54 * K, 16 * K
+    C = 2 * math.pi * R
+    segs, min_l = segments(slices, C, usd)
+    gap = 3 * K if len(segs) > 1 else 0
+    n = len(segs)
+    A = (56 if n <= 2 else 50 if n <= 4 else 44 if n <= 8 else 34) * K
+    d = ImageDraw.Draw(img, "RGBA")
+    # пунктир снаружи, дорожка
+    ro = R + W / 2 + 10 * K
+    for i in range(0, 360, 2):
+        a = math.radians(i)
+        d.point((cx + ro * math.cos(a), cy + ro * math.sin(a)), fill=(52, 224, 122, 70))
+    # куски: сначала размытая копия (свечение), потом чёткие
+    SS = 2
+    size = int((R + W) * 2 * SS + 40)
     layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     c = size / 2
-    box = (c - R * K, c - R * K, c + R * K, c + R * K)
-    ld.ellipse(box, outline=(255, 255, 255, 14), width=W * K)
-    a = -90.0
-    mids = []
-    gap = 1.4 if len(slices) > 1 else 0
-    for i, s in enumerate(slices):
-        sweep = 360 * s.value / total if total else 360 / len(slices)
-        col = _rgb(PALETTE[i % len(PALETTE)]) if s.name != "other" else (90, 96, 108)
-        ld.arc(box, a + gap / 2, a + sweep - gap / 2, fill=(*col, 255), width=W * K)
-        mids.append((a + sweep / 2, col, s))
-        a += sweep
-    layer = layer.resize((size // K, size // K), Image.LANCZOS)
-    glow = layer.filter(ImageFilter.GaussianBlur(18))
-    ox, oy = cx - layer.width // 2, cy - layer.height // 2
+    box = (c - R * SS, c - R * SS, c + R * SS, c + R * SS)
+    ld.ellipse(box, outline=(255, 255, 255, 13), width=int(W * SS))
+    at = 0.0
+    for sg in segs:
+        if sg["len"] > gap:
+            a0 = -90 + (at + gap / 2) / C * 360
+            a1 = -90 + (at + sg["len"] - gap / 2) / C * 360
+            ld.arc(box, a0, a1, fill=(*sg["col"], 255), width=int(W * SS))
+        sg["mid"] = (at + sg["len"] / 2) / C * 360          # 0 — вверху, по часовой
+        at += sg["len"]
+    layer = layer.resize((size // SS, size // SS), Image.LANCZOS)
+    glow = layer.filter(ImageFilter.GaussianBlur(6 * K))
+    glow.putalpha(glow.getchannel("A").point(lambda v: int(v * 0.55)))
+    ox, oy = round(cx - layer.width / 2), round(cy - layer.height / 2)
     img.paste(glow, (ox, oy), glow)
     img.paste(layer, (ox, oy), layer)
     d = ImageDraw.Draw(img, "RGBA")
-    d.ellipse((cx - R + W // 2 + 14, cy - R + W // 2 + 14, cx + R - W // 2 - 14, cy + R - W // 2 - 14), fill=(5, 8, 7, 235), outline=(52, 224, 122, 70), width=2)
-    # подарки на кольце (крупные куски — первыми; самые мелкие без картинки)
-    t = 92
-    min_gap = math.degrees(2 * math.asin(min(1, (t + 18) / (2 * R))))   # угол, который занимает картинка
-    placed: list[float] = []
-    for ang, col, s in mids:
-        # картинка — только если не налезает на уже поставленные (мелкие куски остаются цветом)
-        if s.image is None or any(abs((ang - p + 180) % 360 - 180) < min_gap for p in placed):
+    # шкала по краю: 72 деления, каждое шестое длиннее
+    r1 = R + W / 2 + 24 * K
+    for i in range(72):
+        a = i / 72 * 2 * math.pi
+        r2 = r1 + (9 if i % 6 == 0 else 4) * K
+        d.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a), cx + r2 * math.cos(a), cy + r2 * math.sin(a)),
+               fill=(52, 224, 122, 150 if i % 6 == 0 else 64), width=max(1, round(K)))
+    # внутренний тёмный круг и прицел
+    ri = R - W / 2 - 8 * K
+    d.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=(8, 10, 14, 230), outline=(52, 224, 122, 64), width=max(1, round(K)))
+    e, L = R - W / 2 - 6 * K, 14 * K
+    for x0, y0, x1, y1 in ((cx, cy - e, cx, cy - e + L), (cx, cy + e, cx, cy + e - L),
+                           (cx - e, cy, cx - e + L, cy), (cx + e, cy, cx + e - L, cy)):
+        d.line((x0, y0, x1, y1), fill=(52, 224, 122, 150), width=max(1, round(1.5 * K)))
+    # картинки: все на куске или все на орбите (как в приложении)
+    all_orbit = any(sg["s"].image is not None and min(A, sg["len"] - gap - 2) < ON_RING * K for sg in segs)
+    row_i = 0
+    for sg in segs:
+        if sg["len"] <= 0:
             continue
-        placed.append(ang)
-        rad = math.radians(ang)
-        x, y = cx + R * math.cos(rad), cy + R * math.sin(rad)
-        # картинка модели — с прозрачностью: кладём на цвет фона подарка, как в Portfolio
-        tile = Image.new("RGBA", (t, t), (*_rgb(s.bg), 255) if s.bg else (8, 10, 12, 255))
-        g = s.image.convert("RGBA").resize((round(t * .82), round(t * .82)), Image.LANCZOS)
-        tile.alpha_composite(g, ((t - g.width) // 2, (t - g.height) // 2))
+        rad = math.radians(sg["mid"] - 90)
+        fit = min(A, sg["len"] - gap - 2)
+        on_ring = not all_orbit and fit >= ON_RING * K
+        if on_ring:
+            o, r_img = fit, R
+        else:
+            row = row_i % 2
+            row_i += 1
+            r_img = R + W / 2 + (31 if row else 14) * K
+            o = max(0, min(ORBIT_BIG * K, (sg["len"] + min_l) * r_img / R - 3 * K, (ORBIT_BIG if row else 24) * K))
+        if o < 11 * K or sg["s"].image is None:
+            continue
+        x, y = cx + r_img * math.cos(rad), cy + r_img * math.sin(rad)
+        if not on_ring:                                   # линия от кольца к картинке
+            ra, rb = R + W / 2, r_img - o / 2
+            d.line((cx + ra * math.cos(rad), cy + ra * math.sin(rad), cx + rb * math.cos(rad), cy + rb * math.sin(rad)),
+                   fill=(*sg["col"], 140), width=max(1, round(K)))
+        t = max(4, round(o))
+        g = sg["s"].image.convert("RGB").resize((t, t), Image.LANCZOS)
         m = Image.new("L", (t, t), 0)
         ImageDraw.Draw(m).ellipse((0, 0, t - 1, t - 1), fill=255)
-        d.ellipse((x - t / 2 - 7, y - t / 2 - 7, x + t / 2 + 7, y + t / 2 + 7), fill=(8, 10, 12, 255), outline=(*col, 255), width=4)
-        img.paste(tile.convert("RGB"), (round(x - t / 2), round(y - t / 2)), m)
+        bw = max(1, round(1.5 * K))
+        d.ellipse((x - t / 2 - bw, y - t / 2 - bw, x + t / 2 + bw, y + t / 2 + bw), fill=(*sg["col"], 255))
+        img.paste(g, (round(x - t / 2), round(y - t / 2)), m)
+    # подписи $: снаружи, если коллекций мало и всё помещается; иначе — по радиусу внутри кольца
+    outside = n <= OUTSIDE_MAX and all(sg["len"] == 0 or sg["len"] * (R + W / 2 + A / 2 + 14 * K) / R >= (len(sg["label"]) * 6.6 + 16) * K + 4 for sg in segs)
+    r_lab = R - W / 2 - 5 * K
+    for sg in segs:
+        if sg["len"] <= 0:
+            continue
+        rad = math.radians(sg["mid"] - 90)
+        if outside:
+            rc = R + W / 2 + max(A if not all_orbit else 0, 14 * K) / 2 + 30 * K
+            f = mono(round(11 * K), 700)
+            x, y = cx + rc * math.cos(rad), cy + rc * math.sin(rad)
+            tw = d.textlength(sg["label"], font=f)
+            d.rounded_rectangle((x - tw / 2 - 8 * K, y - 9 * K, x + tw / 2 + 8 * K, y + 9 * K), 9 * K,
+                                fill=(8, 10, 14, 230), outline=(*sg["col"], 140), width=max(1, round(K)))
+            d.text((x, y), sg["label"], font=f, fill=(*sg["col"], 255), anchor="mm")
+            continue
+        room = sg["len"] * r_lab / R
+        fs = max(7, min(10.5, room / K - 1.5)) * K
+        if room < 7.5 * K:
+            continue
+        deg = sg["mid"]
+        left = deg > 180
+        # строка по радиусу: от внутреннего края кольца к центру; на левой половине развёрнута
+        mid_r = r_lab - d.textlength(sg["label"], font=mono(round(fs), 700)) / 2 - 2 * K
+        x, y = cx + mid_r * math.cos(rad), cy + mid_r * math.sin(rad)
+        ang = -(deg - 90) + (180 if left else 0)
+        _rot_text(img, sg["label"], mono(round(fs), 700), (*sg["col"], 255), ang, (x, y))
+    return ri
 
 
-def _center(img, d, cx, cy, p: Portfolio, big: int):
-    txt = f"{p.total:,.0f}".replace(",", " ")
-    f = chakra(big)
-    logo = _logo(round(big * 0.62))
-    w = d.textlength(txt, font=f) + (logo.width + 16 if logo else 0)
-    x = cx - w / 2
-    top = cy - big * 0.78
-    d.text((x, top), txt, font=f, fill=(255, 255, 255))
+def _fmt_ton(v: float) -> str:
+    """Как fmt.fmtTon: 3,573 / 209 / 12.5."""
+    return f"{round(v):,}" if v >= 1000 else (f"{v:.0f}" if v >= 100 else f"{v:.1f}")
+
+
+def _center(img, d, cx, cy, p: Portfolio, ri: float, K: float):
+    """Центр как в Portfolio: сумма с логотипом GRAM, ≈ $, «N NFT · TOTAL», прибыль за 7 дней."""
+    txt = _fmt_ton(p.total)
+    ctr_w = (ri - 36 * K) * 2
+    big = min(40 * K, (ctr_w - 6) / (len(txt) * 0.6 + 0.7)) * 1.05
+    f = chakra(round(big))
+    logo = _logo(round(big * 0.7))
+    tw = d.textlength(txt, font=f)
+    w = tw + (logo.width + big * 0.18 if logo else 0)
+    lines_h = big + (big * 0.42 if p.usd else 0) + big * 0.36 + (big * 0.6 if p.change_pct is not None else 0)
+    y = cy - lines_h / 2
+    d.text((cx - w / 2, y), txt, font=f, fill=(255, 255, 255))
     if logo:
-        img.paste(logo, (round(x + d.textlength(txt, font=f) + 16), round(top + big * 0.34)), logo)
-    y = top + big * 1.12
+        img.paste(logo, (round(cx - w / 2 + tw + big * 0.18), round(y + big * 0.22)), logo)
+    y += big * 1.12
     if p.usd:
-        u = f"≈ ${p.usd:,.0f}"
-        fu = mono(40, 600)
-        d.text((cx - d.textlength(u, font=fu) / 2, y), u, font=fu, fill=(200, 208, 216))
-        y += 62
+        fu = mono(round(big * 0.36), 600)
+        d.text((cx, y), f"≈ ${p.usd:,.0f}", font=fu, fill=(200, 208, 216), anchor="mt")
+        y += big * 0.48
+    fl = mono(round(big * 0.24), 700)
+    lab = f"{p.nft} NFT · TOTAL"
+    _spaced(d, (cx - _spaced_len(d, lab, fl, 3) / 2, y), lab, fl, (124, 133, 147), 3)
+    y += big * 0.42
     if p.change_pct is not None:
         up = p.change_pct >= 0
         col = GREEN if up else RED
-        s = f"{'+' if up else '−'}{abs(p.change_pct):.2f}%"
-        fc, fl = mono(38, 800), mono(26, 700)
-        sw = d.textlength(s, font=fc)
-        lw = d.textlength("7D", font=fl)
-        x0 = cx - (sw + 36 + 14 + lw) / 2
-        d.rounded_rectangle((x0, y, x0 + sw + 36, y + 58), 12, fill=(*col, 255))
-        d.text((x0 + 18, y + 7), s, font=fc, fill=(6, 12, 8))
-        d.text((x0 + sw + 36 + 14, y + 16), "7D", font=fl, fill=(150, 160, 170))
+        sign = "+" if up else "−"
+        a = f"{sign}{_fmt_ton(abs(p.change_ton))}" if p.change_ton is not None else ""
+        b = f"{sign}{abs(p.change_pct):.2f}%"
+        fa, fb, fd = chakra(round(big * 0.42)), mono(round(big * 0.36), 800), mono(round(big * 0.26), 700)
+        wa = d.textlength(a, font=fa) if a else 0
+        wb = d.textlength(b, font=fb)
+        wd = d.textlength("7D", font=fd)
+        pad, sp, h = big * 0.18, big * 0.16, big * 0.56
+        x = cx - (wa + (sp if a else 0) + wb + pad * 2 + sp + wd) / 2
+        if a:
+            d.text((x, y + h / 2), a, font=fa, fill=(*col, 255), anchor="lm")
+            x += wa + sp
+        d.rounded_rectangle((x, y, x + wb + pad * 2, y + h), h * 0.22, fill=(*col, 255))
+        d.text((x + pad, y + h / 2), b, font=fb, fill=(6, 12, 8), anchor="lm")
+        x += wb + pad * 2 + sp
+        d.text((x, y + h / 2), "7D", font=fd, fill=(150, 160, 170), anchor="lm")
 
 
 def _header(img, d, w, p: Portfolio, y: int):
@@ -160,21 +303,40 @@ def render(p: Portfolio) -> bytes:
     w = h = 1080
     img, d = _bg(w, h)
     _header(img, d, w, p, 56)
-    cy = 500
-    _ring(img, w // 2, cy, 300, 58, p.slices, p.total)
-    _center(img, d, w // 2, cy, p, 132)
-    fs = mono(28, 700)
-    line = f"{p.nft} NFT · {len([s for s in p.slices if s.name != 'other'])} COLLECTIONS"
-    _spaced(d, (w / 2 - _spaced_len(d, line, fs, 4) / 2, 880), line, fs, (255, 255, 255, 120), 4)
-    _cta(d, w, 930, p, 84)
+    S, cy = 770, 492
+    ri = _app_ring(img, w // 2, cy, S, p.slices, (p.usd / p.total) if p.usd and p.total else None)
+    d = ImageDraw.Draw(img, "RGBA")
+    _center(img, d, w // 2, cy, p, ri, S / 360)
+    fs = mono(26, 700)
+    line = f"{p.nft} NFT · {p.collections or len(p.slices)} COLLECTIONS"
+    _spaced(d, (w / 2 - _spaced_len(d, line, fs, 4) / 2, 888), line, fs, (255, 255, 255, 120), 4)
+    _cta(d, w, 934, p, 80)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=90)
     return out.getvalue()
 
 
+THUMB_PAR = 8          # картинок подарков качаем одновременно
+THUMB_WAIT = 4         # с — одна картинка через прокси
+
+
+async def _thumb(g: dict, sem: asyncio.Semaphore) -> Image.Image | None:
+    """Картинка самого подарка (как в Portfolio): маленькая с Fragment через прокси (~20 КБ; Fragment
+    отвечает нашему серверу 403 напрямую); не вышло — подарок, собранный из модели, фона и символа."""
+    from config.settings import settings
+    async with sem:
+        if settings.FRAGMENT_PROXY and g.get("slug"):
+            im = await _download(f"https://nft.fragment.com/gift/{g['slug'].lower()}.medium.jpg",
+                                 proxy=settings.FRAGMENT_PROXY, wait_s=THUMB_WAIT)
+            if im is not None:
+                return im
+        return await gift_image(alt_ref(f"{g.get('title')} #{g.get('number')}", g.get("model"),
+                                        g.get("backdrop"), g.get("symbol")))
+
+
 async def from_hq(data: dict, username: str) -> Portfolio:
-    """Портфель для карточки из ответа hq.get_hq: куски по коллекциям (как fmt.collectionSlices),
-    дорогие первыми; сверх MAX_SLICES — одним куском «other». Картинка куска — самый дорогой подарок."""
+    """Портфель для карточки из ответа hq.get_hq: все коллекции (как fmt.collectionSlices), дорогие
+    первыми; картинка и цвет куска — самый дорогой подарок коллекции."""
     by: dict[str, Slice] = {}
     top: dict[str, dict] = {}
     for g in data.get("gifts", []):
@@ -182,21 +344,19 @@ async def from_hq(data: dict, username: str) -> Portfolio:
         s = by.setdefault(k, Slice(k, 0.0, 0))
         s.value += g.get("floor_ton") or 0
         s.count += 1
-        top.setdefault(k, g)                      # gifts уже отсортированы — первый самый дорогой
+        if (g.get("floor_ton") or 0) > ((top.get(k) or {}).get("floor_ton") or -1):
+            top[k] = g
     slices = sorted(by.values(), key=lambda s: -s.value)
-    if len(slices) > MAX_SLICES:
-        rest = slices[MAX_SLICES - 1:]
-        slices = [*slices[:MAX_SLICES - 1], Slice("other", sum(s.value for s in rest), sum(s.count for s in rest))]
-    # картинка: модель подарка (cdn.changes.tg), не вышло — превью со страницы t.me (alertcard.alt_ref);
-    # Fragment нашему серверу отвечает 403
-    def ref(g: dict | None) -> str | None:
-        return alt_ref(f"{g.get('title')} #{g.get('number')}", g.get("model"), g.get("backdrop")) if g else None
-    images = await asyncio.gather(*(gift_image(ref(top.get(s.name))) for s in slices[:7]), return_exceptions=True)
-    for s, im in zip(slices, images, strict=False):
+    sem = asyncio.Semaphore(THUMB_PAR)
+    images = await asyncio.gather(*(_thumb(top[s.name], sem) for s in slices), return_exceptions=True)
+    for s, im in zip(slices, images, strict=True):
         s.image = None if isinstance(im, BaseException) else im
-        s.bg = (top.get(s.name) or {}).get("center")
+        s.bg = top[s.name].get("center")
     total = data.get("total_ton") or 0
     rate = data.get("ton_usd")
     ch = data.get("change") or {}
+    pct = ch.get("pct")
+    delta = total - total / (1 + pct / 100) if pct is not None and pct > -100 else None
     return Portfolio(username=username, total=total, usd=total * rate if rate else None,
-                     change_pct=ch.get("pct"), nft=len(data.get("gifts", [])), slices=slices)
+                     change_pct=pct, nft=len(data.get("gifts", [])), slices=slices,
+                     collections=len(slices), change_ton=delta)

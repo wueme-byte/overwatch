@@ -19,11 +19,23 @@ def no_images(monkeypatch):
     monkeypatch.setattr(sharecard, "gift_image", none)
 
 
-def test_slices_by_collection_and_other():
+def test_all_collections_like_the_app():
+    """15.12: как кольцо в Portfolio — все коллекции, без серого «other»; прибыль за неделю в GRAM."""
     p = asyncio.run(sharecard.from_hq(DATA, "me"))
     assert p.nft == 11 and p.usd == 600.0 and p.change_pct == 7.7
     assert [s.name for s in p.slices][:2] == ["C0", "C1"] and p.slices[0].count == 2 and p.slices[0].value == 105.0
-    assert len(p.slices) == sharecard.MAX_SLICES and p.slices[-1].name == "other"
+    assert len(p.slices) == p.collections == len({g["collection"] for g in DATA["gifts"]})
+    assert "other" not in [s.name for s in p.slices]
+    assert round(p.change_ton, 2) == round(p.total - p.total / 1.077, 2)
+
+
+def test_ring_segments_and_colors():
+    """Как ringLayout.ringSegments: каждому куску минимум, остаток — по долям; тёмный фон — цвет палитры."""
+    sl = [sharecard.Slice("A", 90, 1, bg="#34e07a"), sharecard.Slice("B", 10, 1, bg="#0e0f0f")]
+    segs, min_l = sharecard.segments(sl, 1000, 0.7)
+    assert abs(sum(s["len"] for s in segs) - 1000) < 1e-6 and segs[0]["len"] > segs[1]["len"] >= min_l
+    assert segs[0]["label"] == "$63" and segs[1]["col"] == sharecard._rgb(sharecard.PALETTE[1])
+    assert sharecard.fmt_usd(2565) == "$2.6K" and sharecard.fmt_usd(1.2e6) == "$1.2M"
 
 
 def test_render_is_a_square_jpeg():

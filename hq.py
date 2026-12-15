@@ -96,6 +96,7 @@ def _gift(g: dict, index: dict[str, tuple[str, float]]) -> dict | None:
         "model_rarity": model.get("rarity_per_mille"),        # промилле от Telegram: 15 = 1.5% подарков
         "backdrop_rarity": backdrop.get("rarity_per_mille"),
         "backdrop": backdrop.get("name"),
+        "symbol": (gift.get("symbol") or {}).get("name"),    # для картинки подарка (giftart), 15.12
         "center": _hex(colors.get("center_color")),
         "edge": _hex(colors.get("edge_color")),
         "image": f"https://nft.fragment.com/gift/{slug.lower()}.medium.jpg",
