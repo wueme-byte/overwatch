@@ -60,9 +60,13 @@ export default function Equipment() {
   const [watchItems, setWatchItems] = useState(null)
   const reloadWatches = () => listWatches().then(r => setWatchItems(r.items)).catch(() => setWatchItems(w => w || []))
   useEffect(() => { if (canWatch()) reloadWatches() }, [])
-  const onAll = new Set([...on, ...(watchItems || []).filter(w => w.active).map(w => w.tool || 'sniper')])
+  // 15.12.2026: «включён» в браузере (ow:eq:on) — только у инструментов без сервера. Друг владельца
+  // включил Arbitrage ещё 11.12, когда инструменты были «скоро» и жили только в приложении; плитка
+  // так и горела, а слежки на сервере не было — человек думал, что Arbitrage работает
+  const localOn = [...on].filter(id => !TOOL_INFO[id]?.server && !TOOL_INFO[id]?.search)
+  const onAll = new Set([...localOn, ...(watchItems || []).filter(w => w.active).map(w => w.tool || 'sniper')])
   // ещё ничего нет (ни слежек, ни включённых инструментов) — пустой экран с подсказкой (EmptyConsole)
-  const empty = watchItems !== null && watchItems.length === 0 && on.size === 0
+  const empty = watchItems !== null && watchItems.length === 0 && localOn.length === 0
 
   function setTool(id, value) {
     setOn(prev => {
