@@ -122,12 +122,17 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
   // Глазик: Telegram открывает подарок поверх приложения, а у сгоревшего — окно «сгорел».
   // Сразу просим сервер проверить именно этот подарок и показываем ответ без пауз
   // (04.12.2026: пауза 1.5 с ощущалась как лаг).
+  // Фильтры экрана — те же, что у живого опроса: без них сервер отдаёт новые лоты всей
+  // коллекции, и после глазика на экран падали лоты мимо фильтров (17.12.2026).
+  // Ответ пришёл, когда фильтр уже сменили, — новые лоты из него не берём.
   const checkOnEye = useCallback(item => {
     if (!item.nft_address) return
-    checkLive(col.name, [item], [item.nft_address])
-      .then(applyLive)
+    const key = paramsRef.current
+    checkLive(col.name, [item], [item.nft_address],
+      { models: modelFilter, backdrops: backdropFilter, since: sinceRef.current })
+      .then(news => applyLive(paramsRef.current === key ? news : { ...news, new: [] }))
       .catch(() => {})
-  }, [col.name, applyLive])
+  }, [col.name, applyLive, modelFilter, backdropFilter])
 
   // Выдача с начала и до конца текущей страницы (+ запас): по ней видно, какой лот идёт
   // следом за последней карточкой на экране (добор снизу, переезд после смены цены).
