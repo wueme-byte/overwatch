@@ -170,3 +170,36 @@ def test_portals_line():
     assert portals_line({}) is None
     assert portals_line({"n": 43200}) == "Portals: 43200 запросов (50% бесплатного лимита)"
     assert "«слишком часто» — 3 раз" in portals_line({"n": 10, "e429": 3})
+
+
+def test_report_retries_when_telegram_times_out(monkeypatch):
+    from telegram.error import TimedOut
+
+    async def fake_build(day, admin_id):
+        return "text"
+    monkeypatch.setattr(daily_report, "build", fake_build)
+
+    class FlakyBot:
+        calls = 0
+
+        async def send_message(self, *a, **kw):
+            FlakyBot.calls += 1
+            if FlakyBot.calls < 3:
+                raise TimedOut()
+
+    ok = asyncio.run(daily_report.send_report(FlakyBot(), 1, "2026-12-17", delays=(0, 0, 0)))
+    assert ok and FlakyBot.calls == 3
+
+
+def test_report_gives_up_after_all_attempts(monkeypatch):
+    from telegram.error import TimedOut
+
+    async def fake_build(day, admin_id):
+        return "text"
+    monkeypatch.setattr(daily_report, "build", fake_build)
+
+    class DeadBot:
+        async def send_message(self, *a, **kw):
+            raise TimedOut()
+
+    assert not asyncio.run(daily_report.send_report(DeadBot(), 1, "2026-12-17", delays=(0, 0)))

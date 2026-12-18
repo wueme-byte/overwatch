@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from telegram import Update
 from telegram.constants import ParseMode
+from telegram.error import NetworkError
 from telegram.ext import ContextTypes
 
 import stats
@@ -107,16 +108,33 @@ def seconds_until(hour: int, now: datetime | None = None) -> float:
     return (run - now).total_seconds()
 
 
+# паузы перед повторами, если Telegram не ответил (TimedOut / Bad Gateway): всего ~30 минут
+RETRY_DELAYS = (30, 60, 120, 300, 600, 900)
+
+
+async def send_report(bot, admin_id: int, day: str, delays=RETRY_DELAYS) -> bool:
+    """Собрать сводку за day и отправить; при сетевом сбое Telegram — повторить с паузами."""
+    for attempt, pause in enumerate((0, *delays), start=1):
+        await asyncio.sleep(pause)
+        try:
+            text = await build(day, admin_id)
+            await bot.send_message(admin_id, text, parse_mode=ParseMode.HTML)
+            log.info(f"Daily report sent (attempt {attempt})")
+            return True
+        except NetworkError as e:          # TimedOut тоже сюда — сбой связи, пробуем ещё
+            log.warning(f"Daily report attempt {attempt} failed: {type(e).__name__}: {e!r}")
+        except Exception as e:             # ошибка в самой сводке — повтор не поможет
+            log.error(f"Daily report failed: {type(e).__name__}: {e!r}")
+            return False
+    log.error("Daily report failed: Telegram не ответил ни на одну попытку")
+    return False
+
+
 async def daily_loop(bot, admin_id: int, hour: int):
     """Фоновая задача бота: раз в сутки шлёт сводку. Ошибка одного дня не останавливает цикл."""
     while True:
         await asyncio.sleep(seconds_until(hour))
-        try:
-            text = await build(_yesterday(), admin_id)
-            await bot.send_message(admin_id, text, parse_mode=ParseMode.HTML)
-            log.info("Daily report sent")
-        except Exception as e:
-            log.error(f"Daily report failed: {type(e).__name__}: {e!r}")
+        await send_report(bot, admin_id, _yesterday())
 
 
 def make_stats_command(admin_id: int):
