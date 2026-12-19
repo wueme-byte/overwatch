@@ -149,12 +149,13 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
 
   // TARGET: долгое нажатие на карточку → прицел → шторка «что ловить» (components/target)
   const [targetItem, setTargetItem] = useState(null)
+  const [maxWatches, setMaxWatches] = useState(5)                 // мест для слежек: 5, у владельца 10
   const [myWatches, setMyWatches] = useState([])                 // слежки человека: цели этой коллекции — в уголках
   const [fresh, setFresh] = useState(null)                       // только что захваченный подарок — вспышка
   useEffect(() => {
     if (!TARGET_ON || !canWatch()) return
     let alive = true
-    listWatches().then(r => alive && setMyWatches(r.items)).catch(() => {})
+    listWatches().then(r => { if (alive) { setMyWatches(r.items); setMaxWatches(r.max || 5) } }).catch(() => {})
     return () => { alive = false }
   }, [])
   const targeted = useMemo(() => new Set(myWatches.filter(w => w.tool === 'target' && w.collection === col.name)
@@ -347,7 +348,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
         hidden={!items || loading || !!error} />
 
       {targetItem && (
-        <TargetSheet item={targetItem} count={myWatches.length} onClose={() => setTargetItem(null)}
+        <TargetSheet item={targetItem} count={myWatches.length} max={maxWatches} onClose={() => setTargetItem(null)}
           onLock={opts => lockTarget(targetItem, opts)} />
       )}
 

@@ -59,6 +59,18 @@ def test_add_list_toggle_delete(db):
     assert watches.delete(w["id"], 7) and watches.of_user(7) == []
 
 
+def test_owner_has_more_places(db, monkeypatch):
+    """19.12.2026: владельцу (ADMIN_CHAT_ID) — OWNER_MAX мест, остальным — MAX_PER_USER."""
+    monkeypatch.setattr(watches, "OWNER_ID", 42)
+    assert watches.limit_for(42) == watches.OWNER_MAX == 10
+    assert watches.limit_for(7) == watches.MAX_PER_USER == 5
+    for i in range(watches.OWNER_MAX):
+        watches.add(42, "Myth Masks", [], [], ["GetGems"], "price", float(i + 1))
+    with pytest.raises(watches.LimitReached):
+        watches.add(42, "Myth Masks", [], [], ["GetGems"], "any", None)
+    assert watches.overview()["full"] == 1
+
+
 def test_limit_per_user(db):
     for i in range(watches.MAX_PER_USER):
         watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", float(i + 1))

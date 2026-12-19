@@ -167,8 +167,9 @@ def _clean(values: list[str]) -> list[str]:
 
 @router.post("/watches/list")
 async def list_watches(body: Auth):
-    return {"items": await asyncio.to_thread(watches.of_user, _user_id(body)),
-            "max": watches.MAX_PER_USER}
+    user_id = _user_id(body)
+    return {"items": await asyncio.to_thread(watches.of_user, user_id),
+            "max": watches.limit_for(user_id)}
 
 
 def _tool_setup(body: NewWatch, models: list[str], backdrops: list[str]) -> tuple:
@@ -206,7 +207,7 @@ async def create_watch(body: NewWatch):
             w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
                                         None, body.tool, params, lang)
         except watches.LimitReached:
-            raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
+            raise HTTPException(status_code=409, detail=f"Up to {watches.limit_for(user_id)} watches") from None
         await _made(user, body.tool)
         return w
     if body.mode == "tool":
@@ -236,7 +237,7 @@ async def create_watch(body: NewWatch):
         w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, body.mode, price,
                                     None, "sniper", {}, lang)
     except watches.LimitReached:
-        raise HTTPException(status_code=409, detail=f"Up to {watches.MAX_PER_USER} watches") from None
+        raise HTTPException(status_code=409, detail=f"Up to {watches.limit_for(user_id)} watches") from None
     await _made(user, "sniper")
     return w
 

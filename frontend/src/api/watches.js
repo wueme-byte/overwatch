@@ -28,7 +28,7 @@ async function post(path, body = {}) {
   return res.json()
 }
 
-/** { items: [слежки], max: 5 } */
+/** { items: [слежки], max: 5 (у владельца 10) } */
 export const listWatches = () => post('/watches/list')
 
 /** Сохранённый поиск: mode 'cheaper' | 'price' | 'any' (price — только для 'price').

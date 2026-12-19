@@ -29,6 +29,8 @@ import time
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 5      # слежек на человека (13.12.2026: меньше, но каждая — быстро и точно)
+OWNER_MAX = 10        # 19.12.2026: владельцу (ADMIN_CHAT_ID) — 10 мест, остальным MAX_PER_USER
+OWNER_ID = int(os.getenv("ADMIN_CHAT_ID") or 0)
 FLOOR_KEEP = 86400    # историю флора храним сутки (самое длинное окно Floor drop)
 DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
@@ -90,7 +92,12 @@ KEEP_LOTS = 7 * 86400      # память о лоте, которого давн
 
 
 class LimitReached(Exception):
-    """У человека уже MAX_PER_USER слежек."""
+    """У человека уже все его места заняты (limit_for)."""
+
+
+def limit_for(user_id: int) -> int:
+    """Сколько слежек можно этому человеку: владельцу OWNER_MAX, остальным MAX_PER_USER."""
+    return OWNER_MAX if OWNER_ID and user_id == OWNER_ID else MAX_PER_USER
 
 
 def _connect(path: str | None = None) -> sqlite3.Connection:
@@ -143,7 +150,7 @@ def add(user_id: int, collection: str, models: list[str], backdrops: list[str],
         if same:
             return _row(same)
         n = con.execute("SELECT COUNT(*) FROM watches WHERE user_id = ?", (user_id,)).fetchone()[0]
-        if n >= MAX_PER_USER:
+        if n >= limit_for(user_id):
             raise LimitReached
         cur = con.execute(
             "INSERT INTO watches (user_id, collection, models, backdrops, markets, mode, price, created,"
@@ -249,7 +256,7 @@ def overview(now: float | None = None, path: str | None = None) -> dict:
             t = tool or "sniper"
             out["by_tool"][t] = out["by_tool"].get(t, 0) + 1
     out["people_running"] = len(running_people)
-    out["full"] = sum(1 for n in per_user.values() if n >= MAX_PER_USER)
+    out["full"] = sum(1 for u, n in per_user.items() if n >= limit_for(u))
     return out
 
 

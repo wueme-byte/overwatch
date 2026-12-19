@@ -19,7 +19,7 @@ const EVENTS = [
 const fmt = v => Number(v).toFixed(2)
 const giftImage = name => `https://nft.fragment.com/gift/${name.replace(/[^A-Za-z0-9#]/g, '').replace('#', '-').toLowerCase()}.medium.jpg`
 
-export default function TargetSheet({ item, count = 0, onClose, onLock }) {
+export default function TargetSheet({ item, count = 0, max = 5, onClose, onLock }) {
   const [on, setOn] = useState(() => new Set(EVENTS.map(e => e.key)))
   const [under, setUnder] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,7 +77,7 @@ export default function TargetSheet({ item, count = 0, onClose, onLock }) {
         </div>
 
         <button className="tg-go" onClick={lock} disabled={!ready}>{busy ? 'Locking…' : 'LOCK TARGET'}</button>
-        <span className="tg-foot" style={{ fontFamily: MONO }}>1 of your 5 overwatches · checked every ~2 min · {count} / 5</span>
+        <span className="tg-foot" style={{ fontFamily: MONO }}>1 of your {max} overwatches · checked every ~2 min · {count} / {max}</span>
       </div>
     </div>
   )

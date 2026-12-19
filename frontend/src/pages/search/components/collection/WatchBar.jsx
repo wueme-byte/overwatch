@@ -30,13 +30,14 @@ function conditionText(w) {
 export default function WatchBar({ collection, models, backdrops, cheapest, hidden }) {
   const navigate = useNavigate()
   const [all, setAll] = useState(null)        // все слежки человека; null — ещё не знаем
+  const [max, setMax] = useState(5)           // мест для слежек: 5, у владельца 10 (сервер)
   const [sheet, setSheet] = useState(false)
   const allowed = canWatch()
 
   useEffect(() => {
     if (!allowed) return
     let alive = true
-    listWatches().then(r => alive && setAll(r.items)).catch(() => alive && setAll([]))
+    listWatches().then(r => { if (alive) { setAll(r.items); setMax(r.max || 5) } }).catch(() => alive && setAll([]))
     return () => { alive = false }
   }, [allowed])
 
@@ -73,7 +74,7 @@ export default function WatchBar({ collection, models, backdrops, cheapest, hidd
       {sheet && (
         <WatchSheet
           collection={collection} models={models} backdrops={backdrops} cheapest={cheapest}
-          watch={mine} count={all.length}
+          watch={mine} count={all.length} max={max}
           onClose={() => setSheet(false)}
           onChange={(items, close = true) => { setAll(items); if (close) setSheet(false) }}
           onEquipment={() => navigate('/equipment')}
@@ -116,7 +117,7 @@ const chip = active => ({
   color: active ? '#ddd6fe' : 'rgba(255,255,255,.45)',
 })
 
-function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onClose, onChange, onEquipment }) {
+function WatchSheet({ collection, models, backdrops, cheapest, watch, count, max = 5, onClose, onChange, onEquipment }) {
   const [mode, setMode] = useState(null)              // заранее ничего не выбрано
   const [price, setPrice] = useState('')
   const [markets, setMarkets] = useState(MARKETS)
@@ -232,7 +233,7 @@ function WatchSheet({ collection, models, backdrops, cheapest, watch, count, onC
               font: '800 16px "Manrope Variable", Manrope, sans-serif',
             }}>{busy ? 'Saving…' : 'Start watching'}</button>
             <span style={{ textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.45)' }}>
-              Checked every 30 s · free · {count} / 5 watches
+              Checked every 30 s · free · {count} / {max} watches
             </span>
           </>
         )}

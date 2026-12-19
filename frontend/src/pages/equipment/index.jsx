@@ -58,7 +58,8 @@ export default function Equipment() {
   // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
   // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
   const [watchItems, setWatchItems] = useState(null)
-  const reloadWatches = () => listWatches().then(r => setWatchItems(r.items)).catch(() => setWatchItems(w => w || []))
+  const [watchMax, setWatchMax] = useState(5)              // мест для слежек: 5, у владельца 10 (сервер)
+  const reloadWatches = () => listWatches().then(r => { setWatchItems(r.items); setWatchMax(r.max || 5) }).catch(() => setWatchItems(w => w || []))
   useEffect(() => { if (canWatch()) reloadWatches() }, [])
   // 15.12.2026: «включён» в браузере (ow:eq:on) — только у инструментов без сервера. Друг владельца
   // включил Arbitrage ещё 11.12, когда инструменты были «скоро» и жили только в приложении; плитка
@@ -194,7 +195,7 @@ export default function Equipment() {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <b style={{ fontSize: 15, color: '#fff' }}>Up to 5 tools at once</b>
+              <b style={{ fontSize: 15, color: '#fff' }}>Up to {watchMax} tools at once</b>
               <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
             </span>
           </button>
@@ -208,7 +209,7 @@ export default function Equipment() {
         </button>
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
-        {!empty && <Watches items={watchItems} setItems={setWatchItems} />}
+        {!empty && <Watches items={watchItems} setItems={setWatchItems} max={watchMax} />}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>TOOLS</span>
