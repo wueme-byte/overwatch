@@ -524,8 +524,6 @@
 .hqv-grip { align-self: center; width: 40px; height: 4px; border-radius: 2px; background: rgba(255,181,71,.3); }
 .hqv-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; letter-spacing: .16em; color: #b5a58c; }
 .hqv-head b { color: #ffb547; }
-.hqv-id { display: flex; justify-content: space-between; gap: 8px; margin-top: -6px; font-size: 10px; letter-spacing: .12em; color: #b5a58c; }
-.hqv-id b { color: #e8efe9; letter-spacing: .06em; }
 .hqv-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ffb547; }
 .hqv-head > span:last-child { flex: none; }
 .hqv-head b.off { color: #ff4d5e; }

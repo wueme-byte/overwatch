@@ -133,13 +133,8 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
         <i className="hqv-grip" aria-hidden="true" />
         <div className="hqv-head">
           <span className="hqv-who">{who}://VAULT</span>
-          <span>NODE <b className={v.paused ? 'off' : ''}>{v.paused ? 'PAUSED' : 'ONLINE'}</b></span>
-        </div>
-        {/* 21.12 (владелец): кошелёк и код видны — «больше инфы». Код = номер счёта для поддержки:
-            по нему кассир находит человека и все его операции */}
-        <div className="hqv-id">
-          <span>WALLET <b>{short(address)}</b></span>
-          <span>ID <b>{v.code}</b></span>
+          {/* 21.12 (владелец): адрес кошелька — здесь, как было («больше инфы») */}
+          <span>NODE <b className={v.paused ? 'off' : ''}>{v.paused ? 'PAUSED' : 'ONLINE'}</b> · {short(address)}</span>
         </div>
 
         {!mode && (
@@ -176,7 +171,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
               <div className="hqv-sub">
                 {out
                   ? <>&gt; to {short(address)} · fee {gram(v.fee)} · max {gram(maxOut)}</>
-                  : <>&gt; balance after: <b>{gram(v.balance + nano)}</b> · id {v.code}</>}
+                  : <>&gt; balance after: <b>{gram(v.balance + nano)}</b> · code {v.code}</>}
               </div>
             </div>
             <div className="hqv-quick">
