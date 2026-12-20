@@ -45,10 +45,9 @@
 .hq-ringwrap { position: relative; }
 .hq-share {
   position: absolute; right: 26px; bottom: 6px; z-index: 3;
-  /* 21.12 (владелец): рамка как у плашек ALL GIFTS LIST / STATS — скошенные углы, тонкая зелёная */
-  width: 40px; height: 40px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  /* 21.12 (владелец): круглая, чуть меньше, рамка как у плашек ALL GIFTS LIST / STATS — тонкая зелёная */
+  width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer;
   color: #34e07a; background: rgba(52,224,122,.06); border: 1px solid rgba(52,224,122,.4);
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
   /* без анимации появления: пока приложение «на паузе» (.ow-paused), она застывала на невидимом кадре */
 }
