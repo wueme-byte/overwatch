@@ -497,3 +497,50 @@
   height: 44px; margin-top: 2px; border: 0; background: none; cursor: pointer;
   font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #a78bfa;
 }
+
+/* ── Vault (20.12, VaultSheet.jsx) — в той же шторке .hqw, что и выбор кошелька ── */
+.hqv-top { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 2px 0; }
+.hqv-top b { font: 700 18px 'Chakra Petch', sans-serif; letter-spacing: .16em; color: #34e07a; }
+.hqv-top small { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
+.hqv-bal { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 14px 0 6px; }
+.hqv-bal span { font: 800 44px 'Manrope Variable', Manrope, sans-serif; letter-spacing: -.02em; color: #fff; }
+.hqv-bal em { font: 700 12px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; letter-spacing: .14em; color: #a78bfa; }
+.hqv-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hqv-act, .hqv-go {
+  height: 46px; cursor: pointer; font: 700 11px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
+}
+.hqv-act:active, .hqv-go:active { transform: scale(.97); }
+.hqv-act.in { color: #34e07a; background: rgba(52,224,122,.06); border: 1px solid rgba(52,224,122,.4); }
+.hqv-act.out { color: #e8efe9; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.14); }
+.hqv-act.on.in { background: rgba(52,224,122,.18); }
+.hqv-act.on.out { background: rgba(255,255,255,.12); }
+.hqv-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-top: 2px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08); }
+.hqv-amt { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.hqv-amt input {
+  width: 50%; border: 0; outline: none; background: none; color: #fff; text-align: right;
+  font: 800 34px 'Manrope Variable', Manrope, sans-serif; -webkit-user-select: text; user-select: text;
+}
+.hqv-amt em { font: 700 12px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; color: #a78bfa; }
+.hqv-quick { display: flex; gap: 6px; justify-content: center; }
+.hqv-quick button {
+  min-width: 56px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.05); color: #e8efe9; cursor: pointer; font: 700 12px 'JetBrains Mono', ui-monospace, monospace;
+}
+.hqv-line { display: flex; justify-content: space-between; margin: 0; font: 700 11px 'JetBrains Mono', ui-monospace, monospace; color: #7c8593; }
+.hqv-line.strong { color: #e8efe9; }
+.hqv-go.in { color: #06070a; background: #34e07a; border: 0; }
+.hqv-go.out { color: #06070a; background: #e8efe9; border: 0; }
+.hqv-go:disabled { opacity: .4; }
+.hqv-msg { margin: 0; text-align: center; font: 700 11px 'JetBrains Mono', ui-monospace, monospace; color: #ff4d5e; }
+.hqv-msg.ok { color: #34e07a; }
+.hqv-hist { display: flex; flex-direction: column; margin-top: 6px; }
+.hqv-hist small { text-align: left; padding: 4px 2px 6px; font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; color: #7c8593; }
+.hqv-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid rgba(255,255,255,.06); }
+.hqv-row b { flex: 1; text-align: left; font: 700 14px 'Manrope Variable', Manrope, sans-serif; color: #fff; }
+.hqv-row span { font: 700 13px 'JetBrains Mono', ui-monospace, monospace; color: #e8efe9; }
+.hqv-row span.plus { color: #34e07a; }
+.hqv-row span.fail { color: #7c8593; }
+.hqv-row em { font: 700 9px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; letter-spacing: .12em; color: #a78bfa; }
+.hqv-off { height: 44px; margin-top: 6px; border: 0; background: none; cursor: pointer; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #ff4d5e; }

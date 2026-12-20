@@ -65,3 +65,19 @@ services:
     depends_on:
       - redis
     restart: always
+
+  # Кассир Vault (20.12.2026, vault/cashier.py) — единственный, кто трогает деньги казны.
+  # Секретная фраза — файл в VAULT_DIR (на сервере /root/overwatch-vault, chmod 700, uid 1000),
+  # смонтирован ТОЛЬКО сюда. Порт наружу не открыт: api ходит по внутренней сети docker.
+  # profiles: обычный `docker compose up -d` его не трогает — запускать явно:
+  #   docker compose --profile vault up -d cashier
+  cashier:
+    build: .
+    command: python -m vault.cashier
+    profiles: ["vault"]
+    volumes:
+      - ${VAULT_DIR:-./vault-data}:/vault
+    env_file: .env
+    environment:
+      - HTTPS_PROXY=
+    restart: always

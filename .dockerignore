@@ -18,3 +18,5 @@ tg-data
 *.session-journal
 data
 ops
+vault-data
+*.key

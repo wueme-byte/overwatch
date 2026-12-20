@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useWalletAddress, disconnectWallet } from '../../../lib/ton'
+import { vaultWallet, gram } from '../../../api/vault'
 import WalletSheet from './WalletSheet'
+import VaultSheet from './VaultSheet'
 
 /* Кошелёк в Portfolio (20.12.2026): справа под логином, напротив VALUE/COUNT (место выбрал владелец).
    Не подключён — «CONNECT WALLET», нажатие открывает своё окно выбора кошелька (WalletSheet).
-   Подключён — короткий адрес; первое нажатие спрашивает «DISCONNECT?», второе отключает.
-   Позже здесь будет баланс Vault (автовыкуп Strike).
+   Подключён и Vault открыт этому человеку — на плашке баланс, нажатие открывает Vault (VaultSheet).
+   Подключён, Vault ещё закрыт (бета) — короткий адрес; нажатие спрашивает «DISCONNECT?».
    Грузится отдельным куском (lazy в hq/index.jsx) — кольцо его не ждёт. */
 function short(a) {
   return a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a
@@ -23,6 +25,16 @@ export default function WalletButton() {
   const address = useWalletAddress()
   const [sheet, setSheet] = useState(false)
   const [ask, setAsk] = useState(false)
+  const [vault, setVault] = useState(null)        // ответ кассира для ЭТОГО адреса; null — Vault закрыт/нет связи
+  const [open, setOpen] = useState(false)
+
+  // подключил кошелёк — сообщаем кассиру, куда выводить; он же отдаёт баланс
+  useEffect(() => {
+    if (!address) return
+    let alive = true
+    vaultWallet(address).then(v => alive && setVault({ ...v, for: address })).catch(() => {})
+    return () => { alive = false }
+  }, [address])
 
   if (!address) {
     return (
@@ -32,6 +44,17 @@ export default function WalletButton() {
         </button>
         {/* подключился — эта ветка не рисуется, шторка исчезает сама */}
         {sheet && <WalletSheet onClose={() => setSheet(false)} />}
+      </>
+    )
+  }
+  if (vault?.for === address) {
+    return (
+      <>
+        <button className="hq-wallet on" onClick={() => setOpen(true)} aria-label="Vault">
+          <WalletIcon /><span>{gram(vault.balance)}</span>
+        </button>
+        {open && <VaultSheet address={address} initial={vault}
+          onClose={() => { setOpen(false); setSheet(false); vaultWallet(address).then(v => setVault({ ...v, for: address })).catch(() => {}) }} />}
       </>
     )
   }

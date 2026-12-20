@@ -48,6 +48,13 @@ class Settings:
     # Лента событий GetGems в теневом режиме (13.12.2026, events.py): читает и сверяет с полными
     # загрузками, ничего не меняет. Не задано — выключена.
     EVENTS_SHADOW: bool = (os.getenv("EVENTS_SHADOW") or "").strip() in ("1", "true", "yes")
+    # Vault — кошелёк Overwatch (20.12.2026, vault/). Кто видит: Telegram id через запятую,
+    # по умолчанию только владелец. Деньги трогает только контейнер cashier (VAULT_URL),
+    # API лишь передаёт ему запросы с общим секретом VAULT_SECRET.
+    VAULT_USERS: frozenset = frozenset(
+        int(x) for x in (os.getenv("VAULT_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
+    VAULT_URL: str = os.getenv("VAULT_URL", "http://cashier:8010")
+    VAULT_SECRET: str = os.getenv("VAULT_SECRET", "")
     # Лента — быстрый сигнал слежке (13.12.2026, шаг 3): события, которых ещё нет в копии,
     # слежка накладывает поверх неё (watcher._apply_events). Нужна и EVENTS_SHADOW (она читает ленту).
     EVENTS_LIVE: bool = (os.getenv("EVENTS_LIVE") or "").strip() in ("1", "true", "yes")

@@ -32,6 +32,7 @@ from rarity import load_seed
 from config.settings import settings
 from routes import access, info, internal, listings, portfolio, status, themes, visits, watches
 from routes import clicks as clicks_route
+from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from events import events_loop
 from fetchers import portals
@@ -143,5 +144,5 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route):
+for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route, vault_route):
     app.include_router(section.router)

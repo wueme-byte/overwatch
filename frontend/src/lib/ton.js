@@ -61,6 +61,29 @@ export function connectWallet(w) {
   else window.open(link, '_blank', 'noopener')
 }
 
+// Открыть подключённый кошелёк, чтобы человек подтвердил запрос (SDK шлёт его через мост,
+// а сам кошелёк не открывает — это делаем мы, как при подключении)
+async function openConnected() {
+  const name = ton().wallet?.device?.appName
+  const w = (await walletList()).find(x => x.appName.toLowerCase() === String(name).toLowerCase())
+  if (!w) return
+  const tg = window.Telegram?.WebApp
+  if (isTelegramUrl(w.universalLink)) {
+    if (tg?.openTelegramLink) tg.openTelegramLink(w.universalLink)
+    else window.location.href = w.universalLink
+  } else if (tg?.openLink) tg.openLink(w.universalLink)
+  else window.open(w.universalLink, '_blank', 'noopener')
+}
+
+// Пополнить Vault: перевод nano GRAM на казну с личным кодом в комментарии (payload с сервера).
+// Возвращается, когда человек подтвердил в кошельке; отказ — ошибка.
+export function sendToTreasury(treasury, nano, payload) {
+  return ton().sendTransaction({
+    validUntil: Math.floor(Date.now() / 1000) + 300,
+    messages: [{ address: treasury, amount: String(nano), payload }],
+  }, { onRequestSent: () => { openConnected() } })
+}
+
 export function disconnectWallet() {
   return ton().disconnect().catch(() => { /* уже отключён */ })
 }
