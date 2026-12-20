@@ -184,7 +184,18 @@
 .hqs-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
 
 /* ── переключатель кольца VALUE / COUNT — фиолетовый, как кнопки приложения (10.12) ── */
-.hq-mode-wrap { display: flex; justify-content: center; margin-top: 10px; }
+.hq-mode-wrap { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+/* кошелёк справа под логином (20.12, WalletButton.jsx): плашка со скошенными углами, как ALL GIFTS LIST */
+.hq-wallet {
+  display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; cursor: pointer;
+  font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; white-space: nowrap;
+  color: #34e07a; background: rgba(52,224,122,.06); border: 1px solid rgba(52,224,122,.4);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
+}
+.hq-wallet:active { transform: scale(.96); background: rgba(52,224,122,.14); }
+.hq-wallet.on span { color: #e8efe9; letter-spacing: .06em; font-size: 11px; }
+.hq-wallet.off { color: #ff4d5e; background: rgba(255,77,94,.08); border-color: rgba(255,77,94,.45); }
 .hq-mode {
   position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 156px; padding: 3px;
   border-radius: 999px; background: rgba(255,255,255,.03); border: 1px solid #1d222b;
@@ -453,3 +464,36 @@
 .hq-start p b { color: #fff; }
 .hq-start-btn { padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(139,92,246,.6); background: rgba(139,92,246,.22);
   color: #ede9fe; font: 700 12px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; cursor: pointer; min-height: 44px; }
+
+/* ── своё окно «Connect wallet» (20.12, WalletSheet.jsx) — шторка снизу в стиле Portfolio ── */
+@keyframes hqw-up { from { transform: translateY(100%) } to { transform: translateY(0) } }
+.hqw { position: fixed; inset: 0; z-index: 60; }
+.hqw-bd { position: absolute; inset: 0; border: 0; background: rgba(0,0,0,.62); }
+/* выезд без fill-mode: иначе анимация держала бы transform и шторку нельзя было бы тянуть */
+.hqw-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 82svh; overflow-y: auto; overscroll-behavior: contain;
+  animation: hqw-up .28s cubic-bezier(.2,.8,.2,1);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0; background: #0b0e10; border-top: 1px solid rgba(52,224,122,.35);
+  box-shadow: 0 -18px 50px rgba(52,224,122,.08); color: #fff;
+}
+.hqw-grip { align-self: center; width: 40px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+.hqw-head { display: flex; flex-direction: column; gap: 4px; padding: 6px 2px 8px; }
+.hqw-head b { font: 700 18px 'Chakra Petch', sans-serif; letter-spacing: .12em; color: #34e07a; }
+.hqw-head small { font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #7c8593; }
+.hqw-note { margin: 6px 2px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: #7c8593; }
+.hqw-row {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px 0 10px; cursor: pointer;
+  color: #a3acb8; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08); text-align: left;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s;
+}
+.hqw-row:active { transform: scale(.98); background: rgba(52,224,122,.1); }
+.hqw-row img { flex: none; width: 36px; height: 36px; border-radius: 10px; }
+.hqw-row b { flex: 1; min-width: 0; font: 700 15px 'Manrope Variable', Manrope, sans-serif; color: #fff; }
+.hqw-row em { font: 700 9px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; letter-spacing: .14em; color: #34e07a; }
+.hqw-row.tg { background: rgba(52,224,122,.06); border-color: rgba(52,224,122,.4); }
+.hqw-more {
+  height: 44px; margin-top: 2px; border: 0; background: none; cursor: pointer;
+  font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #a78bfa;
+}

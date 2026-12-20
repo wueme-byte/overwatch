@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import '@fontsource/chakra-petch/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
@@ -15,6 +15,8 @@ import ShareButton from './components/ShareButton'
 import Trade from './components/Trade'
 import { collectionSlices, giftColor } from './fmt'
 import './hq.css'
+// кошелёк (TON Connect ≈600 КБ) догружается отдельно — кольцо показывается, не дожидаясь его
+const WalletButton = lazy(() => import('./components/WalletButton'))
 
 /* Штаб (бета) — досье агента, вариант «Прицел и слоты» (утверждён 09.12.2026).
    Вход — тап по отпечатку на главной (pages/home/components/HqEntry): штаб раскрывается
@@ -164,6 +166,7 @@ export default function Hq() {
         {data ? (
           <>
             {/* переключатель-«капсула»: подложка переезжает под выбранное слово */}
+            {/* 20.12: VALUE/COUNT — слева под PORTFOLIO, кошелёк — справа под логином */}
             <div className="hq-mode-wrap">
               <div className="hq-mode" role="group" aria-label="Ring by" data-mode={mode}>
                 <i className="hq-mode-thumb" aria-hidden="true" />
@@ -171,6 +174,7 @@ export default function Hq() {
                   <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{m.toUpperCase()}</button>
                 ))}
               </div>
+              <Suspense fallback={<span className="hq-wallet" aria-hidden="true">CONNECT WALLET</span>}><WalletButton /></Suspense>
             </div>
             <div className="hq-ringwrap">
               <AssetRing size={ringSize} slices={slices} colors={colors} mode={mode} tonUsd={data.ton_usd} regular={data.regular} total={data.total_ton}
