@@ -3,10 +3,11 @@ import { useWalletAddress, disconnectWallet } from '../../../lib/ton'
 import { vaultWallet, gram } from '../../../api/vault'
 import WalletSheet from './WalletSheet'
 import VaultSheet from './VaultSheet'
+import gramLogo from '../../../assets/markets/gram.png'
 
 /* Кошелёк в Portfolio (20.12.2026): справа под логином, напротив VALUE/COUNT (место выбрал владелец).
    Не подключён — «CONNECT WALLET», нажатие открывает своё окно выбора кошелька (WalletSheet).
-   Подключён и Vault открыт этому человеку — на плашке баланс, нажатие открывает Vault (VaultSheet).
+   Подключён и Vault открыт этому человеку — на плашке баланс (нажатие — Vault) и «+» (сразу пополнение).
    Подключён, Vault ещё закрыт (бета) — короткий адрес; нажатие спрашивает «DISCONNECT?».
    Грузится отдельным куском (lazy в hq/index.jsx) — кольцо его не ждёт. */
 function short(a) {
@@ -26,7 +27,7 @@ export default function WalletButton() {
   const [sheet, setSheet] = useState(false)
   const [ask, setAsk] = useState(false)
   const [vault, setVault] = useState(null)        // ответ кассира для ЭТОГО адреса; null — Vault закрыт/нет связи
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(null)         // null — закрыт; 'view' — просто Vault; 'in' — сразу пополнение
 
   // подключил кошелёк — сообщаем кассиру, куда выводить; он же отдаёт баланс
   useEffect(() => {
@@ -50,11 +51,15 @@ export default function WalletButton() {
   if (vault?.for === address) {
     return (
       <>
-        <button className="hq-wallet on" onClick={() => setOpen(true)} aria-label="Vault">
-          <WalletIcon /><span>{gram(vault.balance)}</span>
-        </button>
-        {open && <VaultSheet address={address} initial={vault}
-          onClose={() => { setOpen(false); setSheet(false); vaultWallet(address).then(v => setVault({ ...v, for: address })).catch(() => {}) }} />}
+        {/* вариант D (21.12, выбор владельца): баланс + рядом «+» — пополнить в один тап */}
+        <span className="hq-vault">
+          <button className="hq-wallet on" onClick={() => setOpen('view')} aria-label="Vault">
+            <WalletIcon /><span>{gram(vault.balance)}</span><img className="hq-wallet-gem" src={gramLogo} alt="" />
+          </button>
+          <button className="hq-wallet-plus" onClick={() => setOpen('in')} aria-label="Top up Vault">+</button>
+        </span>
+        {open && <VaultSheet address={address} initial={vault} startMode={open === 'in' ? 'in' : null}
+          onClose={() => { setOpen(null); setSheet(false); vaultWallet(address).then(v => setVault({ ...v, for: address })).catch(() => {}) }} />}
       </>
     )
   }
