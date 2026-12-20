@@ -562,6 +562,10 @@
   color: #ffb547; background: rgba(255,181,71,.03); border: 1px solid rgba(255,181,71,.25);
 }
 .hqv-quick button.on { background: rgba(255,181,71,.16); border-color: rgba(255,181,71,.7); }
+/* быстрая сумма прибавилась — кнопка вспыхивает и гаснет (21.12) */
+@keyframes hqv-flash { 0% { background: #ffb547; color: #120c02; box-shadow: 0 0 18px rgba(255,181,71,.7) } 100% { background: rgba(255,181,71,.03); color: #ffb547; box-shadow: none } }
+.hqv-quick button.flash { animation: hqv-flash .38s ease-out; }
+.hqv-quick button:disabled { opacity: .35; }
 .hqv-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .hqv-pad button {
   height: 48px; cursor: pointer; font: 700 20px 'JetBrains Mono', ui-monospace, monospace; color: #ffb547;
@@ -586,4 +590,4 @@
 .hqv-rec > b { flex: none; font-size: 13px; }
 .hqv-rec > b.plus { color: #0f7a3d; }
 .hqv-rec > b.void { color: #9a8b6c; text-decoration: line-through; }
-@media (prefers-reduced-motion: reduce) { .hqv, .hqv-cur, .hqv-rec { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hqv, .hqv-cur, .hqv-rec, .hqv-quick button.flash { animation: none; } }

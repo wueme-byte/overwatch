@@ -125,3 +125,15 @@ export function sendToTreasury(treasury, nano, payload) {
 export function disconnectWallet() {
   return ton().disconnect().catch(() => { /* уже отключён */ })
 }
+
+// Сколько GRAM в подключённом кошельке (нано) — для кнопки MAX в пополнении Vault.
+// Публичный toncenter, без ключа (1 запрос в секунду с одного адреса — нам хватает). Сбой — null.
+export async function walletBalance(address) {
+  try {
+    const r = await fetch(`https://toncenter.com/api/v3/walletInformation?address=${encodeURIComponent(address)}&use_v2=false`)
+    if (!r.ok) return null
+    return Number((await r.json()).balance) || 0
+  } catch {
+    return null
+  }
+}

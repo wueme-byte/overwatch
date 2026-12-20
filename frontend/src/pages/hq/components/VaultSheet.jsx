@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import useSheetDrag from '../../../hooks/useSheetDrag'
-import { sendToTreasury, disconnectWallet } from '../../../lib/ton'
+import { sendToTreasury, disconnectWallet, walletBalance } from '../../../lib/ton'
 import { vaultMe, vaultWithdraw, gram, NANO } from '../../../api/vault'
 import gramLogo from '../../../assets/markets/gram.png'
 import { tgAgent } from '../../../api/hq'
@@ -11,7 +11,10 @@ import { tgAgent } from '../../../api/hq'
    свой цифровой набор вместо клавиатуры телефона (на маленьком экране она закрывала шторку).
    «+» на плашке в Portfolio открывает сразу пополнение (startMode='in').
    Пока шторка открыта — баланс обновляется раз в 5 с: пополнение видно, как только сеть подтвердит. */
-const QUICK_IN = ['10', '50', '250', '1000']
+// 21.12 (владелец): 10/50/250 ПРИБАВЛЯЮТ к сумме (250 + 250 = 500, + 10 = 260) — вспыхнули и погасли;
+// MAX — всё, что есть в кошельке, минус запас на комиссию сети
+const QUICK_IN = [10, 50, 250]
+const GAS = NANO / 20            // 0.05 GRAM оставляем в кошельке на комиссию перевода
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫']
 const MAX_LEN = 10
 
@@ -60,6 +63,16 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)            // { ok, text }
+  const [flash, setFlash] = useState(null)        // какая быстрая кнопка сейчас вспыхнула
+  const [wal, setWal] = useState(null)            // баланс подключённого кошелька (нано) — для MAX
+
+  // баланс кошелька — когда открыли пополнение (для MAX)
+  useEffect(() => {
+    if (mode !== 'in') return
+    let alive = true
+    walletBalance(address).then(b => alive && setWal(b))
+    return () => { alive = false }
+  }, [mode, address])
 
   useEffect(() => {
     let alive = true
@@ -73,6 +86,13 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
   const nano = Math.round((parseFloat(amount) || 0) * NANO)
   const out = mode === 'out'
   const go = m => { setMode(m); setAmount(''); setMsg(null) }
+  const fmt = n => (Number.isInteger(n) ? String(n) : n.toFixed(2))
+  const add = q => {
+    setAmount(a => fmt(Math.round(((parseFloat(a) || 0) + q) * 100) / 100))
+    setFlash(q)
+    setTimeout(() => setFlash(f => (f === q ? null : f)), 380)
+  }
+  const maxIn = wal == null ? null : Math.max(0, Math.floor((wal - GAS) / NANO * 100) / 100)
   const maxOut = Math.max(0, v.balance - v.fee)
 
   const topUp = async () => {
@@ -158,9 +178,12 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
                 ? [['25%', 0.25], ['50%', 0.5], ['MAX', 1]].map(([t, k]) => (
                   <button key={t} onClick={() => setAmount((Math.floor(maxOut * k / NANO * 100) / 100).toFixed(2))}>{t}</button>
                 ))
-                : QUICK_IN.map(q => (
-                  <button key={q} className={amount === q ? 'on' : ''} onClick={() => setAmount(q)}>{q}</button>
-                ))}
+                : <>
+                  {QUICK_IN.map(q => (
+                    <button key={q} className={flash === q ? 'flash' : ''} onClick={() => add(q)}>+{q}</button>
+                  ))}
+                  <button disabled={!maxIn} onClick={() => maxIn && setAmount(fmt(maxIn))}>MAX</button>
+                </>}
             </div>
             <div className="hqv-pad">
               {KEYS.map(k => (
