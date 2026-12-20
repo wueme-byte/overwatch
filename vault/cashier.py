@@ -25,7 +25,10 @@ PORT = 8010
 WITHDRAW_FEE = NANO // 100              # 0.01 GRAM: сеть берёт ~0.003, остаток — запас казне
 MIN_WITHDRAW = NANO // 10               # 0.1 GRAM
 MAX_WITHDRAW = int(float(os.getenv("VAULT_MAX_WITHDRAW", "50")) * NANO)   # за раз; поднимем после проверки
-RESERVE = NANO // 20                    # 0.05 GRAM казна держит на свои комиссии
+# Сколько казна оставляет себе на сетевую комиссию самого вывода (сеть берёт ~0.003–0.005).
+# Было 0.05 — и вывод «всего баланса» не проходил (21.12: казна 1.0089, вывод 0.99 ждал).
+# Комиссию 0.01 платит сам человек, она уже в казне — так что хватает и малого запаса.
+RESERVE = NANO * 15 // 1000             # 0.015 GRAM
 SCAN_EVERY, PAY_EVERY, CHECK_EVERY = 10, 5, 600
 
 
@@ -68,7 +71,7 @@ class Cashier:
                 if uid:
                     log.info("deposit uid=%s %.4f", uid, g)
                     await self.tell(uid, f"Vault +{g:,.2f} GRAM ✓")
-                else:
+                elif p["comment"].upper() != "RESERVE":   # RESERVE — владелец пополняет запас казны сам
                     await self.alarm(f"orphan:{p['hash']}", f"перевод {g:,.2f} GRAM без кода (комментарий «{p['comment'][:40]}»)", 0)
             self.led.set_state("lt", str(p["lt"]))
 

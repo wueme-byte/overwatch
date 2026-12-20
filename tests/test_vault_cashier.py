@@ -145,3 +145,14 @@ async def test_http_needs_secret_and_checks_wallet(setup):
         led.credit_deposit("d", v["code"], 3 * NANO, ME)
         r = await cl.post("/withdraw", json={"uid": 1, "amount": NANO, "to": ME}, headers=h)
         assert r.status == 200 and (await r.json())["balance"] == 2 * NANO - WITHDRAW_FEE
+
+
+@sync
+async def test_whole_balance_can_leave(setup):
+    """21.12: в казне ровно деньги человека (+ копейки) — вывод всего баланса проходит."""
+    led, ch, c = setup
+    led.credit_deposit("d", led.account(1)["code"], NANO, ME)
+    led.request_withdraw(1, NANO - WITHDRAW_FEE, WITHDRAW_FEE, ME)
+    ch.bal = 1_008_917_993
+    await c.pay()
+    assert ch.sent == [(ME, NANO - WITHDRAW_FEE, 3)]
