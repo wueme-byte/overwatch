@@ -18,8 +18,44 @@ function ton() {
   if (!connector) {
     connector = new TonConnect({ manifestUrl: MANIFEST })
     connector.restoreConnection().catch(() => { /* сеанса нет или кошелёк его закрыл */ })
+    watchReturn()
   }
   return connector
+}
+
+// 21.12.2026 (владелец: «нажимаю Keeper — ничего, обновлю страницу — подключился»):
+// пока человек подтверждает в кошельке, iPhone усыпляет мини-апп и канал моста, по которому
+// кошелёк присылает ответ, тихо рвётся. Telegram при этом не всегда шлёт visibilitychange,
+// поэтому SDK сам канал не переоткрывает. Ответ кошелька мост хранит несколько минут —
+// стоит переоткрыть канал (SDK продолжит с последнего события), и подключение дойдёт.
+// Переоткрываем, когда человек вернулся (activated / focus / видимость / касание) и пока
+// ждём ответа после нажатия на кошелёк — ещё и раз в 4 с, не дольше 3 минут.
+let waitingSince = 0
+const WAIT_MS = 3 * 60 * 1000
+
+function waiting() {
+  return waitingSince && Date.now() - waitingSince < WAIT_MS
+}
+
+let lastKick = 0
+function kick() {
+  const c = connector
+  if (!c || Date.now() - lastKick < 1500) return
+  if (c.connected && !sending) return
+  lastKick = Date.now()
+  c.unPauseConnection().catch(() => { /* мост недоступен — попробуем при следующем возвращении */ })
+}
+
+let sending = false          // ждём подтверждения перевода (пополнение) — канал тоже нужен живым
+
+function watchReturn() {
+  const back = () => { if (waiting() || sending) kick() }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back() })
+  window.addEventListener('focus', back)
+  window.addEventListener('pageshow', back)
+  window.addEventListener('pointerdown', back, { passive: true })
+  try { window.Telegram?.WebApp?.onEvent?.('activated', back) } catch { /* старый Telegram */ }
+  setInterval(() => { if (!document.hidden && (waiting() || sending)) kick() }, 4000)
 }
 
 function addressOf(wallet) {
@@ -31,7 +67,7 @@ function addressOf(wallet) {
 export function useWalletAddress() {
   const c = ton()
   const [addr, setAddr] = useState(() => addressOf(c.wallet))
-  useEffect(() => c.onStatusChange(w => setAddr(addressOf(w)), () => {}), [c])
+  useEffect(() => c.onStatusChange(w => { if (w) waitingSince = 0; setAddr(addressOf(w)) }, () => {}), [c])
   return addr
 }
 
@@ -47,6 +83,7 @@ export async function walletList() {
 export function connectWallet(w) {
   const c = ton()
   if (c.connected) return
+  waitingSince = Date.now()
   let link = c.connect({ universalLink: w.universalLink, bridgeUrl: w.bridgeUrl })
   const tg = window.Telegram?.WebApp
   if (isTelegramUrl(link)) {
@@ -78,10 +115,11 @@ async function openConnected() {
 // Пополнить Vault: перевод nano GRAM на казну с личным кодом в комментарии (payload с сервера).
 // Возвращается, когда человек подтвердил в кошельке; отказ — ошибка.
 export function sendToTreasury(treasury, nano, payload) {
+  sending = true
   return ton().sendTransaction({
     validUntil: Math.floor(Date.now() / 1000) + 300,
     messages: [{ address: treasury, amount: String(nano), payload }],
-  }, { onRequestSent: () => { openConnected() } })
+  }, { onRequestSent: () => { openConnected() } }).finally(() => { sending = false })
 }
 
 export function disconnectWallet() {
