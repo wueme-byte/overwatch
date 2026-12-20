@@ -135,6 +135,12 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
           <span className="hqv-who">{who}://VAULT</span>
           <span>NODE <b className={v.paused ? 'off' : ''}>{v.paused ? 'PAUSED' : 'ONLINE'}</b></span>
         </div>
+        {/* 21.12 (владелец): кошелёк и код видны — «больше инфы». Код = номер счёта для поддержки:
+            по нему кассир находит человека и все его операции */}
+        <div className="hqv-id">
+          <span>WALLET <b>{short(address)}</b></span>
+          <span>ID <b>{v.code}</b></span>
+        </div>
 
         {!mode && (
           <>
@@ -170,7 +176,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
               <div className="hqv-sub">
                 {out
                   ? <>&gt; to {short(address)} · fee {gram(v.fee)} · max {gram(maxOut)}</>
-                  : <>&gt; balance after: <b>{gram(v.balance + nano)}</b></>}
+                  : <>&gt; balance after: <b>{gram(v.balance + nano)}</b> · id {v.code}</>}
               </div>
             </div>
             <div className="hqv-quick">
@@ -180,7 +186,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
                 ))
                 : <>
                   {QUICK_IN.map(q => (
-                    <button key={q} className={flash === q ? 'flash' : ''} onClick={() => add(q)}>+{q}</button>
+                    <button key={q} className={flash === q ? 'flash' : ''} onClick={() => add(q)}>{q}</button>
                   ))}
                   <button disabled={!maxIn} onClick={() => maxIn && setAmount(fmt(maxIn))}>MAX</button>
                 </>}
@@ -212,7 +218,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
                   <span>
                     <b>{dep ? 'TOP UP' : 'WITHDRAW'}</b>
                     <small>
-                      {when(h.created)}
+                      #{h.id} · {when(h.created)}
                       {!dep && ` · fee ${gram(h.meta?.fee || 0)}`}
                       {tx && ` · tx ${tx.slice(0, 4)}…${tx.slice(-4)}`}
                       {sending && ' · sending…'}
