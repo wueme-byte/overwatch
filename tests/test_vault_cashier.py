@@ -129,7 +129,7 @@ async def test_shortfall_halts(setup):
 
 @sync
 async def test_http_needs_secret_and_checks_wallet(setup):
-    led, ch, c = setup
+    led, _ch, c = setup
     async with TestClient(TestServer(c.app())) as cl:
         r = await cl.post("/account", json={"uid": 1})
         assert r.status == 403

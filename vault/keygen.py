@@ -18,7 +18,8 @@ from vault.chain import Chain
 def main() -> None:
     path = os.getenv("VAULT_KEY_FILE", "/vault/treasury.key")
     if os.path.exists(path):
-        print(f"уже есть: {path} — казна {Chain(open(path).read().strip()).address}")
+        with open(path) as f:
+            print(f"уже есть: {path} — казна {Chain(f.read().strip()).address}")
         sys.exit(0)
     words = " ".join(mnemonic_new(24))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

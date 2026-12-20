@@ -6,7 +6,7 @@
 """
 import aiohttp
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from config.settings import settings
 from routes.watches import Auth, _user_id
@@ -42,8 +42,8 @@ async def _cashier(path: str, payload: dict) -> dict:
                 if r.status != 200:
                     raise HTTPException(status_code=r.status, detail=data.get("error", "error"))
                 return data
-    except aiohttp.ClientError:
-        raise HTTPException(status_code=503, detail="Vault is offline")
+    except aiohttp.ClientError as e:
+        raise HTTPException(status_code=503, detail="Vault is offline") from e
 
 
 @router.post("/vault/me")
