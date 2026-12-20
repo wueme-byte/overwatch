@@ -71,10 +71,10 @@ export default function VaultSheet({ address, initial, onClose }) {
   const out = mode === 'out'
 
   return createPortal(
-    <div className="hqw">
-      <button ref={backdropRef} className="hqw-bd" aria-label="Close" onClick={onClose} />
-      <div ref={sheetRef} className="hqw-sheet" role="dialog" aria-label="Vault">
-        <i className="hqw-grip" aria-hidden="true" />
+    <div className="hqk">
+      <button ref={backdropRef} className="hqk-bd" aria-label="Close" onClick={onClose} />
+      <div ref={sheetRef} className="hqk-sheet" role="dialog" aria-label="Vault">
+        <i className="hqk-grip" aria-hidden="true" />
         <div className="hqv-top">
           <b>VAULT</b>
           <small>{short(address)}</small>

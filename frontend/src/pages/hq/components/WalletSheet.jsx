@@ -27,7 +27,7 @@ export default function WalletSheet({ onClose }) {
   const pick = w => { setOpening(w.appName); connectWallet(w) }
 
   const row = w => (
-    <button key={w.appName} className={`hqw-row${w.appName === 'telegram-wallet' ? ' tg' : ''}`} onClick={() => pick(w)}>
+    <button key={w.appName} className={`hqk-row${w.appName === 'telegram-wallet' ? ' tg' : ''}`} onClick={() => pick(w)}>
       <img src={w.imageUrl} alt="" width="36" height="36" />
       <b>{w.name}</b>
       {opening === w.appName ? <em>OPENING…</em>
@@ -37,19 +37,19 @@ export default function WalletSheet({ onClose }) {
   )
 
   return createPortal(
-    <div className="hqw">
-      <button ref={backdropRef} className="hqw-bd" aria-label="Close" onClick={onClose} />
-      <div ref={sheetRef} className="hqw-sheet" role="dialog" aria-label="Connect wallet">
-        <i className="hqw-grip" aria-hidden="true" />
-        <div className="hqw-head">
+    <div className="hqk">
+      <button ref={backdropRef} className="hqk-bd" aria-label="Close" onClick={onClose} />
+      <div ref={sheetRef} className="hqk-sheet" role="dialog" aria-label="Connect wallet">
+        <i className="hqk-grip" aria-hidden="true" />
+        <div className="hqk-head">
           <b>CONNECT WALLET</b>
           <small>PICK YOUR TON WALLET</small>
         </div>
-        {failed && <p className="hqw-note">Couldn’t load wallets. Check the connection and try again.</p>}
-        {!wallets && !failed && <p className="hqw-note">LOADING…</p>}
+        {failed && <p className="hqk-note">Couldn’t load wallets. Check the connection and try again.</p>}
+        {!wallets && !failed && <p className="hqk-note">LOADING…</p>}
         {top.map(row)}
         {rest.length > 0 && !more && (
-          <button className="hqw-more" onClick={() => setMore(true)}>MORE WALLETS · {rest.length}</button>
+          <button className="hqk-more" onClick={() => setMore(true)}>MORE WALLETS · {rest.length}</button>
         )}
         {more && rest.map(row)}
       </div>
