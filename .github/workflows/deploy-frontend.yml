@@ -29,3 +29,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: frontend/dist
+          # 21.12.2026: старые файлы сборки НЕ удаляем. Telegram держит копию index.html до 10 мин
+          # (max-age=600); если её файлы уже стёрты новой выкладкой — чёрный экран при обновлении.
+          # Файлы с хешем в имени не пересекаются, index.html всё равно заменяется новым.
+          keep_files: true

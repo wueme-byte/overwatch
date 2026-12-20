@@ -27,6 +27,10 @@ trackVisit('open')
 syncFromCloud()   // сохранённый поиск с другого устройства (api/savedSearch.js)
 syncPrefsFromCloud(['ow:eq:on', 'ow:eq:cfg'])   // инструменты и их настройки (lib/cloudPrefs.js, п.12)
 
+// приложение запустилось — метку «перезагрузка мимо кэша» (index.html) снимаем,
+// чтобы следующая выкладка тоже починилась сама
+setTimeout(() => { try { sessionStorage.removeItem('ow:boot-reload') } catch { /* ничего */ } }, 5000)
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
