@@ -4,10 +4,9 @@ import useSheetDrag from '../../../hooks/useSheetDrag'
 import { sendToTreasury, disconnectWallet, walletBalance } from '../../../lib/ton'
 import { vaultMe, vaultWithdraw, gram, NANO } from '../../../api/vault'
 import gramLogo from '../../../assets/markets/gram.png'
-import { tgAgent } from '../../../api/hq'
 
 /* Vault — кошелёк Overwatch (20.12.2026). 21.12: концепт «B · Терминал» (выбор владельца,
-   холст кошелька): янтарный экран USERNAME://VAULT, мигающий курсор, история — бумажные чеки,
+   холст кошелька): янтарный экран USER://VAULT (21.12, владелец: просто USER), мигающий курсор, история — бумажные чеки,
    свой цифровой набор вместо клавиатуры телефона (на маленьком экране она закрывала шторку).
    «+» на плашке в Portfolio открывает сразу пополнение (startMode='in').
    Пока шторка открыта — баланс обновляется раз в 5 с: пополнение видно, как только сеть подтвердит. */
@@ -81,8 +80,6 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     return () => { alive = false; clearInterval(id) }
   }, [])
 
-  // 21.12 (владелец): в шапке не OW, а сам человек — USERNAME://VAULT (нет ника — USER)
-  const who = (tgAgent().username || 'USER').replace(/^@/, '').toUpperCase()
   const nano = Math.round((parseFloat(amount) || 0) * NANO)
   const out = mode === 'out'
   const go = m => { setMode(m); setAmount(''); setMsg(null) }
@@ -132,7 +129,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
       <div ref={sheetRef} className="hqv" role="dialog" aria-label="Vault">
         <i className="hqv-grip" aria-hidden="true" />
         <div className="hqv-head">
-          <span className="hqv-who">{who}://VAULT</span>
+          <span className="hqv-who">USER://VAULT</span>
           {/* 21.12 (владелец): адрес кошелька — здесь, как было («больше инфы») */}
           <span>NODE <b className={v.paused ? 'off' : ''}>{v.paused ? 'PAUSED' : 'ONLINE'}</b> · {short(address)}</span>
         </div>
