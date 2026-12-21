@@ -5,7 +5,7 @@
 // Сеанс хранится в localStorage (так делает сам SDK): закрыл приложение и открыл — кошелёк
 // остаётся подключён. Манифест (название и иконка Overwatch в кошельке) кошелёк скачивает
 // с сайта сам, поэтому адрес всегда боевой.
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { TonConnect, isTelegramUrl, isWalletInfoRemote, toUserFriendlyAddress } from '@tonconnect/sdk'
 
 const MANIFEST = 'https://overwatchgifts.help/tonconnect-manifest.json'
@@ -63,12 +63,14 @@ function addressOf(wallet) {
   return raw ? toUserFriendlyAddress(raw, wallet.account.chain === '-3') : ''
 }
 
-// Адрес подключённого кошелька (UQ…) или '' — обновляется сам при подключении/отключении
+// Адрес подключённого кошелька (UQ…) или '' — обновляется сам при подключении/отключении.
+// 21.12: useSyncExternalStore, а не useState+событие: кошелёк восстанавливается из памяти почти
+// мгновенно и мог успеть «подключиться» до того, как экран подписался, — событие терялось, и
+// в Portfolio висело CONNECT WALLET до перезагрузки. Теперь экран сверяет текущее состояние сам.
+const subscribe = cb => ton().onStatusChange(w => { if (w) waitingSince = 0; cb() }, () => cb())
+const snapshot = () => addressOf(ton().wallet)
 export function useWalletAddress() {
-  const c = ton()
-  const [addr, setAddr] = useState(() => addressOf(c.wallet))
-  useEffect(() => c.onStatusChange(w => { if (w) waitingSince = 0; setAddr(addressOf(w)) }, () => {}), [c])
-  return addr
+  return useSyncExternalStore(subscribe, snapshot)
 }
 
 // Список кошельков (с сервера TON; SDK кэширует) — только те, что подключаются по ссылке
