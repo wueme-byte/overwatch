@@ -87,6 +87,7 @@ class NFTOrchestrator:
         self._inflight: dict[str, asyncio.Task] = {}
         self._loading_since: dict[str, float] = {}   # когда началась идущая загрузка (loading())
         self._bg_loads = asyncio.Semaphore(BG_LOADS)  # очередь фоновых полных загрузок
+        self._queued: dict[str, float] = {}           # сколько загрузка ждала в очереди (замер 21.12)
         # последний известный курс TON/USD — для общей сортировки, когда в выдачу
         # подмешиваются лоты не из кэша (маркет Telegram по фильтру)
         self.ton_price: Decimal = TON_PRICE_FALLBACK
@@ -321,11 +322,14 @@ class NFTOrchestrator:
         новая слежка на Lol Pops ждала в очереди, и весь проход слежки стоял по 60 с)."""
         if not net.gg_background.get() or not await self.redis.exists(self._stale_key(collection_slug)):
             return await self._do_fetch_now(collection_slug)
+        t0 = time.monotonic()
         async with self._bg_loads:
+            self._queued[collection_slug] = time.monotonic() - t0     # для замера в _do_fetch_now
             return await self._do_fetch_now(collection_slug)
 
     async def _do_fetch_now(self, collection_slug: str) -> list[NFTListing]:
         started = time.time()      # для сверки с лентой событий (events.on_store)
+        t_start = time.monotonic()
         session = net.session()
         gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
         col_addr, col_name = await self._resolve(gg, collection_slug)
@@ -335,7 +339,15 @@ class NFTOrchestrator:
         # загружаются параллельно, ответ каждого — по его имени
         ctx = sources.FetchCtx(gg, col_addr, col_name or "", display_name, collection_slug)
         active = [s for s in sources.SOURCES if s.enabled(ctx)]
-        jobs = {s.name: s.run(ctx) for s in active}
+        took: dict[str, float] = {}
+
+        async def timed(name, coro):
+            t = time.monotonic()
+            try:
+                return await coro
+            finally:
+                took[name] = time.monotonic() - t
+        jobs = {s.name: timed(s.name, s.run(ctx)) for s in active}
         jobs["ton"] = self._current_ton_price(session)
         got = dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True), strict=True))
 
@@ -386,6 +398,11 @@ class NFTOrchestrator:
 
         deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
         await self._store(collection_slug, deduped)
+        # 21.12.2026: замер «копия упала по таймауту» — сколько ждали очередь и сколько грузился каждый маркет
+        log.info("load %s: queue %.0fs, total %.0fs, %s, lots %d, bg=%s", display_name,
+                 self._queued.pop(collection_slug, 0.0),
+                 time.monotonic() - t_start, " ".join(f"{k}={v:.0f}s" for k, v in sorted(took.items())),
+                 len(deduped), bool(net.gg_background.get()))
         if pt_addrs is not None:
             try:
                 await ptfeed.remember_addresses(self.redis, collection_slug, deduped, pt_addrs)
