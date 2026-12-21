@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { watchLine } from './watchLine'
 import Emblem from './Emblem'
+import Flags from './Flags'
 import { LANGS, TOOL_INFO, initialLang, saveLang } from './toolInfo'
 import { UI, cardText } from './toolText'
 import ToolScene from './ToolScene'
@@ -22,18 +23,6 @@ export function ToolTile({ t, i, state = '', start = false, onClick }) {
       <Emblem t={t} />
       <b>{t.name}</b>
     </button>
-  )
-}
-
-// флажки языков вверху карточки: подзаголовок, описание, подпись картинки и кнопки — на выбранном языке
-export function Flags({ langs = LANGS, lang, onPick }) {
-  return (
-    <div className="eq-flags" role="group" aria-label="Language">
-      {langs.map(l => (
-        <button key={l.id} onClick={() => onPick(l.id)} aria-pressed={lang === l.id} aria-label={l.name}
-          className={`eq-flag${lang === l.id ? ' on' : ''}`}><span>{l.flag}</span></button>
-      ))}
-    </div>
   )
 }
 

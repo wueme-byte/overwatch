@@ -159,8 +159,10 @@
   border-radius: 24px 24px 0 0; background: #121019; border-top: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
   box-shadow: 0 -10px 40px color-mix(in srgb, var(--c) 20%, transparent);
   padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px;
-  color: #fff; font-family: Manrope, system-ui, sans-serif; animation: eqSheetUp .28s cubic-bezier(.2,.8,.2,1);
+  color: #fff; font-family: 'Manrope Variable', Manrope, system-ui, sans-serif; animation: eqSheetUp .28s cubic-bezier(.2,.8,.2,1);
 }
+/* длинная шторка листается, а не сжимает кнопки (21.12: «Начать слежку» сплющивалась) */
+.eq-sheet > * { flex-shrink: 0; }
 @keyframes eqSheetUp { from { transform: translateY(100%) } to { transform: translateY(0) } }
 .eq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* «+ Up to 5 tools» — главная кнопка экрана: мягкое янтарное свечение «дышит» (13.12) */
@@ -179,6 +181,18 @@
   flex: none; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
   font: 700 10.5px 'JetBrains Mono', ui-monospace, monospace;
 }
+/* шторка Sniper (WatchSheet.jsx): что ищем и варианты «когда написать» */
+.eq-what { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.eq-what b { font-size: 14.5px; }
+.eq-what span { font-size: 12.5px; line-height: 1.4; color: rgba(255,255,255,.65); }
+.eq-opt { border-radius: 14px; border: 1px solid rgba(255,255,255,.1); transition: border-color .15s, background .15s; }
+.eq-opt.on { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); }
+.eq-opt > button { width: 100%; display: flex; gap: 12px; padding: 12px 14px; text-align: left; background: none; border: 0; color: #fff; cursor: pointer; font-family: inherit; }
+.eq-opt i { flex: none; width: 18px; height: 18px; margin-top: 1px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); }
+.eq-opt.on i { border-color: var(--c); background: radial-gradient(circle, var(--c) 0 4px, transparent 5px); }
+.eq-opt > button > span { display: flex; flex-direction: column; gap: 3px; }
+.eq-opt b { font-size: 14.5px; }
+.eq-opt small { font-size: 12.5px; line-height: 1.35; color: rgba(255,255,255,.6); }
 .eq-hint { font: 600 12.5px/1.4 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.5); }
 .eq-mk-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border-radius: 12px; cursor: pointer;
@@ -385,3 +399,38 @@
   height: 44px; border-radius: 12px; padding: 0 12px; background: rgba(0,0,0,.35); color: #fff;
   border: 1px solid rgba(167,139,250,.4); font: 700 16px Manrope, sans-serif; appearance: none;
 }
+
+/* Плашка STRIKE (StrikeEntry.jsx, 21.12): рамка — фон внешней кнопки, видный на 1.5px, поэтому она
+   цела и на срезанных углах (обычную border clip-path там обрезает) */
+.eq-strike {
+  --cut: 16px; flex: none; display: block; width: 100%; padding: 1.5px; border: 0; cursor: pointer; text-align: left; color: #fff;
+  font-family: 'Manrope Variable', Manrope, sans-serif; background: linear-gradient(115deg, #a78bfa, #4c3a86 45%, #c4b5fd);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  -webkit-tap-highlight-color: transparent; transition: transform .15s;
+}
+.eq-strike:active { transform: scale(.985); }
+.eq-strike-in {
+  position: relative; display: block; min-height: 164px; overflow: hidden;
+  background: radial-gradient(75% 120% at 88% 40%, #4a2f96, transparent 72%), #110b22;
+  clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+}
+.eq-strike-txt { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 16px 0 16px 18px; }
+.eq-strike-st { display: flex; align-items: center; gap: 6px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; color: #c4b5fd; }
+.eq-strike-st i { width: 6px; height: 6px; border-radius: 50%; background: #a78bfa; }
+.eq-strike.armed .eq-strike-st { color: #34e07a; }
+.eq-strike.armed .eq-strike-st i { background: #34e07a; box-shadow: 0 0 8px #34e07a; }
+.eq-strike-txt > b { margin-top: 4px; font: 700 34px/1.1 'Chakra Petch', sans-serif; letter-spacing: .05em; }
+.eq-strike-sub { margin-top: 4px; font-size: 13.5px; line-height: 1.35; font-weight: 600; color: rgba(255,255,255,.78); }
+.eq-strike-go { margin-top: 12px; padding: 7px 14px; border-radius: 10px; background: #a78bfa; color: #110b22; font-size: 13px; font-weight: 800; }
+.eq-strike-art { position: absolute; right: 0; top: 0; bottom: 0; width: 158px; }
+.eq-strike-art img {
+  position: absolute; right: 34px; top: 50%; width: 108px; height: 108px; margin-top: -54px; border-radius: 22px;
+  transform: rotate(6deg); box-shadow: 0 0 0 1.5px rgba(196,181,253,.7), 0 14px 34px rgba(0,0,0,.5);
+}
+.eq-strike-art svg { position: absolute; right: -34px; top: 0; width: 150px; height: 100%; overflow: visible; }
+.eq-strike-art .bolt { fill: #f5f1ff; filter: drop-shadow(0 0 9px rgba(167,139,250,.95)); transform-origin: 75px 75px; animation: eqBolt 5s ease-in-out infinite; }
+.eq-strike-art .glow { stroke: #a78bfa; stroke-width: 22; opacity: .28; filter: blur(9px); }
+@keyframes eqBolt { 0%, 86%, 100% { opacity: 1; } 89% { opacity: .25; } 91% { opacity: 1; } 93% { opacity: .5; } 95% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .eq-strike-art .bolt { animation: none; } }
+
+.eq-err { text-align: center; font-size: 13px; color: #fca5a5; }

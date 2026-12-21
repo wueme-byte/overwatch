@@ -12,6 +12,7 @@ import { MARKETS, canWatch, createWatch, deleteWatch, listWatches, setToolActive
 import { Fingerprint } from '../home/components/HqEntry'
 import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
+import StrikeEntry from './StrikeEntry'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
 import QuietHours from './QuietHours'
@@ -212,26 +213,15 @@ export default function Equipment() {
           </button>
         )}
 
+        {/* Strike — автовыкуп с баланса Vault (21.12): главный инструмент, крупнее остальных */}
+        {strike && <StrikeEntry armed={strike.armed} onOpen={() => setStrikeOpen(true)} />}
+
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
           <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
           <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
         </button>
-
-        {/* Strike — автовыкуп с баланса Vault (21.12): фиолетовый, с молнией */}
-        {strike && (
-          <button className="stk-entry" onClick={() => setStrikeOpen(true)}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="#a78bfa" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
-            <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <b style={{ fontSize: 14, letterSpacing: '.08em' }}>STRIKE</b>
-              <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)' }}>
-                {strike.armed || 'No'} armed · buys the second it’s listed
-              </span>
-            </span>
-            <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
-          </button>
-        )}
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         {!empty && <Watches items={watchItems} setItems={setWatchItems} max={watchMax} />}

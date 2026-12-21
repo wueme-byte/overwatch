@@ -21,6 +21,9 @@ import { useTargetHint } from './target/useTargetHint'
 import './target/target.css'
 
 import { TARGET_ON } from '../../equipment/tools'
+import { cfgLangOf } from '../../equipment/cfgText'
+import { searchText } from '../../equipment/searchText'
+import { initialLang } from '../../equipment/toolInfo'
 import { askWriteAccess, canWatch, createWatch, listWatches } from '../../../api/watches'
 import { FAILED, notify } from '../../../lib/notify'
 
@@ -174,9 +177,9 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
       setFresh(item.name)
       setTimeout(() => setFresh(f => (f === item.name ? null : f)), 700)
       hint.close()
-      if (!allowed) notify('Messages are off — allow them in the Overwatch bot chat to get pings')
+      if (!allowed) notify(searchText(cfgLangOf(initialLang())).muted)
     } catch (e) {
-      notify(e.status === 409 ? 'You already have 5 overwatches — remove one in Equipment'
+      notify(e.status === 409 ? searchText(cfgLangOf(initialLang())).full(maxWatches)
         : e.status === 429 ? 'Too many new watches this hour — try again later' : FAILED)
     }
   }

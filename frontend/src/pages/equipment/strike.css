@@ -106,11 +106,6 @@
 }
 .stk-arm:active { transform: scale(.98); filter: brightness(1.1); }
 .stk-arm:disabled { opacity: .35; }
-.stk-entry {
-  display: flex; align-items: center; gap: 12px; padding: 14px; cursor: pointer; color: #fff; font: inherit; text-align: left;
-  background: rgba(167,139,250,.08); border: 1px solid rgba(167,139,250,.45);
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-}
 .stk-bd { display: flex; flex-direction: column; gap: 8px; }
 .stk-bd-list { max-height: 210px; overflow-y: auto; overscroll-behavior: contain; }
 .stk-search {

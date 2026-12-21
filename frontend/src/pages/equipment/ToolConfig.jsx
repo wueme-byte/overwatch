@@ -5,9 +5,10 @@ import RarePreview from './RarePreview'
 import ModelPicker from './ModelPicker'
 import Emblem from './Emblem'
 import CollectionPicker from './CollectionPicker'
-import { LANGS, TOOL_INFO, initialLang, saveLang } from './toolInfo'
-import { CFG_LANGS, cfgLangOf, cfgText } from './cfgText'
-import { Flags } from './ToolPicker'
+import { TOOL_INFO, initialLang, saveLang } from './toolInfo'
+import { cfgLangOf, cfgText } from './cfgText'
+import Flags from './Flags'
+import MarketsField from './MarketsField'
 import { formOfWatch } from './watchForm'
 import ConfirmDelete from './ConfirmDelete'
 import { notify } from '../../lib/notify'
@@ -41,7 +42,6 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
   // EDIT (14.12): поля — настройки этой слежки; иначе — то, что человек выбирал в прошлый раз
   const [v, setV] = useState(() => initial(fields, editing ? formOfWatch(editing) : saved))
   const [asking, setAsking] = useState(false)       // «удалить эту слежку?»
-  const [marketsOpen, setMarketsOpen] = useState(false)
   const [lang, setLangState] = useState(() => cfgLangOf(initialLang()))
   const setLang = id => { setLangState(id); saveLang(id) }
   const tx = cfgText(lang)
@@ -84,8 +84,6 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
     <button key={label} onClick={onClick} aria-pressed={active} className="eq-chip"
       style={active ? { background: `${c}29`, borderColor: `${c}99`, color: '#fff' } : undefined}>{label}</button>
   )
-  // маркеты — одной строкой «Все 5 маркетов · ИЗМЕНИТЬ ›», раскрываются по тапу
-  const marketsLine = f => (v[f.key].length === f.options.length ? tx.ui.marketsAll(f.options.length) : v[f.key].join(', '))
   const steps = fields.filter(f => f.key !== 'markets')
 
   return (
@@ -98,28 +96,21 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
           {/* 13.12: живая эмблема, как на плитке инструмента (был старый значок из tools.js) */}
           <Emblem t={t} size={28} live />
           <b style={{ fontSize: 20, flex: 1 }}>{t.name}</b>
-          <Flags langs={LANGS.filter(l => CFG_LANGS.includes(l.id))} lang={lang} onPick={setLang} />
+          <Flags short lang={lang} onPick={setLang} />
         </div>
 
         {fields.map(f => {
           const ft = tx.field(t.id, f.key)
           const hint = typeof ft.hint === 'function' ? ft.hint(v[f.key]) : ft.hint
-          if (f.key === 'markets' && !marketsOpen) {
-            return (
-              <button key={f.key} className="eq-mk-row" onClick={() => setMarketsOpen(true)}>
-                <span>{ft.label}: <b>{marketsLine(f)}</b></span><em style={{ color: c }}>{tx.ui.change}</em>
-              </button>
-            )
+          if (f.key === 'markets') {
+            return <MarketsField key={f.key} label={ft.label} options={f.options} value={v[f.key]} onChange={m => set(f.key, m)} color={c} ui={tx.ui} />
           }
           const n = steps.indexOf(f) + 1
           return (
             <div key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                {n > 0 && <b className="eq-step-n" style={{ color: c, background: `${c}26` }}>{n}</b>}
+                <b className="eq-step-n" style={{ color: c, background: `${c}26` }}>{n}</b>
                 <b style={{ flex: 1, fontSize: 14.5, fontWeight: 800 }}>{ft.label}</b>
-                {f.key === 'markets' && (
-                  <button className="eq-mk-done" style={{ color: c }} onClick={() => setMarketsOpen(false)}>{tx.ui.done}</button>
-                )}
               </div>
               {f.type === 'collection' && (
                 <CollectionPicker cols={cols} value={v[f.key]} onChange={name => set(f.key, name)} color={c} label={ft.label} text={tx.ui} />
@@ -145,6 +136,8 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
           )
         })}
 
+        {/* ошибка — над кнопкой: под ней её не видно, когда шторка длинная */}
+        {error && <span role="alert" className="eq-err">{error}</span>}
         <button disabled={!ready || busy} onClick={deploy} className="eq-deploy"
           style={ready ? { background: c } : undefined}>{busy ? tx.ui.saving : editing ? tx.ui.save : tx.ui.start}</button>
         {editing && (
@@ -155,7 +148,6 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
             onConfirm={() => { setAsking(false); onDelete() }} />
         )}
         <span style={{ textAlign: 'center', fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,.45)' }}>{tx.ui.foot}</span>
-        {error && <span role="alert" style={{ textAlign: 'center', fontSize: 13, color: '#fca5a5' }}>{error}</span>}
       </div>
     </div>
   )
