@@ -34,6 +34,7 @@
   background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
+.stk-card.open { clip-path: none; border-radius: 14px; }
 .stk-card.strong { background: #0d0c14; border-color: rgba(167,139,250,.4); }
 .stk-card.armed { border-color: rgba(167,139,250,.38); }
 .stk-card.amber { background: rgba(255,181,71,.05); border-color: rgba(255,181,71,.35); }

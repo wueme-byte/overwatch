@@ -235,7 +235,9 @@ function StrikeNew({ data, onDone }) {
 
   return (
     <>
-      <div className="stk-card">
+      {/* без clip-path: скошенные углы обрезали бы окна выбора коллекции и моделей (они position:fixed
+          внутри этого блока) — 21.12 владелец: «Pick a collection — непонятно что происходит» */}
+      <div className="stk-card open">
         <span className="stk-label">TARGET</span>
         <CollectionPicker cols={cols} value={collection} onChange={pickCollection} color="#a78bfa" label="Collection" />
         {collection && (
