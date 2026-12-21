@@ -231,5 +231,23 @@ async def test_below_floor_rule(env):
     eng.reload()
     assert await eng.on_offer(offer("95")) is None                  # флора нет — не стреляем
     eng.floors = {"hoarse horses": 100 * NANO}
+    eng._live.clear()                                               # 95 из ленты сам стал бы «живым флором»
     assert await eng.on_offer(offer("91", lot="L2")) is None        # всего −9%
+    eng._live.clear()
     assert await eng.on_offer(offer("90", lot="L3")) == "bought"    # −10%
+
+
+@sync
+async def test_floor_follows_fresh_cheap_listings(env):
+    led, m, eng, _ = env
+    fund(led, 1, 500)
+    led.add_strike(1, "Hoarse Horses", 1000 * NANO, under_pct=10)
+    eng.reload()
+    eng.floors = {"hoarse horses": 100 * NANO}                       # флор из Redis — старый
+    eng.halted = lambda: True
+    await eng.on_offer(offer("80", lot="X"))                         # кто-то выставил за 80 (мы не стреляли)
+    eng.halted = lambda: False
+    assert eng.floor_now("hoarse horses") == 80 * NANO
+    assert await eng.on_offer(offer("85", lot="L2")) is None          # от старого флора −15%, от нового — дороже
+    assert await eng.on_offer(offer("72", lot="L3")) == "bought"      # −10% от живого флора 80
+    assert m.bought == [("L3", "72")]

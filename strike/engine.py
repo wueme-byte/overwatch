@@ -25,6 +25,7 @@ from vault.ledger import Ledger, NotEnough, NANO
 log = logging.getLogger("strike.engine")
 
 SEEN_TTL = 120          # с — тот же лот по той же цене не стреляем повторно
+LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
 def to_strike(row: dict) -> Strike:
@@ -41,7 +42,11 @@ class Engine:
         self.book = Book()
         self._seen: dict[tuple, float] = {}
         self._busy: set[str] = set()            # лоты, по которым сейчас идёт покупка
-        self.floors: dict[str, int] = {}         # флор коллекций (нано) — для правила «ниже флора»
+        self.floors: dict[str, int] = {}         # флор коллекций (нано) из Redis — обновляется раз в ~15 мин
+        # Живой минимум: самые дешёвые лоты, что лента показала за последние LIVE_S секунд.
+        # Флор из Redis может отстать на 15 мин: выставили дешевле — правило «ниже флора»
+        # должно считать уже от нового минимума, иначе переплатим. Берём min(Redis, живой).
+        self._live: dict[str, list[tuple[float, int]]] = {}
         self.reload()
 
     def reload(self) -> None:
@@ -50,9 +55,12 @@ class Engine:
     # ── предложение ──
     async def on_offer(self, o: Offer) -> str | None:
         """→ 'bought' / 'taken…' / None (не подошло). Возвращает итог для тестов и логов."""
+        col = o.collection.strip().lower()
+        floors = {col: f} if (f := self.floor_now(col)) else {}
+        self._remember(col, o)                  # каждый лот — в живой минимум, ПОСЛЕ сравнения: не сравниваем с собой
         if self.halted() or o.market not in self.markets:
             return None
-        cands = self.book.match(o, self.floors)
+        cands = self.book.match(o, floors)
         if not cands:
             return None
         key, now = (o.market, o.lot_id, o.price), time.time()
@@ -113,6 +121,19 @@ class Engine:
             if market in s.markets and s.left > 0:
                 per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
         return sum(min(v, max(0, self.led.balance(uid))) for uid, v in per_user.items())
+
+    def floor_now(self, col: str) -> int | None:
+        """Флор для правила «ниже флора»: меньшее из Redis-флора и самых дешёвых свежих лотов ленты."""
+        now = time.time()
+        live = [p for t, p in self._live.get(col, ()) if now - t < LIVE_S]
+        vals = [v for v in (self.floors.get(col), min(live) if live else None) if v]
+        return min(vals) if vals else None
+
+    def _remember(self, col: str, o: Offer) -> None:
+        now = time.time()
+        xs = [(t, p) for t, p in self._live.get(col, ()) if now - t < LIVE_S]
+        xs.append((now, o.price_nano))
+        self._live[col] = sorted(xs, key=lambda x: x[1])[:5]     # пяти самых дешёвых хватает
 
     async def floors_loop(self, redis) -> None:
         """Флоры коллекций из Redis (nft:floor — их же показывает Search), раз в 30 с."""
