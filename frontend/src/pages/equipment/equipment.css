@@ -89,19 +89,65 @@
   display: flex; flex-direction: column; gap: 12px; animation: eqPop .28s cubic-bezier(.2,.8,.2,1);
 }
 @keyframes eqPop { from { opacity: 0; transform: translateY(14px) scale(.97) } to { opacity: 1; transform: none } }
-/* консольная строка «> load mdl» — из варианта B («Оружейная»): печатается по очереди */
-.eq-info-cmd { display: flex; flex-direction: column; gap: 2px; font: 500 11px/1.45 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.7); }
-.eq-info-cmd span { overflow: hidden; white-space: nowrap; width: 0; animation: eqType .45s steps(28, end) forwards; }
-.eq-info-cmd span:nth-child(2) { animation-delay: .45s; }
-@keyframes eqType { to { width: 100% } }
 .eq-info-ic {
   width: 48px; height: 48px; flex: none; border-radius: 14px; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
 }
-.eq-info-n {
-  flex: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--c); font: 700 10px 'JetBrains Mono', ui-monospace, monospace;
+.eq-info-free {
+  flex: none; align-self: flex-start; padding: 3px 6px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .1em; color: var(--c);
 }
+/* пример срабатывания — как сообщение бота в Telegram (21.12) */
+.eq-bot { display: flex; flex-direction: column; gap: 6px; }
+.eq-bot > span { font: 700 9.5px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: rgba(255,255,255,.45); }
+.eq-bot p {
+  margin: 0; align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 15px 15px 15px 5px;
+  background: #1b2330; font: 500 12px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #fff; overflow-wrap: anywhere;
+}
+
+/* картинка-сценка в карточке (ToolScene.jsx, 21.12): что поймает инструмент */
+.eq-scene {
+  border-radius: 16px; border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 10%, transparent), rgba(0,0,0,.25));
+  padding: 16px 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 9px;
+}
+.eq-scene > span { font: 600 12px/1.35 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.62); text-align: center; }
+.eq-scene-art { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 108px; }
+.eq-lot {
+  position: relative; flex: none; box-sizing: border-box; padding: 6px; border-radius: 13px; opacity: .7;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.eq-lot img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 9px; display: block; }
+.eq-lot.dark img { filter: brightness(.42) saturate(.3); }
+.eq-lot b { font: 700 12.5px 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.85); }
+.eq-lot small { font: 600 9.5px 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.5); }
+.eq-lot.hot { opacity: 1; border: 1.5px solid var(--c); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 35%, transparent); }
+.eq-lot.hot b { color: #fff; }
+.eq-lot em {
+  position: absolute; top: -9px; right: -6px; padding: 2px 6px; border-radius: 7px; background: var(--c); color: #0a0703;
+  font: 800 10px 'JetBrains Mono', ui-monospace, monospace; font-style: normal;
+}
+.eq-scene-arrow { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.eq-scene-arrow b { font: 800 11px 'JetBrains Mono', ui-monospace, monospace; color: var(--c); }
+.eq-scene-arrow path { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.eq-scene-filters { display: flex; flex-direction: column; gap: 5px; }
+.eq-scene-filters i {
+  font: 700 11.5px 'Manrope Variable', Manrope, sans-serif; font-style: normal; padding: 5px 9px; border-radius: 9px; color: #fff;
+  background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+}
+.eq-scene-aim { position: relative; width: 94px; height: 94px; flex: none; }
+.eq-scene-aim img { position: absolute; inset: 12px; border-radius: 13px; }
+.eq-scene-aim svg { position: absolute; inset: 0; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
+.eq-scene-events { display: flex; flex-direction: column; gap: 4px; font: 700 11.5px 'JetBrains Mono', ui-monospace, monospace; }
+.eq-scene-events b { color: var(--c); }
+.eq-scene-events i { font-style: normal; color: rgba(255,255,255,.7); }
+.eq-scene-chart { max-width: 100%; height: auto; }
+.eq-scene-chart .line { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.eq-scene-chart .area { fill: var(--c); opacity: .12; }
+.eq-scene-chart .dot { fill: var(--c); }
+.eq-scene-chart text { font: 700 12px 'JetBrains Mono', ui-monospace, monospace; }
+.eq-scene-chart text.hot { fill: var(--c); font-size: 13px; }
 .eq-info-go {
   height: 50px; border-radius: 15px; border: 0; background: var(--c); color: #0b0b10; cursor: pointer;
   font: 800 15px 'Manrope Variable', Manrope, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -128,16 +174,20 @@
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(255,181,71,0); }
   50% { transform: scale(1.06); box-shadow: 0 0 16px rgba(255,181,71,.45); }
 }
-.eq-qbtn {
-  width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer; position: relative;
-  font: 700 12px/1 Georgia, serif; font-style: italic;
-  background: transparent; border: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.6);
+/* шторка настройки (21.12): номер шага, подсказка с примером, свёрнутые маркеты */
+.eq-step-n {
+  flex: none; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font: 700 10.5px 'JetBrains Mono', ui-monospace, monospace;
 }
-.eq-qbtn::after { content: ''; position: absolute; inset: -11px; }   /* палец попадает с запасом */
-.eq-help {
-  margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid; background: rgba(255,255,255,.04);
-  font: 500 13px/1.45 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.8);
+.eq-hint { font: 600 12.5px/1.4 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.5); }
+.eq-mk-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border-radius: 12px; cursor: pointer;
+  background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.16); color: rgba(255,255,255,.7);
+  font: 600 13px 'Manrope Variable', Manrope, sans-serif; text-align: left;
 }
+.eq-mk-row b { color: #fff; }
+.eq-mk-row em, .eq-mk-done { flex: none; font: 700 11px 'JetBrains Mono', ui-monospace, monospace; font-style: normal; letter-spacing: .06em; }
+.eq-mk-done { background: none; border: 0; padding: 6px 0; cursor: pointer; }
 .eq-chip {
   height: 32px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: 700 12px 'Manrope Variable', Manrope, sans-serif;
   background: transparent; border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.5);
@@ -187,11 +237,11 @@
 @media (prefers-reduced-motion: reduce) {
   .eq-cta, .eq-cta-plus { animation: none; }
   .eq-picker, .eq-info, .eq-sheet, .eq-toast, .eq-colpick { animation: none; }
-  .eq-info-cmd span { animation: none; width: auto; }
 }
 
-/* флажки языков в карточке инструмента (ToolPicker.jsx, 11.12): маленькие круглые, справа вверху */
-.eq-flags { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+/* флажки языков в карточке инструмента (ToolPicker.jsx, 11.12): маленькие круглые, справа вверху;
+   21.12 — своей строкой (их 7, с украинским), и в шторке настройки (EN/RU/UK) */
+.eq-flags { display: flex; gap: 5px; justify-content: flex-end; margin-bottom: -4px; }
 .eq-flag {
   width: 20px; height: 20px; padding: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
   border: 1px solid rgba(255,255,255,.18); background: #1a1824; opacity: .45;
@@ -230,17 +280,18 @@
 }
 @media (prefers-reduced-motion: reduce) { .eq-quiet-beam { animation: none; } }
 
-/* Что поймает Rares (RarePreview.jsx, 12.12): в центре самая редкая категория, рядом вторая —
-   залиты цветом инструмента (--c); остальные модели — тусклый сектор. Только показ, не кнопки */
-.eq-rr { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.eq-rr svg path { fill: rgba(255,255,255,.035); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1.5; }
-.eq-rr svg g.on path { fill: color-mix(in srgb, var(--c) 32%, transparent); stroke: var(--c); }
-.eq-rr svg text { text-anchor: middle; }
-.eq-rr svg .l { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: rgba(255,255,255,.6); }
-.eq-rr svg .n { font-size: 10px; fill: rgba(255,255,255,.4); }
-.eq-rr svg g.on .l { fill: #fff; } .eq-rr svg g.on .n { fill: rgba(255,255,255,.8); }
-.eq-rr-sum { font-size: 13px; line-height: 1.45; text-align: center; color: rgba(255,255,255,.75); }
-.eq-rr-sum b { color: #fff; }
+/* Что поймает Rares (RarePreview.jsx, 12.12; 21.12 — две плашки вместо круга). Только показ, не кнопки */
+.eq-rr { display: flex; flex-direction: column; gap: 8px; }
+.eq-rr-tiers { display: flex; gap: 8px; }
+.eq-rr-tier {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+}
+.eq-rr-tier img { width: 36px; height: 36px; flex: none; border-radius: 8px; background: rgba(255,255,255,.05); }
+.eq-rr-tier > span { display: flex; flex-direction: column; min-width: 0; }
+.eq-rr-tier b { font: 800 15px 'JetBrains Mono', ui-monospace, monospace; color: var(--c); }
+.eq-rr-tier small { font-size: 12px; color: rgba(255,255,255,.65); }
+.eq-rr-sum { font-size: 12px; color: rgba(255,255,255,.5); }
 .eq-rr-empty {
   border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--c, #fff) 30%, transparent); padding: 16px;
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.55);

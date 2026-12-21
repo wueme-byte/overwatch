@@ -10,9 +10,9 @@ const MONO = "'JetBrains Mono', ui-monospace, monospace"
 
 const EVENTS = [
   { key: 'drop', title: 'Price drops', sub: 'Any cut — or only under your price' },
-  { key: 'rise', title: 'Price goes up', sub: 'See how the owner feels about it' },
+  { key: 'rise', title: 'Price goes up', sub: 'The seller raised the price' },
   { key: 'move', title: 'Moves to another market', sub: 'Where it went and for how much' },
-  { key: 'gone', title: 'Sold or taken off sale', sub: 'Who knows — we keep watching it' },
+  { key: 'gone', title: 'Sold or taken off sale', sub: 'We keep watching in case it’s back' },
   { key: 'back', title: 'Back on sale', sub: 'The moment it’s listed again' },
 ]
 

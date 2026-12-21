@@ -24,7 +24,8 @@ function Avatar({ col, size }) {
   )
 }
 
-export default function CollectionPicker({ cols, value, onChange, color, label }) {
+// text — надписи на языке настройки (21.12: RU/UK в ToolConfig); без него — английский
+export default function CollectionPicker({ cols, value, onChange, color, label, text = {} }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const current = cols.find(c => c.name === value)
@@ -51,7 +52,7 @@ export default function CollectionPicker({ cols, value, onChange, color, label }
       <button className="eq-colbtn" onClick={() => setOpen(true)} aria-label={label}
         style={value ? { borderColor: `${color}80` } : undefined}>
         {current ? <Avatar col={current} size={30} /> : <span className="eq-colbtn-empty" style={{ borderColor: `${color}66`, color }}>+</span>}
-        <b style={{ flex: 1, textAlign: 'left', color: value ? '#fff' : 'rgba(255,255,255,.5)' }}>{value || 'Pick a collection'}</b>
+        <b style={{ flex: 1, textAlign: 'left', color: value ? '#fff' : 'rgba(255,255,255,.5)' }}>{value || text.pickCollection || 'Pick a collection'}</b>
         <span aria-hidden="true" style={{ color: 'rgba(255,255,255,.45)' }}>›</span>
       </button>
 
@@ -74,7 +75,7 @@ export default function CollectionPicker({ cols, value, onChange, color, label }
                 <CollectionCard col={c} isNew={c.is_new === true} noTrend onClick={() => pick(c.name)} />
               </div>
             ))}
-            {!shown.length && <p style={{ gridColumn: '1 / -1', color: 'rgba(255,255,255,.5)', textAlign: 'center' }}>Nothing found</p>}
+            {!shown.length && <p style={{ gridColumn: '1 / -1', color: 'rgba(255,255,255,.5)', textAlign: 'center' }}>{text.nothing || 'Nothing found'}</p>}
           </div>
         </div>
       )}

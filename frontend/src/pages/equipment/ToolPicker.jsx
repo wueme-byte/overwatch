@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { watchLine } from './watchLine'
 import Emblem from './Emblem'
-import { LANGS, TOOL_INFO, UI, initialLang, saveLang, textFor } from './toolInfo'
+import { LANGS, TOOL_INFO, initialLang, saveLang } from './toolInfo'
+import { UI, cardText } from './toolText'
+import ToolScene from './ToolScene'
 
 // «+ Добавить инструмент» (11.12.2026, смесь макетов A и B):
 //   * весь экран темнеет, светятся только инструменты (как в A);
 //   * тап — остальные тухнут, выбранный разгорается; над сеткой карточка: что делает,
-//     как работает, пример; сверху консольная строка «> load mdl» (из B, «Оружейной»);
+//     картинка-сценка и пример (21.12 — вместо трёх шагов и строки «> load mdl»);
 //   * Configure — шторка настроек (ToolConfig). Sniper настраивается в Search
 //     («Overwatch this search»), поэтому у него кнопка ведёт туда.
-
-const MONO = "'JetBrains Mono', ui-monospace, monospace"
 
 export function ToolTile({ t, i, state = '', start = false, onClick }) {
   return (
@@ -25,11 +25,11 @@ export function ToolTile({ t, i, state = '', start = false, onClick }) {
   )
 }
 
-// флажки языков справа вверху карточки: описание, шаги и кнопки — на выбранном языке
-function Flags({ lang, onPick }) {
+// флажки языков вверху карточки: подзаголовок, описание, подпись картинки и кнопки — на выбранном языке
+export function Flags({ langs = LANGS, lang, onPick }) {
   return (
     <div className="eq-flags" role="group" aria-label="Language">
-      {LANGS.map(l => (
+      {langs.map(l => (
         <button key={l.id} onClick={() => onPick(l.id)} aria-pressed={lang === l.id} aria-label={l.name}
           className={`eq-flag${lang === l.id ? ' on' : ''}`}><span>{l.flag}</span></button>
       ))}
@@ -37,39 +37,33 @@ function Flags({ lang, onPick }) {
   )
 }
 
+// 21.12.2026 (макет «Инструменты: проще»): название + подзаголовок, картинка-сценка, одна фраза,
+// пример как сообщение бота. Три шага и строка «> load mdl» убраны — они повторяли описание
 function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] }) {
   const navigate = useNavigate()
   const info = TOOL_INFO[t.id]
-  const text = textFor(t.id, lang)
+  const text = cardText(t.id, lang)
   const ui = UI[lang] || UI.en
-  const rtl = LANGS.find(l => l.id === lang)?.rtl
+  const dir = LANGS.find(l => l.id === lang)?.rtl ? 'rtl' : 'ltr'
   const c = t.color
   return (
     <div key={t.id} className="eq-info" style={{ '--c': c }}>
-      <div className="eq-info-cmd">
-        <span><span style={{ color: '#ffb547' }}>&gt;</span> load {t.short.toLowerCase()}</span>
-        <span style={{ color: c }}>[{t.short.toLowerCase()}] ready · 30 s</span>
-      </div>
       <Flags lang={lang} onPick={setLang} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span className="eq-info-ic">
           <Emblem t={t} size={34} live />
         </span>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span dir={dir} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <b style={{ font: "700 18px 'Chakra Petch', sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>{t.name}</b>
-          <span style={{ font: `700 10px ${MONO}`, letterSpacing: '.1em', color: c }}>{isOn ? 'ON · ' : ''}FREE</span>
+          <span style={{ font: "700 12.5px 'Manrope Variable', Manrope, sans-serif", color: c }}>{text.tag}</span>
         </span>
+        <span className="eq-info-free">{isOn ? `${ui.on} · ` : ''}{ui.free}</span>
       </div>
-      <p dir={rtl ? 'rtl' : 'ltr'} style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: '#fff' }}>{text.about}</p>
-      <div dir={rtl ? 'rtl' : 'ltr'} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        {text.steps.map((s, n) => (
-          <span key={n} style={{ display: 'flex', gap: 10, fontSize: 12.5, lineHeight: 1.4, color: 'rgba(255,255,255,.75)' }}>
-            <b className="eq-info-n">{n + 1}</b>{s}
-          </span>
-        ))}
-      </div>
-      <div style={{ padding: '9px 11px', borderRadius: 12, background: 'rgba(0,0,0,.35)', font: `500 11.5px/1.5 ${MONO}`, color: 'rgba(255,255,255,.7)' }}>
-        {ui.eg} <span style={{ color: '#fff' }}>{info.example[0]}</span><br /><b style={{ color: c }}>{info.example[1]}</b>
+      <ToolScene id={t.id} caption={text.caption} rtl={dir === 'rtl'} />
+      <p dir={dir} style={{ margin: 0, fontSize: 14.5, lineHeight: 1.45, fontWeight: 600, color: '#fff' }}>{text.about}</p>
+      <div className="eq-bot">
+        <span dir={dir}>{ui.bot}</span>
+        <p>{info.example[0]}<br /><b style={{ color: c }}>{info.example[1]}</b></p>
       </div>
       {/* 14.12: свои слежки этого инструмента — EDIT меняет именно эту (раньше «Change settings» создавал вторую) */}
       {!info.search && mine.length > 0 && (
@@ -85,7 +79,10 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] })
         </div>
       )}
       {info.search ? (
-        <button className="eq-info-go" onClick={() => navigate('/search', { state: { tool: t.id } })}>{ui.search}</button>
+        <>
+          <span dir={dir} style={{ textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,.55)' }}>{text.where}</span>
+          <button className="eq-info-go" onClick={() => navigate('/search', { state: { tool: t.id } })}>{ui.search}</button>
+        </>
       ) : (
         <button className="eq-info-go" onClick={() => onConfigure(t.id)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

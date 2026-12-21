@@ -238,7 +238,7 @@ function StrikeNew({ data, onDone }) {
       {/* без clip-path: скошенные углы обрезали бы окна выбора коллекции и моделей (они position:fixed
           внутри этого блока) — 21.12 владелец: «Pick a collection — непонятно что происходит» */}
       <div className="stk-card open">
-        <span className="stk-label">TARGET</span>
+        <span className="stk-label">WHAT TO BUY</span>
         <CollectionPicker cols={cols} value={collection} onChange={pickCollection} color="#a78bfa" label="Collection" />
         {collection && (
           <>
@@ -281,7 +281,7 @@ function StrikeNew({ data, onDone }) {
       </div>
 
       <div className="stk-card">
-        <div className="stk-row"><span className="stk-label">WHERE TO BUY</span><span className="stk-mono" style={{ color: '#34e07a' }}>FIRST & CHEAPEST WINS</span></div>
+        <div className="stk-row"><span className="stk-label">WHERE TO BUY</span><span className="stk-mono" style={{ color: '#34e07a' }}>WHEREVER IT SHOWS UP FIRST</span></div>
         <button className={`stk-all${allMarkets ? ' on' : ''}`} onClick={() => setAllMarkets(a => !a)}>
           <Bolt /><b>All markets</b><i>{allMarkets ? '✓' : ''}</i>
         </button>
@@ -300,17 +300,17 @@ function StrikeNew({ data, onDone }) {
       </div>
 
       <div className="stk-card strong">
-        <span className="stk-label">PRICE RULE</span>
+        <span className="stk-label">HOW MUCH TO PAY</span>
         <div className="stk-seg">
-          <button className={rule === 'max' ? 'on' : ''} onClick={() => setRule('max')}>MAX PRICE</button>
-          <button className={rule === 'floor' ? 'on' : ''} onClick={() => setRule('floor')}>BELOW FLOOR %</button>
+          <button className={rule === 'max' ? 'on' : ''} onClick={() => setRule('max')}>UP TO A PRICE</button>
+          <button className={rule === 'floor' ? 'on' : ''} onClick={() => setRule('floor')}>% UNDER CHEAPEST</button>
         </div>
         {rule === 'max' ? (
           <label className="stk-amt"><span>Pay at most</span>
             <input inputMode="decimal" placeholder="0.00" value={price} onChange={e => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} />
             <em>GRAM</em></label>
         ) : (
-          <label className="stk-amt"><span>Below collection floor by</span>
+          <label className="stk-amt"><span>Under the cheapest by</span>
             <input inputMode="decimal" value={under} onChange={e => setUnder(e.target.value.replace(/[^\d.]/g, '').slice(0, 4))} />
             <em>%</em></label>
         )}
@@ -340,7 +340,7 @@ function StrikeNew({ data, onDone }) {
       )}
 
       <div className="stk-card">
-        <span className="stk-label">RUNS FOR</span>
+        <span className="stk-label">FOR HOW LONG</span>
         <div className="stk-seg">
           {RUNS.map(([t, h]) => <button key={t} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{t}</button>)}
         </div>

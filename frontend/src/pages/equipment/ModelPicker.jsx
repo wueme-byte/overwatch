@@ -8,7 +8,13 @@ import ModelRadar from '../search/components/collection/ModelRadar'
 // Поле «Models» в настройках Under model (13.12.2026): тот же круг моделей, что в Search.
 // Список моделей с числом лотов — тот же ответ, что при открытии коллекции в Search
 // (уже загруженная коллекция — мгновенно). Ничего не выбрано — инструмент следит за всеми.
-export default function ModelPicker({ collection, value, onChange, color }) {
+// text — надписи на языке настройки (21.12: RU/UK в ToolConfig); без него — английский
+const EN = {
+  allModels: 'All models', models: n => `${n} models`, pickFirst: 'Pick a collection first',
+  modelsFailed: 'Couldn’t load models — retry', modelsLoading: 'Loading models…',
+}
+
+export default function ModelPicker({ collection, value, onChange, color, text = EN }) {
   const [data, setData] = useState({ collection: null, models: [], item: null, failed: false })
   const [open, setOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -35,14 +41,14 @@ export default function ModelPicker({ collection, value, onChange, color }) {
   const icons = useMemo(() => makeModelIcons(data.item?.collection_address, giftBase, sprite),
     [data.item?.collection_address, giftBase, sprite])
 
-  const label = !value.length ? 'All models'
-    : value.length <= 2 ? value.join(', ') : `${value.length} models`
+  const label = !value.length ? text.allModels
+    : value.length <= 2 ? value.join(', ') : text.models(value.length)
   return (
     <>
       <button className="eq-chip" disabled={!collection || (!ready && !failed)}
         onClick={() => (failed ? setAttempt(a => a + 1) : setOpen(true))}
         style={{ alignSelf: 'flex-start', ...(value.length ? { background: `${color}29`, borderColor: `${color}99`, color: '#fff' } : {}) }}>
-        {!collection ? 'Pick a collection first' : failed ? 'Couldn’t load models — retry' : !ready ? 'Loading models…' : `${label} ›`}
+        {!collection ? text.pickFirst : failed ? text.modelsFailed : !ready ? text.modelsLoading : `${label} ›`}
       </button>
       {open && (
         <ModelRadar title={collection} models={models} rarity={rarity} selected={value} icons={icons} pick
