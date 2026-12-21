@@ -32,6 +32,7 @@ import sales
 from config import tuning
 from fetchers import portals
 from models import Marketplace
+from strike.offer import CHANNEL, Offer
 
 log = logging.getLogger("PortalsFeed")
 
@@ -93,6 +94,22 @@ async def remember_addresses(redis, collection: str, lots, known: dict[str, str]
     await redis.expire(k, ADDR_TTL)
 
 
+async def strike_publish(redis, ev: dict, nft: dict, collection: str, lot, ts: float) -> None:
+    """Новый лот или новая цена → предложение для Strike (strike/offer.py) в Redis-канал.
+    Цена — РОВНО строкой из события: Portals покупает только по точной цене."""
+    raw = ev.get("amount")
+    if not raw or not nft.get("id"):
+        return
+    a = lot.attributes or {}
+    try:
+        await redis.publish(CHANNEL, Offer(
+            market="portals", lot_id=str(nft["id"]), price=str(raw), gift=lot.name, collection=collection,
+            model=a.get("Model"), backdrop=a.get("Backdrop"), symbol=a.get("Symbol"),
+            number=int(nft.get("external_collection_number") or 0) or None, listed_at=ts).dumps())
+    except Exception as e:
+        log.info(f"strike publish: {e!r}")
+
+
 async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | None:
     """Одно событие ленты → Redis. cols: id коллекции Portals → (наше имя, адрес коллекции).
     → что записали (put/sold/gone) или None — событие не про нас."""
@@ -113,6 +130,8 @@ async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | Non
         lot = portals.to_listing({**nft, "price": str(price) if price else None, "status": "listed"}, name, col_addr)
         if lot is None:
             return None
+        # Strike (21.12.2026): кассиру — сразу, до всей остальной записи: на счету каждая доля секунды
+        await strike_publish(redis, ev, nft, name, lot, ts)
         addr = await sticky(redis, name, lot.name, lot.nft_address)
         lot = replace(lot, uid=f"portals:{addr}", nft_address=addr, fetched_at=ts,
                       attributes={**lot.attributes, "listed_at": ts, "pt_feed": ts})

@@ -32,6 +32,15 @@ CREATE INDEX IF NOT EXISTS entries_status ON entries(kind, status);
 CREATE TABLE IF NOT EXISTS orphans (
   hash TEXT PRIMARY KEY, sender TEXT, amount INTEGER NOT NULL, comment TEXT, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS strikes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, collection TEXT NOT NULL,
+  models TEXT NOT NULL DEFAULT '[]', backdrops TEXT NOT NULL DEFAULT '[]', markets TEXT NOT NULL DEFAULT '["portals"]',
+  max_price INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, bought INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL, expires REAL, under_pct REAL);
+CREATE INDEX IF NOT EXISTS strikes_uid ON strikes(uid);
+CREATE TABLE IF NOT EXISTS shots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, strike_id INTEGER, uid INTEGER, market TEXT, lot_id TEXT, gift TEXT,
+  price INTEGER, listed_at REAL, seen_at REAL, fired_at REAL, done_at REAL, result TEXT, reason TEXT);
 """
 
 
@@ -46,6 +55,11 @@ class Ledger:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")              # деньги: запись на диск до ответа
         self.db.executescript(SCHEMA)
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(strikes)")}
+        if "expires" not in cols:                       # база, созданная до 21.12 (срок Strike)
+            self.db.execute("ALTER TABLE strikes ADD COLUMN expires REAL")
+        if "under_pct" not in cols:                     # правило «на N% ниже флора» (21.12)
+            self.db.execute("ALTER TABLE strikes ADD COLUMN under_pct REAL")
 
     # ── счёт и код пополнения ──
     def account(self, uid: int) -> dict:
@@ -156,3 +170,101 @@ class Ledger:
 
     def orphans(self) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT * FROM orphans ORDER BY created DESC LIMIT 50")]
+
+    # ── Strike (21.12.2026): заявки на автовыкуп и деньги под покупку ──
+    def strikes(self, uid: int | None = None, active_only: bool = False) -> list[dict]:
+        q, a = "SELECT * FROM strikes", []
+        cond = []
+        if uid is not None:
+            cond.append("uid=?")
+            a.append(uid)
+        if active_only:
+            cond.append("active=1 AND bought<qty AND (expires IS NULL OR expires>?)")
+            a.append(time.time())
+        if cond:
+            q += " WHERE " + " AND ".join(cond)
+        rows = self.db.execute(q + " ORDER BY id", a).fetchall()
+        return [{**dict(r), "models": json.loads(r["models"]), "backdrops": json.loads(r["backdrops"]),
+                 "markets": json.loads(r["markets"]), "active": bool(r["active"])} for r in rows]
+
+    def strike(self, strike_id: int) -> dict | None:
+        rows = [s for s in self.strikes() if s["id"] == strike_id]
+        return rows[0] if rows else None
+
+    def add_strike(self, uid: int, collection: str, max_price: int, qty: int = 1,
+                   models: list | None = None, backdrops: list | None = None, markets: list | None = None,
+                   expires: float | None = None, under_pct: float | None = None) -> int:
+        cur = self.db.execute(
+            "INSERT INTO strikes(uid, collection, models, backdrops, markets, max_price, qty, created, expires, under_pct) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (uid, collection, json.dumps(models or []), json.dumps(backdrops or []),
+             json.dumps(markets or ["portals"]), int(max_price), int(qty), time.time(), expires, under_pct))
+        return cur.lastrowid
+
+    def last_shots(self, uid: int, limit: int = 10) -> list[dict]:
+        rows = self.db.execute("SELECT gift, price, result, listed_at, seen_at, done_at FROM shots "
+                               "WHERE uid=? AND done_at IS NOT NULL ORDER BY id DESC LIMIT ?", (uid, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_strike_active(self, uid: int, strike_id: int, active: bool) -> bool:
+        cur = self.db.execute("UPDATE strikes SET active=? WHERE id=? AND uid=?", (int(active), strike_id, uid))
+        return cur.rowcount > 0
+
+    def reserve_buy(self, strike_id: int, uid: int, price: int, fee: int, gift: str, lot_id: str, market: str) -> int:
+        """Отложить с баланса цену + доставку под покупку (одной записью, pending). Strike ещё не
+        выбран до конца и денег хватает — id записи; иначе NotEnough. Всё — одной транзакцией."""
+        now = time.time()
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute("SELECT qty, bought, active FROM strikes WHERE id=?", (strike_id,)).fetchone()
+            busy = self.db.execute(
+                "SELECT COUNT(*) n FROM entries WHERE kind='buy' AND status='pending' AND meta LIKE ?",
+                (f'%"strike": {strike_id},%',)).fetchone()["n"]
+            if not row or not row["active"] or row["bought"] + busy >= row["qty"]:
+                raise NotEnough()
+            if self.balance(uid) < price + fee:
+                raise NotEnough()
+            cur = self.db.execute(
+                "INSERT INTO entries(uid, kind, amount, status, meta, created, updated) VALUES (?,?,?,?,?,?,?)",
+                (uid, "buy", -(price + fee), "pending",
+                 json.dumps({"strike": strike_id, "gift": gift, "lot": lot_id, "market": market,
+                             "price": price, "fee": fee}), now, now))
+            self.db.execute("COMMIT")
+            return cur.lastrowid
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def settle_buy(self, entry_id: int, ok: bool, **meta) -> None:
+        """Покупка прошла — запись done и Strike +1 куплено; нет — failed (деньги вернулись сами)."""
+        e = self.db.execute("SELECT meta FROM entries WHERE id=?", (entry_id,)).fetchone()
+        sid = json.loads(e["meta"])["strike"]
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.mark(entry_id, "done" if ok else "failed", **meta)
+            if ok:
+                self.db.execute("UPDATE strikes SET bought=bought+1 WHERE id=?", (sid,))
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def shot(self, **f) -> int:
+        cols = ",".join(f)
+        cur = self.db.execute(f"INSERT INTO shots({cols}) VALUES ({','.join('?' * len(f))})", list(f.values()))
+        return cur.lastrowid
+
+    def shot_done(self, shot_id: int, result: str, reason: str = "") -> None:
+        self.db.execute("UPDATE shots SET done_at=?, result=?, reason=? WHERE id=?", (time.time(), result, reason, shot_id))
+
+    def shots_stats(self, since: float) -> dict:
+        rows = self.db.execute("SELECT result, seen_at, listed_at, fired_at, done_at FROM shots WHERE fired_at>=?", (since,)).fetchall()
+        won = [r for r in rows if r["result"] == "bought"]
+        def avg(xs):
+            xs = [x for x in xs if x is not None and x >= 0]
+            return round(sum(xs) / len(xs), 2) if xs else None
+        return {"shots": len(rows), "bought": len(won),
+                "taken": sum(1 for r in rows if (r["result"] or "").startswith("taken")),
+                "see_s": avg([r["seen_at"] - r["listed_at"] for r in rows if r["listed_at"]]),
+                "react_s": avg([r["fired_at"] - r["seen_at"] for r in rows]),
+                "buy_s": avg([r["done_at"] - r["fired_at"] for r in rows if r["done_at"]])}

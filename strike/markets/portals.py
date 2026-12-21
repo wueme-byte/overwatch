@@ -1,0 +1,124 @@
+"""Strike на Portals (21.12.2026): покупка, доставка в Telegram, касса — через Partner API.
+
+Ключ КАССЫ (отдельный аккаунт, не тот, что читает ленту) — файл PORTALS_KEY_FILE в папке
+кассира, виден только контейнеру cashier. Запись по ключу включается в мини-аппе Portals и
+действует через 24 ч; без неё — 403 PARTNER_READ_ONLY.
+
+Скорость: одна долгоживущая сессия (keep-alive) — в момент покупки не тратим время на
+TLS-рукопожатие; keepwarm() раз в 25 с дёргает баланс, чтобы соединение не остыло.
+Docs: https://docs.portals.tg/ru/developers/api/
+"""
+import logging
+from decimal import Decimal, InvalidOperation
+
+import aiohttp
+
+from strike.markets.base import Delivery, Fill, Market
+
+log = logging.getLogger("strike.portals")
+
+BASE = "https://portal-market.com/partners"
+NANO = 10**9
+
+
+def _nano(v) -> int:
+    try:
+        return int(Decimal(str(v)) * NANO)
+    except (InvalidOperation, TypeError, ValueError):
+        return 0
+
+
+class PortalsError(Exception):
+    def __init__(self, status: int, code: str, text: str = ""):
+        super().__init__(f"{status} {code} {text}".strip())
+        self.status, self.code = status, code
+
+
+class Portals(Market):
+    name = "portals"
+
+    def __init__(self, key: str):
+        self.key = key
+        self.delivery_fee = 35 * NANO // 100        # 0.35 GRAM; точное — из /market/config (refresh_config)
+        self._s: aiohttp.ClientSession | None = None
+        self._wallet: str = ""
+
+    def session(self) -> aiohttp.ClientSession:
+        if self._s is None or self._s.closed:
+            self._s = aiohttp.ClientSession(
+                headers={"Authorization": f"partners {self.key}", "Accept": "application/json"},
+                connector=aiohttp.TCPConnector(keepalive_timeout=60, limit=8),
+                timeout=aiohttp.ClientTimeout(total=10))
+        return self._s
+
+    async def close(self) -> None:
+        if self._s and not self._s.closed:
+            await self._s.close()
+
+    async def _call(self, method: str, path: str, **kw) -> dict:
+        async with self.session().request(method, f"{BASE}{path}", **kw) as r:
+            data = await r.json(content_type=None) if r.content_length != 0 else {}
+            if r.status >= 400:
+                data = data or {}
+                raise PortalsError(r.status, str(data.get("code") or data.get("detail") or ""), str(data.get("message") or ""))
+            return data or {}
+
+    # ── покупка ──
+    async def buy(self, lot_id: str, price: str) -> Fill:
+        try:
+            d = await self._call("POST", "/nfts", json={"nft_details": [{"id": lot_id, "price": price}]})
+        except PortalsError as e:
+            return Fill(False, f"error: {e}")
+        except Exception as e:
+            return Fill(False, f"error: {type(e).__name__}: {e}")
+        res = (d.get("purchase_results") or [{}])[0]
+        if res.get("status") == "success" or int(d.get("total_purchased") or 0) > 0:
+            return Fill(True, gift_id=str(res.get("id") or res.get("nft_id") or lot_id),
+                        spent=_nano(d.get("total_spent") or price))
+        reason = str(res.get("reason") or "")
+        low = reason.lower()
+        if d.get("updated_nfts") or "price" in low:
+            return Fill(False, "price_changed")
+        if "balance" in low or "fund" in low:
+            return Fill(False, "no_funds")
+        return Fill(False, f"taken: {reason}" if reason else "taken")
+
+    # ── доставка в Telegram ──
+    async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery:
+        try:
+            d = await self._call("POST", "/nfts/withdraw", json={"gift_ids": [gift_id], "recipient_id": int(tg_user_id)})
+        except PortalsError as e:
+            return Delivery(False, reason=str(e))
+        except Exception as e:
+            return Delivery(False, reason=f"{type(e).__name__}: {e}")
+        ids = d.get("withdrawals_ids") or []
+        return Delivery(True, ref=str(ids[0]) if ids else "", hold_until=str(d.get("hold_until") or ""))
+
+    # ── касса ──
+    async def balance(self) -> int:
+        d = await self._call("GET", "/users/wallets/")
+        return _nano(d.get("balance"))
+
+    async def frozen(self) -> int:
+        d = await self._call("GET", "/users/wallets/")
+        return _nano(d.get("frozen_funds"))
+
+    async def refresh_config(self) -> None:
+        d = await self._call("GET", "/market/config")
+        self._wallet = str(d.get("deposit_wallet") or "")
+        fee = _nano(d.get("withdrawal_fee"))
+        if fee > 0:
+            self.delivery_fee = fee
+
+    async def deposit_target(self) -> tuple[str, str]:
+        """Куда и с каким комментарием перевести GRAM, чтобы пополнить кассу Portals."""
+        if not self._wallet:
+            await self.refresh_config()
+        d = await self._call("POST", "/deposits")
+        return self._wallet, str(d["id"])
+
+    async def keepwarm(self) -> None:
+        try:
+            await self.balance()
+        except Exception as e:
+            log.info("keepwarm: %s", e)

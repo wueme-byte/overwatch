@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import '@fontsource/chakra-petch/latin-700.css'
@@ -18,6 +18,9 @@ import QuietHours from './QuietHours'
 import { FAILED, notify } from '../../lib/notify'
 import { loadPref, savePref } from '../../lib/cloudPrefs'
 import { trackVisit } from '../../api/visit'
+import { strikeList } from '../../api/strike'
+// Strike (21.12): экран грузится отдельным куском, только когда его открыли
+const StrikeScreen = lazy(() => import('./StrikeScreen'))
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -55,6 +58,14 @@ export default function Equipment() {
   const [selected, setSelected] = useState(null)
   const [configuring, setConfiguring] = useState(null)
   const [toast, setToast] = useState('')
+  // Strike — только тем, кому открыт Vault (сервер отвечает 403 остальным): null — не знаем/закрыт
+  const [strike, setStrike] = useState(null)
+  const [strikeOpen, setStrikeOpen] = useState(false)
+  const loadStrike = () => strikeList().then(d => {
+    const now = Date.now()
+    setStrike({ ...d, armed: d.strikes.filter(x => x.active && x.bought < x.qty && !(x.expires && x.expires * 1000 < now)).length })
+  })
+  useEffect(() => { loadStrike().catch(() => setStrike(null)) }, [])
   // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
   // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
   const [watchItems, setWatchItems] = useState(null)
@@ -208,6 +219,20 @@ export default function Equipment() {
           <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
         </button>
 
+        {/* Strike — автовыкуп с баланса Vault (21.12): фиолетовый, с молнией */}
+        {strike && (
+          <button className="stk-entry" onClick={() => setStrikeOpen(true)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#a78bfa" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
+            <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <b style={{ fontSize: 14, letterSpacing: '.08em' }}>STRIKE</b>
+              <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)' }}>
+                {strike.armed || 'No'} armed · buys the second it’s listed
+              </span>
+            </span>
+            <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
+          </button>
+        )}
+
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         {!empty && <Watches items={watchItems} setItems={setWatchItems} max={watchMax} />}
 
@@ -254,6 +279,11 @@ export default function Equipment() {
           }} />
       )}
       {toast && <div className="eq-toast" role="status">{toast}</div>}
+      {strikeOpen && (
+        <Suspense fallback={null}>
+          <StrikeScreen onClose={() => { setStrikeOpen(false); loadStrike().catch(() => {}) }} />
+        </Suspense>
+      )}
     </div>
   )
 }

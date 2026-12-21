@@ -1,0 +1,33 @@
+"""Площадка для Strike — что умеет любой модуль покупки (21.12.2026).
+
+Portals — strike/markets/portals.py. MRKT и Telegram добавляются так же: класс с этими
+методами + регистрация в MARKETS кассира. Остальное (книга, резерв денег, учёт выстрелов,
+доставка, касса) от площадки не зависит.
+"""
+from dataclasses import dataclass
+
+
+@dataclass
+class Fill:
+    ok: bool
+    reason: str = ""          # почему нет: 'taken' (перехватили), 'price_changed', 'no_funds', 'error: …'
+    gift_id: str = ""         # что купили — по нему доставляем
+    spent: int = 0            # нано-GRAM, сколько списала площадка
+
+
+@dataclass
+class Delivery:
+    ok: bool
+    ref: str = ""             # номер вывода у площадки
+    hold_until: str = ""      # площадка придержала (новый получатель) — до этого времени
+    reason: str = ""
+
+
+class Market:
+    name = "base"
+    delivery_fee: int = 0     # нано-GRAM: доставка подарка в Telegram (платит покупатель)
+
+    async def buy(self, lot_id: str, price: str) -> Fill: ...
+    async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery: ...
+    async def balance(self) -> int: ...                       # свободные деньги на кассе площадки
+    async def deposit_target(self) -> tuple[str, str]: ...    # (адрес, комментарий) — пополнить кассу

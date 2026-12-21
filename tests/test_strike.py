@@ -1,0 +1,235 @@
+"""Strike: книга, движок (покупка, перехват, очередь, деньги, повтор), касса площадки, сверка."""
+import asyncio
+import functools
+import json
+import time
+
+import pytest
+
+from strike.book import Book, Strike
+from strike.engine import Engine
+from strike.markets.base import Delivery, Fill, Market
+from strike.offer import Offer
+from vault.cashier import Cashier
+from vault.ledger import Ledger, NANO
+
+
+def sync(fn):
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        return asyncio.run(fn(*a, **kw))
+    return wrapper
+
+
+def offer(price="10", model="Protein", backdrop="Cappuccino", lot="L1", col="Hoarse Horses", market="portals"):
+    return Offer(market=market, lot_id=lot, price=price, gift="Hoarse Horse #1", collection=col,
+                 model=model, backdrop=backdrop, listed_at=time.time() - 3)
+
+
+class FakeMarket(Market):
+    name = "portals"
+
+    def __init__(self, ok=True, reason="taken"):
+        self.delivery_fee = 35 * NANO // 100
+        self.ok, self.reason = ok, reason
+        self.bought, self.delivered, self.bal, self.deposits = [], [], 0, 0
+
+    async def buy(self, lot_id, price):
+        self.bought.append((lot_id, price))
+        return Fill(True, gift_id="G-" + lot_id, spent=int(float(price) * NANO)) if self.ok else Fill(False, self.reason)
+
+    async def deliver(self, gift_id, uid):
+        self.delivered.append((gift_id, uid))
+        return Delivery(True, ref="W1")
+
+    async def balance(self):
+        return self.bal
+
+    async def frozen(self):
+        return 0
+
+    async def deposit_target(self):
+        self.deposits += 1
+        return ("UQportals", f"dep-{self.deposits}")
+
+
+@pytest.fixture
+def env(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    m = FakeMarket()
+    said = []
+
+    async def tell(uid, text):
+        said.append((uid, text))
+
+    async def alarm(*a, **k):
+        said.append(("alarm", a[1] if len(a) > 1 else ""))
+    eng = Engine(led, {"portals": m}, tell, alarm, lambda: False)
+    return led, m, eng, said
+
+
+def fund(led, uid, grams):
+    led.credit_deposit(f"d{uid}-{grams}-{time.time()}", led.account(uid)["code"], int(grams * NANO), "UQx")
+
+
+# ── книга ──
+def test_book_filters_and_queue():
+    b = Book()
+    b.load([Strike(2, 7, "Hoarse Horses", 12 * NANO, created=2.0),
+            Strike(1, 8, "hoarse horses", 12 * NANO, models=["protein"], created=1.0),
+            Strike(3, 9, "Hoarse Horses", 5 * NANO, created=0.5),
+            Strike(4, 9, "Hoarse Horses", 50 * NANO, backdrops=["Black"], created=0.1)])
+    assert [s.id for s in b.match(offer("10"))] == [1, 2]         # дешевле 10 и не тот фон — мимо; очередь по времени
+    assert [s.id for s in b.match(offer("10", model="Other"))] == [2]
+    assert b.match(offer("10", col="Plush Pepes")) == []
+    assert b.match(offer("10", market="mrkt")) == []
+
+
+# ── движок ──
+@sync
+async def test_buys_delivers_and_charges(env):
+    led, m, eng, said = env
+    fund(led, 1, 20)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=1)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) == "bought"
+    assert m.bought == [("L1", "10")] and m.delivered == [("G-L1", 1)]
+    assert led.balance(1) == 20 * NANO - 10 * NANO - m.delivery_fee
+    assert led.strikes(1)[0]["bought"] == 1
+    assert eng.book.match(offer("9", lot="L2")) == []              # куплено сколько просили — Strike молчит
+    assert "BOUGHT" in said[-1][1]
+    assert led.shots_stats(0)["bought"] == 1
+
+
+@sync
+async def test_taken_returns_money(env):
+    led, m, eng, _ = env
+    m.ok = False
+    fund(led, 1, 20)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    eng.reload()
+    assert (await eng.on_offer(offer("10"))).startswith("taken")
+    assert led.balance(1) == 20 * NANO
+    assert led.strikes(1)[0]["bought"] == 0
+    assert led.shots_stats(0)["taken"] == 1
+
+
+@sync
+async def test_not_enough_money_goes_to_next_in_queue(env):
+    led, m, eng, _ = env
+    fund(led, 1, 5)                                                 # первому не хватает
+    fund(led, 2, 50)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    await asyncio.sleep(0.01)
+    led.add_strike(2, "Hoarse Horses", 12 * NANO)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) == "bought"
+    assert m.delivered == [("G-L1", 2)]
+    assert led.balance(1) == 5 * NANO
+
+
+@sync
+async def test_same_lot_same_price_once(env):
+    led, m, eng, _ = env
+    m.ok = False
+    fund(led, 1, 50)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=3)
+    eng.reload()
+    await eng.on_offer(offer("10"))
+    await eng.on_offer(offer("10"))                                 # listing и price_update об одном
+    assert len(m.bought) == 1
+    await eng.on_offer(offer("9.5"))                                # новая цена — новый выстрел
+    assert len(m.bought) == 2
+
+
+@sync
+async def test_halted_does_nothing(env):
+    led, m, eng, _ = env
+    eng.halted = lambda: True
+    fund(led, 1, 50)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) is None and m.bought == []
+
+
+def test_need_is_capped_by_balance(env):
+    led, m, eng, _ = env
+    fund(led, 1, 15)
+    fund(led, 2, 1000)
+    led.add_strike(1, "Hoarse Horses", 10 * NANO, qty=3)           # хотел бы 3×10.35, есть 15
+    led.add_strike(2, "Plush Pepes", 100 * NANO, qty=2)            # 2×100.35
+    eng.reload()
+    assert eng.need("portals") == 15 * NANO + 2 * (100 * NANO + m.delivery_fee)
+
+
+# ── кассир: довоз на кассу площадки и сверка ──
+class FakeChain:
+    address = "UQtreasury"
+
+    def __init__(self):
+        self.bal, self.seq, self.sent = 500 * NANO, 1, []
+
+    async def balance(self):
+        return self.bal
+
+    async def seqno(self):
+        return self.seq
+
+    async def send(self, to, amount, comment, seqno, valid_until):
+        self.sent.append((to, amount, comment))
+
+
+@sync
+async def test_cashier_funds_market_from_treasury(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    ch, m = FakeChain(), FakeMarket()
+    c = Cashier(led, ch, markets={"portals": m})
+    fund(led, 1, 100)
+    led.add_strike(1, "Hoarse Horses", 20 * NANO, qty=2)
+    c.engine.reload()
+    m.bal = 10 * NANO
+    await c.pay()
+    need = 2 * (20 * NANO + m.delivery_fee)
+    assert ch.sent == [("UQportals", need - 10 * NANO + NANO, "dep-1")]
+    assert c.transit() == need - 10 * NANO + NANO
+    await c.pay()                                                   # пока не подтверждён — второй не шлём
+    assert len(ch.sent) == 1
+    ch.seq = 2
+    await c.pay()
+    assert json.loads(led.get_state("fund"))["status"] == "done"
+
+
+@sync
+async def test_check_counts_market_cash(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    ch, m = FakeChain(), FakeMarket()
+    c = Cashier(led, ch, markets={"portals": m})
+    fund(led, 1, 100)
+    ch.bal, m.bal = 60 * NANO, 40 * NANO                            # 60 в казне + 40 на кассе = 100
+    await c.check()
+    assert not c.halted()
+    m.bal = 30 * NANO
+    await c.check()
+    assert c.halted()
+
+
+@sync
+async def test_expired_strike_does_not_fire(env):
+    led, m, eng, _ = env
+    fund(led, 1, 50)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO, expires=time.time() - 1)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) is None and m.bought == []
+    assert led.strikes(1, active_only=True) == []
+
+
+@sync
+async def test_below_floor_rule(env):
+    led, _m, eng, _ = env
+    fund(led, 1, 500)
+    led.add_strike(1, "Hoarse Horses", 1000 * NANO, under_pct=10)   # max_price большой — решает флор
+    eng.reload()
+    assert await eng.on_offer(offer("95")) is None                  # флора нет — не стреляем
+    eng.floors = {"hoarse horses": 100 * NANO}
+    assert await eng.on_offer(offer("91", lot="L2")) is None        # всего −9%
+    assert await eng.on_offer(offer("90", lot="L3")) == "bought"    # −10%

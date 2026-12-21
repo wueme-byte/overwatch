@@ -1,0 +1,134 @@
+"""Движок Strike (21.12.2026) — живёт в кассире: от предложения до подарка в Telegram.
+
+  offer (Redis-канал strike:offers) → book.match → резерв денег (ledger.reserve_buy, атомарно)
+  → market.buy → да: учёт, доставка в Telegram, сообщение; нет: деньги вернулись сами.
+
+Один лот покупаем один раз: подошло несколько Strike — первый в очереди (кто поставил раньше);
+не хватило денег у него — следующий. Повтор того же лота с той же ценой (лента шлёт его
+и как listing, и как price_update) — пропускаем.
+
+Касса площадки: покупать мгновенно можно только с денег, которые уже лежат у площадки.
+need() — сколько нужно включённым Strike (по каждому человеку — не больше его баланса);
+не хватает — кассир довозит из казны (без потолка, решение владельца 21.12).
+
+КПД: каждый выстрел — в ledger.shots (когда лот появился, когда увидели, когда купили, итог).
+"""
+import asyncio
+import logging
+import time
+
+from strike.book import Book, Strike
+from strike.markets.base import Market
+from strike.offer import Offer
+from vault.ledger import Ledger, NotEnough, NANO
+
+log = logging.getLogger("strike.engine")
+
+SEEN_TTL = 120          # с — тот же лот по той же цене не стреляем повторно
+
+
+def to_strike(row: dict) -> Strike:
+    return Strike(id=row["id"], uid=row["uid"], collection=row["collection"], max_price=row["max_price"],
+                  qty=row["qty"], bought=row["bought"], models=row["models"], backdrops=row["backdrops"],
+                  markets=row["markets"], active=row["active"], created=row["created"], expires=row.get("expires"),
+                  under_pct=row.get("under_pct"))
+
+
+class Engine:
+    def __init__(self, led: Ledger, markets: dict[str, Market], tell, alarm, halted):
+        self.led, self.markets = led, markets
+        self.tell, self.alarm, self.halted = tell, alarm, halted
+        self.book = Book()
+        self._seen: dict[tuple, float] = {}
+        self._busy: set[str] = set()            # лоты, по которым сейчас идёт покупка
+        self.floors: dict[str, int] = {}         # флор коллекций (нано) — для правила «ниже флора»
+        self.reload()
+
+    def reload(self) -> None:
+        self.book.load([to_strike(r) for r in self.led.strikes(active_only=True)])
+
+    # ── предложение ──
+    async def on_offer(self, o: Offer) -> str | None:
+        """→ 'bought' / 'taken…' / None (не подошло). Возвращает итог для тестов и логов."""
+        if self.halted() or o.market not in self.markets:
+            return None
+        cands = self.book.match(o, self.floors)
+        if not cands:
+            return None
+        key, now = (o.market, o.lot_id, o.price), time.time()
+        if now - self._seen.get(key, 0) < SEEN_TTL or o.lot_id in self._busy:
+            return None
+        self._seen[key] = now
+        if len(self._seen) > 5000:
+            self._seen = {k: t for k, t in self._seen.items() if now - t < SEEN_TTL}
+        m = self.markets[o.market]
+        for s in cands:
+            try:
+                entry = self.led.reserve_buy(s.id, s.uid, o.price_nano, m.delivery_fee, o.gift, o.lot_id, o.market)
+            except NotEnough:
+                continue
+            self._busy.add(o.lot_id)
+            try:
+                return await self._fire(s, o, m, entry)
+            finally:
+                self._busy.discard(o.lot_id)
+        return None
+
+    async def _fire(self, s: Strike, o: Offer, m: Market, entry: int) -> str:
+        fired = time.time()
+        shot = self.led.shot(strike_id=s.id, uid=s.uid, market=o.market, lot_id=o.lot_id, gift=o.gift,
+                             price=o.price_nano, listed_at=o.listed_at or None, seen_at=o.seen_at, fired_at=fired)
+        fill = await m.buy(o.lot_id, o.price)
+        if not fill.ok:
+            self.led.settle_buy(entry, False, reason=fill.reason)
+            self.led.shot_done(shot, fill.reason.split(":")[0], fill.reason)
+            log.info("strike #%s %s %s — %s", s.id, o.gift, o.price, fill.reason)
+            if fill.reason == "no_funds":
+                await self.alarm(f"nofunds:{o.market}", f"касса {o.market} пуста — Strike не купил {o.gift} за {o.price}")
+            return fill.reason
+        self.led.settle_buy(entry, True, gift_id=fill.gift_id, spent=fill.spent)
+        self.led.shot_done(shot, "bought")
+        s.bought += 1
+        self.book.put(s)
+        took = time.time() - (o.listed_at or o.seen_at)
+        log.info("strike #%s BOUGHT %s for %s in %.2fs (seen→bought %.2fs)", s.id, o.gift, o.price, took, time.time() - o.seen_at)
+        d = await m.deliver(fill.gift_id, s.uid)
+        self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason)
+        if not d.ok:
+            await self.alarm(f"deliver:{entry}", f"куплен {o.gift}, но не доставлен человеку {s.uid}: {d.reason}", 0)
+        price = o.price_nano / NANO
+        left = f" · {s.left} left" if s.left else " · done"
+        await self.tell(s.uid, f"⚡ STRIKE · BOUGHT\n{o.gift}\n{o.model or ''} · {o.backdrop or ''}\n"
+                               f"Paid {price:,.2f} + {m.delivery_fee / NANO:.2f} delivery{left}\n"
+                               f"{'On its way to your Telegram' if d.ok else 'Delivery is being sorted out'}")
+        return "bought"
+
+    # ── касса площадки ──
+    def need(self, market: str) -> int:
+        """Сколько должно лежать у площадки под включённые Strike: по каждому человеку —
+        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса."""
+        fee = self.markets[market].delivery_fee
+        per_user: dict[int, int] = {}
+        for s in self.book.all():
+            if market in s.markets and s.left > 0:
+                per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
+        return sum(min(v, max(0, self.led.balance(uid))) for uid, v in per_user.items())
+
+    async def floors_loop(self, redis) -> None:
+        """Флоры коллекций из Redis (nft:floor — их же показывает Search), раз в 30 с."""
+        from decimal import Decimal
+        while True:
+            try:
+                raw = await redis.hgetall("nft:floor") or {}
+                self.floors = {k.strip().lower(): int(Decimal(v) * NANO) for k, v in raw.items() if v}
+            except Exception as e:
+                log.info("floors: %s", e)
+            await asyncio.sleep(30)
+
+    async def keepwarm_loop(self) -> None:
+        while True:
+            for m in self.markets.values():
+                warm = getattr(m, "keepwarm", None)
+                if warm:
+                    await warm()
+            await asyncio.sleep(25)

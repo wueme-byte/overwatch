@@ -9,6 +9,7 @@
 """
 import asyncio
 import hmac
+import json
 import logging
 import os
 import time
@@ -18,6 +19,7 @@ from aiohttp import web
 
 from vault.chain import Chain, comment_payload, friendly, same_address, VALID_FOR
 from vault.ledger import Ledger, NotEnough, NANO
+from strike.offer import CHANNEL, Offer
 
 log = logging.getLogger("vault.cashier")
 
@@ -30,13 +32,23 @@ MAX_WITHDRAW = int(float(os.getenv("VAULT_MAX_WITHDRAW", "50")) * NANO)   # за
 # Комиссию 0.01 платит сам человек, она уже в казне — так что хватает и малого запаса.
 RESERVE = NANO * 15 // 1000             # 0.015 GRAM
 SCAN_EVERY, PAY_EVERY, CHECK_EVERY = 10, 5, 600
+FUND_MIN = NANO // 2                    # довоз на кассу площадки — от 0.5 GRAM (мелочь не гоняем)
+FUND_PAD = NANO                         # +1 GRAM сверху: следующий выстрел не ждёт довоза
+TRANSIT_S = 600                         # с — довоз «в пути», пока площадка не зачислит (для сверки)
 
 
 class Cashier:
-    def __init__(self, ledger: Ledger, chain: Chain, bot_token: str = "", owner: int = 0, secret: str = ""):
+    def __init__(self, ledger: Ledger, chain: Chain, bot_token: str = "", owner: int = 0, secret: str = "",
+                 markets: dict | None = None):
         self.led, self.chain = ledger, chain
         self.bot_token, self.owner, self.secret = bot_token, owner, secret
         self._said: dict[str, float] = {}         # о чём уже писали владельцу (не спамить)
+        self.markets = markets or {}              # Strike: площадки с ключом кассы (strike/markets)
+        self.engine = None
+        self._tasks: set = set()                  # выстрелы в работе (ссылки держим, чтобы их не собрал GC)
+        if self.markets:
+            from strike.engine import Engine
+            self.engine = Engine(ledger, self.markets, self.tell, self.alarm, self.halted)
 
     # ── сообщения ──
     async def tell(self, chat: int, text: str) -> None:
@@ -77,14 +89,21 @@ class Cashier:
 
     # ── выводы ──
     async def pay(self) -> None:
+        """Всё, что уходит из казны, — строго по одному (один seqno): выводы людям, потом довоз
+        на кассы площадок (Strike)."""
         w = self.led.in_flight()
         if w:
             await self._confirm(w)
+            return
+        f = self._fund_state()
+        if f and f.get("status") == "sent":
+            await self._confirm_fund(f)
             return
         if self.halted():
             return
         w = self.led.next_withdraw()
         if not w:
+            await self.fund()
             return
         payout, to = w["meta"]["payout"], w["meta"]["to"]
         if await self.chain.balance() < payout + RESERVE:
@@ -113,12 +132,94 @@ class Cashier:
             log.warning("withdraw #%s expired — refunded", w["id"])
             await self.alarm(f"exp:{w['id']}", f"вывод #{w['id']} не прошёл, деньги вернулись человеку", 0)
 
+    # ── довоз на кассы площадок (Strike) ──
+    def _fund_state(self) -> dict | None:
+        raw = self.led.get_state("fund")
+        return json.loads(raw) if raw else None
+
+    def transit(self) -> int:
+        """Довоз, отправленный из казны, который площадка, возможно, ещё не зачислила."""
+        f = self._fund_state()
+        if not f or f.get("status") == "failed":
+            return 0
+        if f.get("status") == "sent" or time.time() - f.get("done_at", 0) < TRANSIT_S:
+            return int(f["amount"])
+        return 0
+
+    async def fund(self) -> None:
+        if not self.engine:
+            return
+        for name, m in self.markets.items():
+            need = self.engine.need(name)
+            if need <= 0:
+                continue
+            have = await m.balance() + self.transit()
+            short = need - have
+            if short < FUND_MIN:
+                continue
+            amount = short + FUND_PAD
+            free = await self.chain.balance() - RESERVE
+            if free < FUND_MIN:
+                await self.alarm(f"fundlow:{name}", f"в казне нет денег довезти на кассу {name} ({short / NANO:,.2f} GRAM)")
+                return
+            amount = min(amount, free)
+            to, memo = await m.deposit_target()
+            seqno = await self.chain.seqno()
+            valid_until = int(time.time()) + VALID_FOR
+            self.led.set_state("fund", json.dumps({"market": name, "to": to, "memo": memo, "amount": amount,
+                                                   "seqno": seqno, "valid_until": valid_until, "at": time.time(),
+                                                   "status": "sent"}))
+            log.info("fund %s +%.2f GRAM (need %.2f, have %.2f)", name, amount / NANO, need / NANO, have / NANO)
+            try:
+                await self.chain.send(to, amount, memo, seqno, valid_until)
+            except Exception as e:
+                log.warning("fund send: %s", e)
+            return                                  # один перевод за раз
+
+    async def _confirm_fund(self, f: dict) -> None:
+        if await self.chain.seqno() > f["seqno"]:
+            f.update(status="done", done_at=time.time())
+            log.info("fund %s done", f["market"])
+        elif time.time() > f["valid_until"] + 30:
+            f.update(status="failed")
+            log.warning("fund %s expired", f["market"])
+        else:
+            return
+        self.led.set_state("fund", json.dumps(f))
+
     # ── сверка ──
     async def check(self) -> None:
-        have, owe = await self.chain.balance(), self.led.total()
+        """Казна + кассы площадок + довоз в пути ≥ сколько должны людям. Нет — стоп всего."""
+        have = await self.chain.balance() + self.transit()
+        for m in self.markets.values():
+            have += await m.balance() + await m.frozen()
+        owe = self.led.total()
         if have + NANO // 100 < owe:
             self.led.set_state("halt", "1")
-            await self.alarm("short", f"СТОП: в казне {have / NANO:,.2f}, должны людям {owe / NANO:,.2f} GRAM. Выводы остановлены.", 0)
+            await self.alarm("short", f"СТОП: в казне и на кассах {have / NANO:,.2f}, должны людям {owe / NANO:,.2f} GRAM. Выводы и Strike остановлены.", 0)
+
+    # ── Strike: предложения из лент площадок (Redis-канал) ──
+    async def listen(self, redis) -> None:
+        while True:
+            try:
+                ps = redis.pubsub()
+                await ps.subscribe(CHANNEL)
+                async for msg in ps.listen():
+                    if msg.get("type") != "message":
+                        continue
+                    try:
+                        o = Offer.loads(msg["data"])
+                    except Exception:
+                        continue
+                    if self.engine:
+                        t = asyncio.create_task(self.engine.on_offer(o))   # не ждём покупку — следующий лот сразу
+                        self._tasks.add(t)
+                        t.add_done_callback(self._tasks.discard)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning("listen: %s", e)
+                await asyncio.sleep(2)
 
     # ── внутренний HTTP для api ──
     def view(self, uid: int) -> dict:
@@ -163,8 +264,50 @@ class Cashier:
                 return web.json_response({"error": "not_enough"}, status=400)
             return web.json_response(self.view(uid))
 
+        def strike_view(uid: int) -> dict:
+            return {"strikes": self.led.strikes(uid), "shots": self.led.last_shots(uid), "balance": self.led.balance(uid),
+                    "delivery_fee": next(iter(self.markets.values())).delivery_fee if self.markets else 0,
+                    "markets": list(self.markets), "paused": self.halted()}
+
+        async def strikes(req):
+            b = await req.json()
+            return web.json_response(strike_view(int(b["uid"])))
+
+        async def strike_add(req):
+            b = await req.json()
+            uid = int(b["uid"])
+            if not self.engine:
+                return web.json_response({"error": "offline"}, status=503)
+            markets = [m for m in (b.get("markets") or list(self.markets)) if m in self.markets]
+            if not markets or not str(b.get("collection") or "").strip():
+                return web.json_response({"error": "bad"}, status=400)
+            max_price, qty = int(b["max_price"]), int(b.get("qty") or 1)
+            if not (NANO // 10 <= max_price <= 1_000_000 * NANO) or not 1 <= qty <= 100:
+                return web.json_response({"error": "amount"}, status=400)
+            if len(self.led.strikes(uid, active_only=True)) >= 10:
+                return web.json_response({"error": "limit"}, status=400)
+            hours = float(b.get("hours") or 0)                 # срок работы; 0 — пока не выключат
+            expires = time.time() + hours * 3600 if 0 < hours <= 24 * 30 else None
+            under = float(b.get("under_pct") or 0)            # «на N% ниже флора»; 0 — только max_price
+            under = under if 0 < under < 90 else None
+            sid = self.led.add_strike(uid, str(b["collection"]).strip(), max_price, qty,
+                                      b.get("models") or [], b.get("backdrops") or [], markets, expires, under)
+            self.engine.reload()
+            return web.json_response({**strike_view(uid), "id": sid})
+
+        async def strike_active(req):
+            b = await req.json()
+            uid = int(b["uid"])
+            if not self.led.set_strike_active(uid, int(b["id"]), bool(b["active"])):
+                return web.json_response({"error": "not_found"}, status=404)
+            if self.engine:
+                self.engine.reload()
+            return web.json_response(strike_view(uid))
+
         app = web.Application(middlewares=[guard], client_max_size=16 * 1024)
-        app.add_routes([web.post("/account", account), web.post("/wallet", wallet), web.post("/withdraw", withdraw)])
+        app.add_routes([web.post("/account", account), web.post("/wallet", wallet), web.post("/withdraw", withdraw),
+                        web.post("/strikes", strikes), web.post("/strike/add", strike_add),
+                        web.post("/strike/active", strike_active)])
         return app
 
     async def loop(self, fn, every: int) -> None:
@@ -186,12 +329,25 @@ async def main() -> None:
     del mnemonic
     await chain.start()
     led = Ledger(os.getenv("VAULT_DB", "/vault/vault.db"))
-    c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""))
-    log.info("treasury %s", chain.address)
+    # Strike: площадка подключается, если в папке кассира лежит ключ её кассы
+    markets = {}
+    pt_key = os.getenv("PORTALS_KEY_FILE", "/vault/portals.key")
+    if os.path.exists(pt_key):
+        from strike.markets.portals import Portals
+        with open(pt_key) as f:
+            markets["portals"] = Portals(f.read().strip())
+    c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""),
+                markets)
+    log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
     runner = web.AppRunner(c.app())
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
-    await asyncio.gather(c.loop(c.scan, SCAN_EVERY), c.loop(c.pay, PAY_EVERY), c.loop(c.check, CHECK_EVERY))
+    jobs = [c.loop(c.scan, SCAN_EVERY), c.loop(c.pay, PAY_EVERY), c.loop(c.check, CHECK_EVERY)]
+    if c.engine:
+        import redis.asyncio as aioredis
+        r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
+        jobs += [c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
+    await asyncio.gather(*jobs)
 
 
 if __name__ == "__main__":

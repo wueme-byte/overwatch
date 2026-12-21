@@ -75,6 +75,10 @@ services:
     build: .
     command: python -m vault.cashier
     profiles: ["vault"]
+    # Strike: ключ кассы Portals — файл portals.key в той же папке (только здесь); предложения
+    # лотов приходят из ленты через Redis (канал strike:offers)
+    depends_on:
+      - redis
     volumes:
       - ${VAULT_DIR:-./vault-data}:/vault
     env_file: .env
