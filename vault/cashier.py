@@ -34,6 +34,7 @@ RESERVE = NANO * 15 // 1000             # 0.015 GRAM
 SCAN_EVERY, PAY_EVERY, CHECK_EVERY = 10, 5, 600
 FUND_MIN = NANO // 2                    # довоз на кассу площадки — от 0.5 GRAM (мелочь не гоняем)
 FUND_PAD = NANO                         # +1 GRAM сверху: следующий выстрел не ждёт довоза
+FAILS_ALARM = 3                         # сбоев подряд, после которых пишем владельцу
 TRANSIT_S = 600                         # с — довоз «в пути», пока площадка не зачислит (для сверки)
 
 
@@ -311,12 +312,19 @@ class Cashier:
         return app
 
     async def loop(self, fn, every: int) -> None:
+        """21.12: разовый сетевой сбой (toncenter закрыл соединение — «Cannot write to closing
+        transport») следующий проход сам исправляет — владельцу пишем, только если не прошло
+        FAILS_ALARM раз подряд."""
+        fails = 0
         while True:
             try:
                 await fn()
+                fails = 0
             except Exception as e:
-                log.warning("%s: %s", fn.__name__, e)
-                await self.alarm(f"err:{fn.__name__}", f"ошибка {fn.__name__}: {str(e)[:200]}")
+                fails += 1
+                log.warning("%s: %s (подряд %d)", fn.__name__, e, fails)
+                if fails >= FAILS_ALARM:
+                    await self.alarm(f"err:{fn.__name__}", f"ошибка {fn.__name__} {fails} раз подряд: {str(e)[:200]}")
             await asyncio.sleep(every)
 
 

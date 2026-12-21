@@ -156,3 +156,31 @@ async def test_whole_balance_can_leave(setup):
     ch.bal = 1_008_917_993
     await c.pay()
     assert ch.sent == [(ME, NANO - WITHDRAW_FEE, 3)]
+
+
+@sync
+async def test_one_network_hiccup_is_not_alarmed(setup):
+    """21.12: разовый «Cannot write to closing transport» — без сообщения владельцу; три подряд — с ним."""
+    _led, _ch, c = setup
+    said, calls = [], {"n": 0}
+
+    async def alarm(key, text, every=3600):
+        said.append(text)
+    c.alarm = alarm
+
+    async def flaky():
+        calls["n"] += 1
+        if calls["n"] in (1, 3, 4, 5):
+            raise ConnectionError("Cannot write to closing transport")
+        if calls["n"] == 6:
+            raise asyncio.CancelledError
+    flaky.__name__ = "scan"
+    import vault.cashier as vc
+    real_sleep = vc.asyncio.sleep
+    vc.asyncio.sleep = lambda s: real_sleep(0)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await c.loop(flaky, 10)
+    finally:
+        vc.asyncio.sleep = real_sleep
+    assert len(said) == 1 and "3 раз подряд" in said[0]
