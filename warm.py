@@ -22,11 +22,12 @@ import logging
 import time
 
 import net
+from config import tuning   # «ручки» — в одном месте (п.10)
 log = logging.getLogger("Warm")
 
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
 WARM_COLLECTIONS = NEW_COLLECTIONS
-WARM_EVERY = 20 * 60
+WARM_EVERY = tuning.WARM_EVERY
 HQ_SEEN_KEY = "hq:seen"           # = hq.SEEN_KEY (не импортируем hq, чтобы не тянуть Telegram)
 HQ_OLD_KEY = "hq:collections"     # прежний общий set (до 13.12.2026) — переносится один раз
 HQ_KEEP = 7 * 86400               # Portfolio не открывали неделю — коллекцию не греем

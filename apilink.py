@@ -24,7 +24,9 @@ from orchestrator import deserialize_listing
 
 API_URL = os.getenv("API_INTERNAL_URL", "http://api:8001")
 HEADER = "X-Internal-Token"
-LOAD_TIMEOUT = 120      # с — загрузка крупной коллекции (Fragment через прокси до 30 с) + очередь
+# с — большая коллекция ждёт лимит GetGems до 19 мин (замер 21.12.2026). Было 120: слежка сдавалась и
+# писала «копия упала», хотя загрузка в API шла дальше и сохранялась
+LOAD_TIMEOUT = 25 * 60
 TELEGRAM_TIMEOUT = 30   # с — в API сам запрос к Telegram ограничен 15 с
 
 remote = False          # True — мы процесс слежки, за загрузкой и Telegram ходим в API
