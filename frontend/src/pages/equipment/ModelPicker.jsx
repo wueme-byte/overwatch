@@ -9,21 +9,27 @@ import ModelRadar from '../search/components/collection/ModelRadar'
 // Список моделей с числом лотов — тот же ответ, что при открытии коллекции в Search
 // (уже загруженная коллекция — мгновенно). Ничего не выбрано — инструмент следит за всеми.
 export default function ModelPicker({ collection, value, onChange, color }) {
-  const [data, setData] = useState({ collection: null, models: [], item: null })
+  const [data, setData] = useState({ collection: null, models: [], item: null, failed: false })
   const [open, setOpen] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!collection) return
     let alive = true
     fetchListings({ collection, page: 1, pageSize: 1 })
-      .then(r => alive && setData({ collection, models: r.models || [], item: r.items?.[0] || null }))
-      .catch(() => alive && setData({ collection, models: [], item: null }))
+      .then(r => alive && setData({ collection, models: r.models || [], item: r.items?.[0] || null, failed: false }))
+      .catch(() => alive && setData({ collection, models: [], item: null, failed: true }))
     return () => { alive = false }
-  }, [collection])
+  }, [collection, attempt])
 
   const mine = data.collection === collection
   const models = useMemo(() => (mine ? data.models : []), [mine, data.models])
   const rarity = useRarity(collection || '', models)
+  // 21.12 (Strike: «долго грузит, а открываешь — пусто»): круг открываем, как только есть хоть
+  // какой-то список моделей — из лотов ИЛИ из редкости (она приходит быстрее у новой коллекции).
+  // Пусто и загрузка не удалась — «Retry», а не пустой круг.
+  const ready = models.length > 0 || Object.keys(rarity).length > 0
+  const failed = mine && data.failed && !ready
   const sprite = useModelSprite(collection || '')
   const giftBase = (data.item?.name || '').split(' #')[0]
   const icons = useMemo(() => makeModelIcons(data.item?.collection_address, giftBase, sprite),
@@ -33,9 +39,10 @@ export default function ModelPicker({ collection, value, onChange, color }) {
     : value.length <= 2 ? value.join(', ') : `${value.length} models`
   return (
     <>
-      <button className="eq-chip" disabled={!collection || !mine} onClick={() => setOpen(true)}
+      <button className="eq-chip" disabled={!collection || (!ready && !failed)}
+        onClick={() => (failed ? setAttempt(a => a + 1) : setOpen(true))}
         style={{ alignSelf: 'flex-start', ...(value.length ? { background: `${color}29`, borderColor: `${color}99`, color: '#fff' } : {}) }}>
-        {!collection ? 'Pick a collection first' : !mine ? 'Loading models…' : `${label} ›`}
+        {!collection ? 'Pick a collection first' : failed ? 'Couldn’t load models — retry' : !ready ? 'Loading models…' : `${label} ›`}
       </button>
       {open && (
         <ModelRadar title={collection} models={models} rarity={rarity} selected={value} icons={icons} pick

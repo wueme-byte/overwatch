@@ -244,7 +244,8 @@ function StrikeNew({ data, onDone }) {
           <>
             <span className="stk-dim">FLOOR {floors.col != null ? floors.col.toFixed(2) : '…'}{floors.model != null ? ` · MODEL FLOOR ${floors.model.toFixed(2)}` : ''}</span>
             <span className="stk-label">MODELS</span>
-            <ModelPicker collection={collection} value={models} onChange={setModels} color="#a78bfa" />
+            {/* key — новая коллекция = новый выбор моделей (иначе мелькали модели прошлой коллекции) */}
+            <ModelPicker key={collection} collection={collection} value={models} onChange={setModels} color="#a78bfa" />
             <span className="stk-label">BACKDROPS</span>
             {/* фонов в коллекции до ~80 — свёрнуты: выбранные + «Choose ›», раскрываются со строкой поиска */}
             <div className="stk-chips">
