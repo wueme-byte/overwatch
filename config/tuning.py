@@ -46,6 +46,7 @@ REFRESH_MAX_EVERY = _num("REFRESH_MAX_EVERY", 30 * 60)   # с — реже не 
 # Fragment идёт через платный прокси: одну коллекцию спрашиваем не чаще (между — прошлый ответ).
 # 22.12.2026 загрузки шли по кругу (GetGems отвечал 402) и сожгли на Fragment трафика ×8
 FRAG_EVERY = _num("FRAG_EVERY", 10 * 60)      # с
+FRAG_PAGES = _num("FRAG_PAGES", 5)            # страниц по 60 самых дешёвых лотов (страница ~2 КБ трафика)
 GG_KEEP = _num("GG_KEEP", 24 * 3600)          # с — GetGems не отвечает: его прошлые лоты держим в копии столько
 COLD_PER_IP = _num("COLD_PER_IP", 10)         # новых (не загруженных) коллекций на адрес…
 COLD_WINDOW = _num("COLD_WINDOW", 300)        # …за столько секунд (catalog.py)

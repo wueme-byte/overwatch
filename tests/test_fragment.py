@@ -27,7 +27,7 @@ def web(monkeypatch):
     monkeypatch.setattr(fragment, "get_fragment_hash", page)
     monkeypatch.setattr(fragment, "fragment_request", api)
     monkeypatch.setattr(fragment, "parse_gift_items",
-                        lambda html: ([ITEM, {**ITEM, "slug": "gift/plushpepe-1"}, {**ITEM, "price": None}], 60))
+                        lambda html: ([ITEM, {**ITEM, "slug": "gift/plushpepe-1"}, {**ITEM, "slug": "gift/mythmask-8", "price": None}], None))
     return calls
 
 
@@ -68,3 +68,41 @@ def test_reload_loop_does_not_ask_fragment_again(web, monkeypatch, make_listing,
     fake_redis.data.pop("nft:frag:at:Myth Masks")      # min_every прошло
     asyncio.run(o._do_fetch("Myth Masks"))
     assert len(web["api"]) == 2
+
+
+def _pages(monkeypatch, total, fail_from=None):
+    """Выдача из total лотов по 60: первая страница в html, дальше body + foot, как у Fragment."""
+    asked = []
+
+    def html(start):
+        lots = "".join(f'<a href="/gift/mythmask-{n}" class="tm-grid-item">{n}</a>' for n in range(start, min(start + 60, total)))
+        return lots, f'<a data-next-offset="{start + 60}">' if start + 60 < total else ""
+
+    async def api(session, h, headers, data):
+        start = data.get("offset_id", 0)
+        asked.append(start)
+        if fail_from is not None and start >= fail_from:
+            raise TimeoutError
+        lots, more = html(start)
+        return {"part": True, "body": lots, "foot": more} if start else {"html": lots + more}
+
+    def parse(text):
+        import re
+        nxt = re.search(r'data-next-offset="(\d+)"', text)
+        return ([{**ITEM, "slug": f"gift/mythmask-{n}"} for n in re.findall(r"/gift/mythmask-(\d+)", text)],
+                int(nxt.group(1)) if nxt else None)
+    monkeypatch.setattr(fragment, "fragment_request", api)
+    monkeypatch.setattr(fragment, "parse_gift_items", parse)
+    return asked
+
+
+@pytest.mark.parametrize("total, lots, asked", [
+    (40, 40, [0]), (89, 89, [0, 60]), (1000, 300, [0, 60, 120, 180, 240])])
+def test_pages_until_the_end_or_the_cap(web, monkeypatch, total, lots, asked):
+    got = _pages(monkeypatch, total)
+    assert len({x.nft_address for x in _get()}) == lots and got == asked
+
+
+def test_failed_later_page_keeps_the_cheapest(web, monkeypatch):
+    _pages(monkeypatch, 1000, fail_from=120)
+    assert len(_get()) == 120

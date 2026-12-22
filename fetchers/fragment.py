@@ -2,7 +2,8 @@
 
 Раньше брали pyfragment.search_gifts: перед каждым запросом она заново качала страницу /gifts
 (17 КБ) ради hash, хотя сами лоты весят 2.6 КБ. И «вторая страница» была копией первой: параметр
-offset Fragment не понимает. Теперь один запрос на загрузку, а hash помним, пока Fragment его
+offset Fragment не понимает (следующая страница — offset_id). Теперь один запрос на страницу
+(~2 КБ за 60 лотов), страниц не больше FRAG_PAGES, а hash помним, пока Fragment его
 принимает (замер: жив и через 7 минут; на чужой hash ответ — {"error": "Bad request"}).
 Как часто спрашивать одну коллекцию — sources.FragmentSource.min_every.
 """
@@ -15,6 +16,7 @@ from pyfragment.methods.search_gifts import HEADERS
 from pyfragment.types import FragmentAPIError
 from pyfragment.types.constants import DEFAULT_TIMEOUT, GIFTS_PAGE
 from pyfragment.utils import fragment_request, get_fragment_hash, parse_gift_items
+from config import tuning
 from models import NFTListing, Marketplace
 import logging
 log = logging.getLogger("Fragment")
@@ -40,34 +42,59 @@ def _slug_matches_collection(nft_id: str, col_slug: str) -> bool:
 
 
 class FragmentClient:
-    """Read-only: 60 самых дешёвых лотов коллекции на Fragment (одна страница выдачи)."""
+    """Read-only: самые дешёвые лоты коллекции на Fragment (до FRAG_PAGES страниц по 60)."""
 
     def __init__(self, cookies: dict):
         self.cookies = cookies
 
     async def _search(self, collection: str | None) -> list[dict]:
-        """Один запрос выдачи. Hash устарел — берём новый и повторяем один раз."""
+        """Лоты страница за страницей, по возрастанию цены. Не ответила вторая и дальше — отдаём,
+        что успели: самые дешёвые уже есть."""
+        items: dict[str, dict] = {}      # по slug: выдача сдвигается, пока листаем
+        offset = None
+        async with httpx.AsyncClient(cookies=self.cookies, timeout=DEFAULT_TIMEOUT) as session:
+            for page in range(tuning.FRAG_PAGES):
+                try:
+                    found, following = await self._page(session, collection, offset)
+                except Exception as e:
+                    if page == 0:
+                        raise
+                    log.warning(f"страница {page + 1} ({collection}): {type(e).__name__}: {e!r}")
+                    break
+                before = len(items)
+                for item in found:
+                    items.setdefault(item.get("slug", ""), item)
+                if following is None or len(items) == before:
+                    break
+                offset = following
+        return list(items.values())
+
+    async def _page(self, session: httpx.AsyncClient, collection: str | None,
+                    offset: int | None) -> tuple[list[dict], int | None]:
+        """Одна страница выдачи: (лоты, с какого места следующая или None). Hash устарел — берём новый и повторяем один раз."""
         global _hash
         data = {"method": "searchAuctions", "type": "gifts", "query": "", "sort": "price_asc", "filter": "sale"}
         if collection:
             data["collection"] = collection
+        if offset is not None:
+            data["offset_id"] = offset
         known = _hash
         if known is None:
             known = _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
             fresh = True
         else:
             fresh = False
-        async with httpx.AsyncClient(cookies=self.cookies, timeout=DEFAULT_TIMEOUT) as session:
-            result = await fragment_request(session, known, HEADERS, data)
-            if result.get("error") and not fresh:
-                log.info(f"hash устарел ({result['error']}) — беру новый")
-                if _hash == known:       # параллельная загрузка могла уже обновить
-                    _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
-                result = await fragment_request(session, _hash or known, HEADERS, data)
+        result = await fragment_request(session, known, HEADERS, data)
+        if result.get("error") and not fresh:
+            log.info(f"hash устарел ({result['error']}) — беру новый")
+            if _hash == known:           # параллельная загрузка могла уже обновить
+                _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
+            result = await fragment_request(session, _hash or known, HEADERS, data)
         if result.get("error"):
             _hash = None
             raise FragmentAPIError(result["error"])
-        return parse_gift_items(result.get("html") or "")[0]
+        # первая страница приходит в html, следующие — в body (лоты) и foot (кнопка «ещё»)
+        return parse_gift_items("".join(result.get(k) or "" for k in ("html", "body", "foot")))
 
     async def get_listings(self, collection_address: str, collection_name: str = "") -> list[NFTListing]:
         listings: list[NFTListing] = []
