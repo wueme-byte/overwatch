@@ -7,6 +7,7 @@ offset Fragment не понимает (следующая страница — o
 принимает (замер: жив и через 7 минут; на чужой hash ответ — {"error": "Bad request"}).
 Как часто спрашивать одну коллекцию — sources.FragmentSource.min_every.
 """
+import asyncio
 import re
 import time
 from decimal import Decimal
@@ -20,6 +21,9 @@ from config import tuning
 from models import NFTListing, Marketplace
 import logging
 log = logging.getLogger("Fragment")
+
+BAD_HASH = "Bad request"     # так Fragment отвечает на негодный hash
+RETRY_AFTER = 2.0            # с — перед повтором после сбоя Fragment
 
 _hash: str | None = None     # последний рабочий hash (один на процесс: cookies одни)
 
@@ -85,13 +89,18 @@ class FragmentClient:
         else:
             fresh = False
         result = await fragment_request(session, known, HEADERS, data)
-        if result.get("error") and not fresh:
+        if result.get("error") and result["error"] != BAD_HASH:
+            # «Server error» — сбой самого Fragment: hash ни при чём (новый стоит 17 КБ), ждём и повторяем
+            await asyncio.sleep(RETRY_AFTER)
+            result = await fragment_request(session, known, HEADERS, data)
+        elif result.get("error") and not fresh:
             log.info(f"hash устарел ({result['error']}) — беру новый")
             if _hash == known:           # параллельная загрузка могла уже обновить
                 _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
             result = await fragment_request(session, _hash or known, HEADERS, data)
         if result.get("error"):
-            _hash = None
+            if result["error"] == BAD_HASH:
+                _hash = None
             raise FragmentAPIError(result["error"])
         # первая страница приходит в html, следующие — в body (лоты) и foot (кнопка «ещё»)
         return parse_gift_items("".join(result.get(k) or "" for k in ("html", "body", "foot")))

@@ -50,7 +50,7 @@ def test_expired_hash_is_renewed_once(web):
 
 def test_error_with_fresh_hash_is_an_error(web, monkeypatch):
     async def down(*a):
-        return {"error": "Access denied"}
+        return {"error": "Bad request"}
     monkeypatch.setattr(fragment, "fragment_request", down)
     with pytest.raises(fragment.FragmentAPIError):
         _get()
@@ -106,3 +106,21 @@ def test_pages_until_the_end_or_the_cap(web, monkeypatch, total, lots, asked):
 def test_failed_later_page_keeps_the_cheapest(web, monkeypatch):
     _pages(monkeypatch, 1000, fail_from=120)
     assert len(_get()) == 120
+
+
+@pytest.mark.parametrize("fails, ok", [(1, True), (2, False)])
+def test_server_error_is_retried_with_the_same_hash(web, monkeypatch, fails, ok):
+    """23.12: «Server error» — сбой Fragment: повтор один, за новым hash (17 КБ) не ходим."""
+    good, asked = fragment.fragment_request, []
+
+    async def flaky(*a):
+        asked.append(a[1])
+        return {"error": "Server error"} if len(asked) <= fails else await good(*a)
+    monkeypatch.setattr(fragment, "fragment_request", flaky)
+    monkeypatch.setattr(fragment, "RETRY_AFTER", 0)
+    if ok:
+        assert len(_get()) == 1
+    else:
+        with pytest.raises(fragment.FragmentAPIError):
+            _get()
+    assert asked == ["h1", "h1"] and web["page"] == 1 and fragment._hash == "h1"
