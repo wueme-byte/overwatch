@@ -112,6 +112,8 @@ async def collect(redis, orchestrator) -> dict:
     pt = await _portals(redis, now)
 
     warnings = parsehealth.warnings(parsing)
+    if gg_code := (await redis.hgetall(net.GG_DENIED_KEY)).get("code"):
+        warnings.append(f"GetGems не принимает ключ ({gg_code}) — продлить оплату")
     if pt and pt.get("denied"):
         warnings.append(f"Portals не пускает по ключу: {pt['denied']}")
     if pt and pt.get("feed_lag") is not None and pt["feed_lag"] > PT_FEED_LAG_WARN:

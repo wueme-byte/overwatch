@@ -35,7 +35,8 @@ import aiohttp
 from config.settings import settings
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
-GETGEMS_API = "https://api.getgems.io/public-api/v1"
+GG_HOST = "api.getgems.io"
+GETGEMS_API = f"https://{GG_HOST}/public-api/v1"
 BROWSER_UA = {"User-Agent": "Mozilla/5.0"}
 
 _session: aiohttp.ClientSession | None = None
@@ -56,7 +57,7 @@ def session() -> aiohttp.ClientSession:
     global _session, _loop
     loop = asyncio.get_running_loop()
     if _session is None or _session.closed or _loop is not loop:
-        _session = aiohttp.ClientSession()
+        _session = aiohttp.ClientSession(trace_configs=[_gg_watchful()])
         _loop = loop
     return _session
 
@@ -66,6 +67,42 @@ async def close() -> None:
     if _session is not None and not _session.closed:
         await _session.close()
     _session = None
+
+
+# --- пускает ли GetGems по ключу ---------------------------------------------------------
+# 22.12.2026 кончилась оплата ключа (402 «Read API token is expired»), и узнали об этом по пропавшим
+# лотам. Теперь отказ виден с любого запроса общей сессии: gg:denied {code, since} в Redis, сторож
+# (watchdog.py) пишет владельцу. Первый же удачный ответ запись стирает.
+GG_DENIED_KEY = "gg:denied"
+GG_DENIED_TTL = 15 * 60        # с — отказы продлевают; запросов совсем нет — запись уйдёт сама
+_gg_ok: bool | None = None     # что этот процесс видел последним (None — ещё ничего)
+
+
+async def gg_answer(status: int) -> None:
+    """Запомнить, пускает ли GetGems по ключу (по коду ответа)."""
+    global _gg_ok
+    denied = status in (401, 402, 403)
+    if _shared is None or not (denied or status == 200) or (_gg_ok and not denied):
+        return
+    try:
+        if denied:
+            await _shared.hsetnx(GG_DENIED_KEY, "since", f"{time.time():.0f}")
+            await _shared.hset(GG_DENIED_KEY, "code", str(status))
+            await _shared.expire(GG_DENIED_KEY, GG_DENIED_TTL)
+        else:
+            await _shared.delete(GG_DENIED_KEY)
+        _gg_ok = not denied
+    except Exception as e:
+        _fallback(e)
+
+
+def _gg_watchful() -> aiohttp.TraceConfig:
+    async def done(_session, _ctx, params):
+        if params.url.host == GG_HOST:
+            await gg_answer(params.response.status)
+    trace = aiohttp.TraceConfig()
+    trace.on_request_end.append(done)
+    return trace
 
 
 # --- общий учёт запросов к GetGems -------------------------------------------------------

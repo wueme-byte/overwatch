@@ -260,6 +260,14 @@ class NFTOrchestrator:
         saved = await self.redis.get(f"nft:{s.keep_last_good}:{slug}")
         return [deserialize_listing(i) for i in json.loads(saved)] if saved else None
 
+    async def _last_primary(self, slug: str) -> list[NFTListing]:
+        """Лоты главного источника (GetGems) из прошлой копии, не старше GG_KEEP. 22.12.2026 GetGems
+        отвечал 402, и копии записывались без его лотов: 11.7 тыс. → 600. Проданные отсеют живой
+        опрос и проверка перед уведомлением."""
+        oldest = time.time() - tuning.GG_KEEP
+        return [lot for lot in await self.read_copy(slug)
+                if lot.marketplace in sources.PRIMARY.markets and lot.fetched_at > oldest]
+
     async def _from_cache(self, collection_slug: str) -> tuple[list[NFTListing] | None, bool]:
         """Копия из памяти или Redis, без загрузки: (лоты или None, свежая ли)."""
         key = self._cache_key(collection_slug)
@@ -379,10 +387,13 @@ class NFTOrchestrator:
                 if asked and s.min_every and not isinstance(got[s.name], Exception):
                     await self.redis.setex(f"nft:{s.keep_last_good}:at:{collection_slug}", s.min_every, "1")
             results[s.name] = res
-        gg_lots = results[sources.PRIMARY.name]
-        frag = results.get("Fragment")
-        if frag is not None and not isinstance(gg_lots, Exception) and not isinstance(frag, Exception):
-            results["Fragment"] = _enrich_fragment(gg_lots, frag)
+        gg_lots = results[sources.PRIMARY.name]      # сырой ответ — для сверки с лентой ниже
+        if isinstance(gg_lots, Exception) and (old := await self._last_primary(collection_slug)):
+            log.warning(f"GetGems не ответил ({type(gg_lots).__name__}) — {len(old)} прошлых лотов для {display_name}")
+            results[sources.PRIMARY.name] = old
+        base, frag = results[sources.PRIMARY.name], results.get("Fragment")
+        if frag is not None and not isinstance(base, Exception) and not isinstance(frag, Exception):
+            results["Fragment"] = _enrich_fragment(base, frag)
         # свой источник маркета, который GetGems показывает зеркалом (Portals, 15.12.2026): ответил —
         # его лоты вместо зеркальных; не спрашивали или ошибка — зеркало как есть
         pt_addrs = None                 # постоянные адреса лотов Portals (ptfeed.py) — если Portals ответил

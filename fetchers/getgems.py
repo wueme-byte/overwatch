@@ -156,7 +156,14 @@ class GetGemsClient:
         global _collections_cache
         if _collections_cache and time.time() - _collections_cache[0] < _COLLECTIONS_TTL:
             return _collections_cache[1]
-        cols = [c async for c in self._iter_collections()]
+        try:
+            cols = [c async for c in self._iter_collections()]
+        except Exception as e:
+            if _collections_cache is None:
+                raise
+            # список почти не меняется: без него не загрузились бы и остальные маркеты
+            log.warning(f"список коллекций не обновился ({type(e).__name__}) — беру прошлый")
+            return _collections_cache[1]
         _collections_cache = (time.time(), cols)
         return cols
 

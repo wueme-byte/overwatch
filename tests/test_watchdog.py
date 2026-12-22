@@ -8,9 +8,9 @@ class R:
     def __init__(self, at=None, e429=()):
         self.h = {"at": str(at)} if at else {}
         self.e429, self.kv, self.s = [f"{t:.6f}" for t in e429], {}, set()
-        self.pt = {}                                   # pt:denied
+        self.pt, self.gg = {}, {}                      # pt:denied, gg:denied
 
-    async def hgetall(self, k): return dict(self.pt)
+    async def hgetall(self, k): return dict({"pt:denied": self.pt, "gg:denied": self.gg}[k])
 
     async def hget(self, k, f): return self.h.get(f)
     async def zrangebyscore(self, k, a, b): return list(self.e429)
@@ -74,3 +74,25 @@ def test_portals_key_denied(monkeypatch):
     assert "PARTNER_FREE_PLAN_CONDITIONS" in told[0] and "10 GRAM" in told[0]
     r.pt, r.h["at"] = {}, "1300"
     assert asyncio.run(watchdog.check_once(r, now=1310)) == ["ok:portals"]
+
+
+def test_getgems_key_denied(monkeypatch):
+    """22.12: кончилась оплата ключа GetGems — пишем через 2 мин, повтор раз в 6 ч, потом «снова принимает»."""
+    told = []
+
+    async def tell(text):
+        told.append(text)
+        return True
+    monkeypatch.setattr(watchdog, "_tell", tell)
+    r = R(at=1000)
+    r.gg = {"code": "402", "since": "950"}
+
+    def check(now):
+        r.h["at"] = str(now)
+        return asyncio.run(watchdog.check_once(r, now=now))
+    assert check(1010) == []
+    assert check(1100) == ["getgems"] and "оплата (402)" in told[0]
+    assert check(1100 + 2 * 3600) == []
+    assert check(1100 + 6 * 3600) == ["getgems"]
+    r.gg = {}
+    assert check(1200 + 6 * 3600) == ["ok:getgems"]
