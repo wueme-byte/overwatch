@@ -37,6 +37,7 @@ from collections import deque
 from decimal import Decimal, InvalidOperation
 
 import aiohttp
+from redis.exceptions import RedisError
 
 import net
 from models import Marketplace, NFTListing
@@ -132,11 +133,15 @@ async def poll_once(redis, names: dict[str, str], seen: deque) -> int:
             h = ev.get("hash") or f"{ev.get('address')}:{ev.get('lt')}"
             if h in seen:
                 continue
+            try:                        # «видели» — только после записи (как в ptfeed.poll_once)
+                known = await remember(redis, ev, names)
+            except RedisError:
+                raise
+            except Exception as e:
+                log.warning(f"событие {h}: {type(e).__name__}: {e!r}")
+                known = True
             seen.append(h)
-            if await remember(redis, ev, names):
-                n += 1
-            else:
-                unknown += 1
+            n, unknown = n + known, unknown + (not known)
             last = max(last, int(ev.get("timestamp") or 0))
         if not cursor or len(items) < PAGE:
             break

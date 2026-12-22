@@ -18,6 +18,8 @@ GG_CONCURRENCY = 6            # одновременных запросов к G
 # 14.12.2026: и не больше GG_TOTAL на весь процесс — друзья открыли сразу несколько больших коллекций,
 # 3 загрузки × 6 = 18 запросов в одну секунду, и GetGems 14 раз ответил 429 (у него есть и лимит на пачки)
 GG_TOTAL = 8
+WAIT_429 = (5, 10, 20, 40, 60)   # с — паузы перед повторами страницы: лимит GetGems…
+WAIT_FAIL = (1, 4)               # …и сбой сервера или сети
 _total: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
 
 
@@ -214,32 +216,41 @@ class GetGemsClient:
         return self._semaphore
 
     async def _on_sale_page(self, collection_address: str, cursor: str | None) -> tuple[list[dict], str | None]:
-        """Одна страница /nfts/on-sale (100 лотов) с повтором при 429."""
-        retry_count = 0
+        """Одна страница /nfts/on-sale (100 лотов). 429, сбой сервера или сети — повторяем: раньше одна
+        неудачная страница выбрасывала всю загрузку (до ~130 запросов). Слежка (gg_patience) не ждёт:
+        ей ошибка сразу, она возьмёт прошлую страницу."""
+        params = {"limit": 100}
+        if cursor:
+            params["after"] = cursor
+        limited = failed = 0
         while True:
-            params = {"limit": 100}
-            if cursor:
-                params["after"] = cursor
-            async with self._sem(), _total_sem():
-                await net.gg_slot()
-                async with self.session.get(
-                    f"{GETGEMS_API}/nfts/on-sale/{collection_address}",
-                    params=params,
-                    headers=self.headers,
-                    timeout=aiohttp.ClientTimeout(total=15),
-                ) as resp:
-                    if resp.status == 429:
-                        net.gg_429()
-                        wait = 5 * (2 ** retry_count)
-                        log.warning(f"429 rate limit, waiting {wait}s (attempt {retry_count + 1})")
-                        retry_count += 1
-                        resp_429 = True
-                    else:
-                        resp_429 = False
+            try:
+                async with self._sem(), _total_sem():
+                    await net.gg_slot()
+                    async with self.session.get(
+                        f"{GETGEMS_API}/nfts/on-sale/{collection_address}",
+                        params=params,
+                        headers=self.headers,
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    ) as resp:
+                        if resp.status == 429:
+                            net.gg_429()
                         resp.raise_for_status()
                         data = await resp.json()
-            if resp_429:
-                await asyncio.sleep(wait)
+            except (aiohttp.ClientError, TimeoutError) as e:
+                status = getattr(e, "status", 0)
+                if status == 429 and limited < len(WAIT_429):
+                    wait = WAIT_429[limited]
+                    limited += 1
+                elif (status == 0 or status >= 500) and failed < len(WAIT_FAIL):
+                    wait = WAIT_FAIL[failed]
+                    failed += 1
+                else:
+                    raise
+                if net.gg_patience.get() is not None:
+                    raise
+                log.warning(f"страница GetGems: {type(e).__name__} {status or ''} — повтор через {wait} с")
+                await asyncio.sleep(wait)          # место в очереди загрузок уже отдали другим
                 continue
             response = data.get("response", {})
             items = response.get("items") or []

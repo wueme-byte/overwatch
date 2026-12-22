@@ -779,3 +779,30 @@ def test_rarity_tiers_in_every_message(make_listing):
     assert "<b>Pink Crush</b> · 2% · Black" in cap and "Редкость моделей" not in cap      # список — только у Rares
     rares = watcher._caption({**W(tool="rares", params={"auto": 2}), "lang": "ru"}, [a], idx=idx)
     assert "Редкость моделей:\n1% · (<b>2%</b>) · 3%" in rares
+
+
+def test_nap_wakes_only_for_watched_collections(monkeypatch):
+    class R:
+        names = {"Lol Pops"}
+
+        async def smembers(self, k):
+            return self.names
+
+    async def tick(_):
+        clock[0] += 1
+    clock = [100.0]
+    monkeypatch.setattr(watcher, "redis", R())
+    monkeypatch.setattr(watcher.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(watcher.asyncio, "sleep", tick)
+    monkeypatch.setattr(watcher, "_watched", {"Myth Masks"})
+    monkeypatch.setattr(watcher, "_woke", {})
+
+    def nap():
+        t = clock[0]
+        asyncio.run(watcher._nap(5))
+        return clock[0] - t
+    assert nap() == 5                       # за Lol Pops никто не следит — спим до конца
+    R.names = {"Lol Pops", "Myth Masks"}
+    assert nap() == 1
+    watcher._woke["Myth Masks"] = clock[0]   # только что проверяли — раньше WAKE_GAP не будим
+    assert nap() == 2

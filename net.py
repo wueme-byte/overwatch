@@ -125,6 +125,15 @@ gg_background: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_backgro
 # важнее. Ставится в начале watch_loop. Фон (gg_background) сильнее: полная загрузка из слежки — фон.
 gg_watch: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_watch", default=False)
 
+# Сколько секунд запрос готов ждать место в лимите; None — сколько угодно. Ставит слежка (watch_loop):
+# при исчерпанном лимите её проход стоял по 25 с вместе со всеми коллекциями, и с Portals тоже (23.12.2026).
+gg_patience: contextvars.ContextVar[float | None] = contextvars.ContextVar("gg_patience", default=None)
+
+
+class GGBusy(Exception):
+    """Лимит GetGems занят дольше, чем готов ждать этот запрос (gg_patience)."""
+
+
 _gg_sent: deque[float] = deque()   # моменты отправленных запросов за последнее окно
 _gg_bg_pause_until = 0.0
 
@@ -204,8 +213,11 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
 
 
 async def gg_slot() -> None:
-    """Дождаться права на один запрос к GetGems (вызывать прямо перед запросом)."""
+    """Дождаться права на один запрос к GetGems (вызывать прямо перед запросом).
+    Ждать дольше gg_patience — GGBusy (фон ждёт всегда)."""
     bg = gg_background.get()
+    patience = None if bg else gg_patience.get()
+    start = time.monotonic()
     cap = GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
     while True:
         now = time.monotonic()
@@ -223,6 +235,8 @@ async def gg_slot() -> None:
         else:
             _gg_sent.append(now)
             return
+        if patience is not None and now - start + wait > patience:
+            raise GGBusy(f"лимит GetGems занят ещё {wait:.0f} с")
         await asyncio.sleep(min(max(wait, 0.05), 5))   # не дольше 5 с — потом пересчёт
 
 

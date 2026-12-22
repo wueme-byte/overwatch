@@ -103,3 +103,19 @@ def test_background_inside_watch_counts_as_background():
         assert not late.done()
         late.cancel()
     asyncio.run(main())
+
+
+def test_watch_does_not_stand_still_when_the_limit_is_full():
+    """23.12.2026: лимит занят — слежке GGBusy сразу, фон по-прежнему ждёт."""
+    async def main():
+        net.gg_watch.set(True)
+        net.gg_patience.set(2.0)
+        for _ in range(4):
+            await net.gg_slot()
+        with pytest.raises(net.GGBusy):
+            await asyncio.wait_for(net.gg_slot(), 1)
+        bg = asyncio.create_task(_bg_slot())
+        await asyncio.sleep(0.1)
+        assert not bg.done()
+        bg.cancel()
+    asyncio.run(main())

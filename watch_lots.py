@@ -53,6 +53,8 @@ async def _first_page(name: str, col_addr: str) -> list[NFTListing]:
     gg = GetGemsClient(net.session(), settings.GETGEMS_API_KEY)
     try:
         items = await gg.first_page(col_addr)
+    except net.GGBusy:
+        return _fp_lots.get(name, [])        # лимит занят — проверяем по копии и лентам, не ждём
     except Exception as e:
         log.warning(f"первая страница {name}: {type(e).__name__}: {e!r}")
         return _fp_lots.get(name, [])

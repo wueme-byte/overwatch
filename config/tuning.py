@@ -60,6 +60,7 @@ FP_PER_5MIN = _num("FP_PER_5MIN", 120)        # запросов первой с
 VERIFY_PER_MIN = _num("VERIFY_PER_MIN", 20)   # проверок лотов перед сообщением в минуту
 DETAILS_PER_MIN = _num("DETAILS_PER_MIN", 10)  # дозапросов новых лотов из ленты в минуту
 COLLECTION_TIMEOUT = _num("COLLECTION_TIMEOUT", 25)  # с на одну коллекцию за проход
+WATCH_PATIENCE = _num("WATCH_PATIENCE", 2.0)  # с — слежка ждёт место в лимите GetGems не дольше, иначе без него
 TG_FRESH = _num("TG_FRESH", 300)              # с — лот маркета Telegram пишем, только если ответ свежее
 EVENTS_EVERY = _num("EVENTS_EVERY", 15)       # с — опрос ленты событий GetGems
 

@@ -335,6 +335,7 @@ class NFTOrchestrator:
         """Полная загрузка. В очередь по BG_LOADS встают только фоновые ОБНОВЛЕНИЯ (копия уже есть);
         загрузки людей и первая загрузка коллекции, у которой копии нет совсем, — сразу (13.12:
         новая слежка на Lol Pops ждала в очереди, и весь проход слежки стоял по 60 с)."""
+        net.gg_patience.set(None)      # загрузка ждёт лимит сколько нужно, даже если её начала слежка
         if not net.gg_background.get() or not await self.redis.exists(self._stale_key(collection_slug)):
             return await self._do_fetch_now(collection_slug)
         t0 = time.monotonic()

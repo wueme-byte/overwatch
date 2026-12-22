@@ -317,3 +317,32 @@ def test_feed_remembers_what_happened_and_when_we_saw_it():
     asyncio.run(ptfeed.handle(r, ev("listing", "140", at=ptfeed._iso(time.time() - 3)), COLS))
     e = json.loads(r.h["ptev:Hoarse Horses"]["Hoarse Horse #9710"])
     assert e["ev"] == "listing" and 2 < e["got"] - e["ts"] < 5
+
+
+def test_event_survives_redis_failure_and_bad_event_is_skipped(monkeypatch):
+    """Сбой Redis: событие прочтём снова; неразбираемое событие ленту не останавливает."""
+    from collections import deque
+    from redis.exceptions import ConnectionError as RedisDown
+    evs = [{"nft": {"id": i}, "type": "listing", "created_at": "t"} for i in ("bad", "a", "b")]
+    done, down = [], [True]
+
+    async def feed(after):
+        return evs, "next"
+
+    async def handle(redis, ev, cols):
+        i = ev["nft"]["id"]
+        if i == "bad":
+            raise ValueError("мусор")
+        if i == "b" and down[0]:
+            raise RedisDown()
+        done.append(i)
+        return "put"
+    monkeypatch.setattr(ptfeed.portals, "feed", feed)
+    monkeypatch.setattr(ptfeed, "handle", handle)
+    r, seen = R(), deque()
+    with pytest.raises(RedisDown):
+        asyncio.run(ptfeed.poll_once(r, COLS, seen))
+    assert ptfeed.CURSOR_KEY not in r.kv
+    down[0] = False
+    assert asyncio.run(ptfeed.poll_once(r, COLS, seen)) == 1
+    assert done == ["a", "b"]

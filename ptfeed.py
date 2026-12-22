@@ -27,6 +27,8 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
+from redis.exceptions import RedisError
+
 import events
 import sales
 from config import tuning
@@ -198,9 +200,15 @@ async def poll_once(redis, cols: dict[str, tuple[str, str]], seen: deque) -> int
             key = f"{(ev.get('nft') or {}).get('id')}|{ev.get('type')}|{ev.get('created_at')}"
             if key in seen:
                 continue
+            # «видели» — только после записи: сбой Redis прервёт опрос, и событие прочтём снова;
+            # событие, которое не разобрать, пропускаем — иначе лента встала бы на нём навсегда
+            try:
+                n += bool(await handle(redis, ev, cols))
+            except RedisError:
+                raise
+            except Exception as e:
+                log.warning(f"событие Portals {key}: {type(e).__name__}: {e!r}")
             seen.append(key)
-            if await handle(redis, ev, cols):
-                n += 1
         after = nxt
         await redis.set(CURSOR_KEY, after, ex=CURSOR_MAX_AGE)
         if len(actions) < 100:

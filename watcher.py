@@ -75,6 +75,7 @@ log = logging.getLogger("Watch")
 
 TICK = tuning.TICK   # с — как часто смотрим, каким коллекциям пора на проверку
 WAKE_GAP = tuning.WAKE_GAP   # с — одну коллекцию по сигналу ленты проверяем не чаще
+_watched: set[str] = set()     # коллекции, за которыми сейчас следят (сигналы об остальных не будят)
 _woke: dict[str, float] = {}   # коллекция → когда последний раз проверяли по сигналу ленты
 SLOW_EVERY = tuning.SLOW_EVERY   # с — обычная коллекция
 ACTIVITY_UNIT = 10        # столько событий за час — коллекция «весит» вдвое больше тихой (intervals, шаг 8)
@@ -204,6 +205,10 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
                 continue
             try:
                 cache[addr] = await checker.check(lot)
+            except net.GGBusy:                # запрос не ушёл — место среди проверок возвращаем
+                _verified_at.pop()
+                later.append(lot)
+                continue
             except Exception as e:
                 log.info(f"проверка лота {addr[:10]}…: {type(e).__name__}")
                 later.append(lot)
@@ -345,6 +350,8 @@ async def check_once() -> int:
     by_col: dict[str, list[dict]] = defaultdict(list)
     for w in running:
         by_col[w["collection"]].append(w)
+    _watched.clear()
+    _watched.update(by_col)
     try:
         await _refresh_due(by_col)
     except Exception as e:
@@ -470,6 +477,7 @@ async def migrate_from_redis() -> int:
 
 async def watch_loop() -> None:
     net.gg_watch.set(True)   # запросы слежки к GetGems — свой класс, люди впереди (net.gg_slot)
+    net.gg_patience.set(tuning.WATCH_PATIENCE)   # лимит занят — проход идёт дальше без этого запроса
     await asyncio.sleep(20)  # дать API подняться
     try:
         moved = await migrate_from_redis()
@@ -515,10 +523,13 @@ async def _morning_send(chat_id: int, text: str) -> bool:
 
 
 async def _nap(seconds: float) -> None:
-    """Пауза между проходами; кончается раньше, если лента разбудила коллекцию (шаг 5)."""
+    """Пауза между проходами; кончается раньше, если лента разбудила коллекцию (шаг 5) — только ту,
+    за которой следят и которую уже можно проверить (WAKE_GAP). 23.12.2026: ленты будят все ~125
+    коллекций, и проход шёл каждые 1.4 с вхолостую."""
     end = time.monotonic() + max(1.0, seconds)
     while time.monotonic() < end:
         await asyncio.sleep(1.0)
         with suppress(Exception):
-            if await redis.scard(WAKE_KEY):
+            now = time.monotonic()
+            if any(now - _woke.get(n, 0) >= WAKE_GAP for n in _watched & set(await redis.smembers(WAKE_KEY))):
                 return
