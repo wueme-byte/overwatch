@@ -43,6 +43,9 @@ REFRESH_BUDGET = _num("REFRESH_BUDGET", 110.0)  # запросов за 5 мин
 WARM_EVERY = _num("WARM_EVERY", 60 * 60)      # с — подогрев новых коллекций и Portfolio (21.12: было 20 мин, треть запросов)
 REFRESH_MIN_EVERY = _num("REFRESH_MIN_EVERY", 60)        # с — чаще не обновляем
 REFRESH_MAX_EVERY = _num("REFRESH_MAX_EVERY", 30 * 60)   # с — реже не бывает
+# Fragment идёт через платный прокси: одну коллекцию спрашиваем не чаще (между — прошлый ответ).
+# 22.12.2026 загрузки шли по кругу (GetGems отвечал 402) и сожгли на Fragment трафика ×8
+FRAG_EVERY = _num("FRAG_EVERY", 10 * 60)      # с
 COLD_PER_IP = _num("COLD_PER_IP", 10)         # новых (не загруженных) коллекций на адрес…
 COLD_WINDOW = _num("COLD_WINDOW", 300)        # …за столько секунд (catalog.py)
 

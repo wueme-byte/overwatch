@@ -253,6 +253,13 @@ class NFTOrchestrator:
             await self.redis.setex(key, STALE_TTL, json.dumps([vars(lot) for lot in result], default=str))
         return result
 
+    async def _recent_answer(self, s: sources.ListingSource, slug: str) -> list[NFTListing] | None:
+        """Прошлый ответ источника, если он моложе s.min_every (Fragment — платный трафик); иначе None."""
+        if not (s.min_every and s.keep_last_good) or not await self.redis.exists(f"nft:{s.keep_last_good}:at:{slug}"):
+            return None
+        saved = await self.redis.get(f"nft:{s.keep_last_good}:{slug}")
+        return [deserialize_listing(i) for i in json.loads(saved)] if saved else None
+
     async def _from_cache(self, collection_slug: str) -> tuple[list[NFTListing] | None, bool]:
         """Копия из памяти или Redis, без загрузки: (лоты или None, свежая ли)."""
         key = self._cache_key(collection_slug)
@@ -339,6 +346,8 @@ class NFTOrchestrator:
         # загружаются параллельно, ответ каждого — по его имени
         ctx = sources.FetchCtx(gg, col_addr, col_name or "", display_name, collection_slug)
         active = [s for s in sources.SOURCES if s.enabled(ctx)]
+        recent = {s.name: lots for s in active if (lots := await self._recent_answer(s, collection_slug)) is not None}
+        active = [s for s in active if s.name not in recent]
         took: dict[str, float] = {}
 
         async def timed(name, coro):
@@ -361,12 +370,14 @@ class NFTOrchestrator:
         results: dict[str, list[NFTListing] | Exception] = {}
         for s in sources.SOURCES:
             asked = s.name in jobs
-            res = got[s.name] if asked else []
+            res = got[s.name] if asked else recent.get(s.name, [])
             if asked and s.keep_last_good:          # п.13: ответил ли маркет (Fragment, Telegram)
                 await parsehealth.note(s.name, not isinstance(res, Exception), self.redis)
             if s.keep_last_good:
                 res = await self._with_last_good(s.keep_last_good, s.name, collection_slug, display_name,
                                                  res, asked)
+                if asked and s.min_every and not isinstance(got[s.name], Exception):
+                    await self.redis.setex(f"nft:{s.keep_last_good}:at:{collection_slug}", s.min_every, "1")
             results[s.name] = res
         gg_lots = results[sources.PRIMARY.name]
         frag = results.get("Fragment")

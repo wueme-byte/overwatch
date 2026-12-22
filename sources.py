@@ -9,6 +9,7 @@
                     (меньше — главнее; склейка orchestrator._one_card_per_gift);
   * timeout       — сколько ждать ответ (None — без своего предела);
   * keep_last_good — ключ запасной копии в Redis: источник не ответил — берём его прошлый ответ;
+  * min_every      — одну коллекцию спрашивать не чаще (с), между запросами — та же запасная копия;
   * enabled(ctx)  — спрашивать ли его для этой коллекции;
   * fetch(ctx)    — все лоты коллекции в NFTListing;
   * check(lot)    — цена лота прямо сейчас (строка в TON) или None, если уже не продаётся;
@@ -54,6 +55,7 @@ class ListingSource:
     priority = 9
     timeout: float | None = None
     keep_last_good: str | None = None
+    min_every = 0              # с — одну коллекцию не чаще; между запросами — запасная копия
 
     def enabled(self, ctx: FetchCtx) -> bool:
         return True
@@ -112,6 +114,7 @@ class FragmentSource(ListingSource):
     priority = 0               # подарок на Fragment — карточка Fragment (там он реально лежит)
     timeout = 30.0             # В2: медленный прокси; у Myth Masks 15 с не хватало (~1 раз из 6)
     keep_last_good = "frag"
+    min_every = tuning.FRAG_EVERY   # платный трафик прокси
 
     def enabled(self, ctx: FetchCtx) -> bool:
         if not get_fragment_cookies():
