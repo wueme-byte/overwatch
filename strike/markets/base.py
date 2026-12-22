@@ -13,6 +13,7 @@ class Fill:
     reason: str = ""          # почему нет: 'taken' (перехватили), 'price_changed', 'no_funds', 'error: …'
     gift_id: str = ""         # что купили — по нему доставляем
     spent: int = 0            # нано-GRAM, сколько списала площадка
+    unsure: bool = False      # ответ потерялся: могла купить, могла нет — решит Market.bought (engine.resolve)
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Market:
     delivery_fee: int = 0     # нано-GRAM: доставка подарка в Telegram (платит покупатель)
 
     async def buy(self, lot_id: str, price: str) -> Fill: ...
+    async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)
     async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery: ...
     async def balance(self) -> int: ...                       # свободные деньги на кассе площадки
     async def deposit_target(self) -> tuple[str, str]: ...    # (адрес, комментарий) — пополнить кассу

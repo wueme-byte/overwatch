@@ -3,12 +3,15 @@ import asyncio
 import functools
 import json
 import time
+from datetime import UTC, datetime
 
+import aiohttp
 import pytest
 
 from strike.book import Book, Strike
 from strike.engine import Engine
 from strike.markets.base import Delivery, Fill, Market
+from strike.markets.portals import PortalsError
 from strike.offer import Offer
 from vault.cashier import Cashier
 from vault.ledger import Ledger, NANO
@@ -32,11 +35,15 @@ class FakeMarket(Market):
     def __init__(self, ok=True, reason="taken"):
         self.delivery_fee = 35 * NANO // 100
         self.ok, self.reason = ok, reason
-        self.bought, self.delivered, self.bal, self.deposits = [], [], 0, 0
+        self.unsure, self.really = False, False     # ответ потерялся; купилось ли на самом деле
+        self.fired, self.delivered, self.bal, self.deposits = [], [], 0, 0
 
     async def buy(self, lot_id, price):
-        self.bought.append((lot_id, price))
-        return Fill(True, gift_id="G-" + lot_id, spent=int(float(price) * NANO)) if self.ok else Fill(False, self.reason)
+        self.fired.append((lot_id, price))
+        return Fill(True, gift_id="G-" + lot_id, spent=int(float(price) * NANO)) if self.ok else Fill(False, self.reason, unsure=self.unsure)
+
+    async def bought(self, lot_id, since):
+        return self.really
 
     async def deliver(self, gift_id, uid):
         self.delivered.append((gift_id, uid))
@@ -93,7 +100,7 @@ async def test_buys_delivers_and_charges(env):
     led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=1)
     eng.reload()
     assert await eng.on_offer(offer("10")) == "bought"
-    assert m.bought == [("L1", "10")] and m.delivered == [("G-L1", 1)]
+    assert m.fired == [("L1", "10")] and m.delivered == [("G-L1", 1)]
     assert led.balance(1) == 20 * NANO - 10 * NANO - m.delivery_fee
     assert led.strikes(1)[0]["bought"] == 1
     assert eng.book.match(offer("9", lot="L2")) == []              # куплено сколько просили — Strike молчит
@@ -137,9 +144,9 @@ async def test_same_lot_same_price_once(env):
     eng.reload()
     await eng.on_offer(offer("10"))
     await eng.on_offer(offer("10"))                                 # listing и price_update об одном
-    assert len(m.bought) == 1
+    assert len(m.fired) == 1
     await eng.on_offer(offer("9.5"))                                # новая цена — новый выстрел
-    assert len(m.bought) == 2
+    assert len(m.fired) == 2
 
 
 @sync
@@ -149,7 +156,7 @@ async def test_halted_does_nothing(env):
     fund(led, 1, 50)
     led.add_strike(1, "Hoarse Horses", 12 * NANO)
     eng.reload()
-    assert await eng.on_offer(offer("10")) is None and m.bought == []
+    assert await eng.on_offer(offer("10")) is None and m.fired == []
 
 
 def test_need_is_capped_by_balance(env):
@@ -219,7 +226,7 @@ async def test_expired_strike_does_not_fire(env):
     fund(led, 1, 50)
     led.add_strike(1, "Hoarse Horses", 12 * NANO, expires=time.time() - 1)
     eng.reload()
-    assert await eng.on_offer(offer("10")) is None and m.bought == []
+    assert await eng.on_offer(offer("10")) is None and m.fired == []
     assert led.strikes(1, active_only=True) == []
 
 
@@ -250,4 +257,107 @@ async def test_floor_follows_fresh_cheap_listings(env):
     assert eng.floor_now("hoarse horses") == 80 * NANO
     assert await eng.on_offer(offer("85", lot="L2")) is None          # от старого флора −15%, от нового — дороже
     assert await eng.on_offer(offer("72", lot="L3")) == "bought"      # −10% от живого флора 80
-    assert m.bought == [("L3", "72")]
+    assert m.fired == [("L3", "72")]
+
+
+# ── потерянный ответ и перезапуск посреди покупки (23.12.2026) ──
+@pytest.fixture
+def lost(env):
+    """Strike на 1 подарок, Portals не ответил на покупку."""
+    led, m, eng, _ = env
+    m.ok, m.unsure, m.reason = False, True, "error: TimeoutError"
+    fund(led, 1, 100)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=1)
+    eng.reload()
+    return env
+
+
+def age_buys(led, seconds):
+    led.db.execute("UPDATE entries SET created=created-? WHERE kind='buy'", (seconds,))
+
+
+@sync
+async def test_lost_answer_keeps_money_and_does_not_buy_more(lost):
+    led, m, eng, _ = lost
+    assert [await eng.on_offer(offer("10", lot=f"L{i}")) for i in range(3)] == ["unsure", None, None]
+    assert len(m.fired) == 1
+    assert led.balance(1) == 90 * NANO - m.delivery_fee
+
+
+@sync
+async def test_lost_answer_but_bought_is_delivered_once(lost):
+    led, m, eng, said = lost
+    await eng.on_offer(offer("10"))
+    m.really = True
+    await eng.resolve()
+    await eng.resolve()
+    assert m.delivered == [("L1", 1)]
+    assert led.strikes(1)[0]["bought"] == 1 and led.balance(1) == 90 * NANO - m.delivery_fee
+    assert led.shots_stats(0)["bought"] == 1
+    assert "BOUGHT" in said[-1][1]
+
+
+@sync
+async def test_lost_answer_not_bought_returns_money_only_after_waiting(lost):
+    led, m, eng, _ = lost
+    await eng.on_offer(offer("10"))
+    await eng.resolve()
+    assert led.balance(1) < 100 * NANO                               # рано: покупка могла ещё не появиться
+    age_buys(led, 200)
+    await eng.resolve()
+    assert led.balance(1) == 100 * NANO and m.delivered == []
+    assert led.strikes(1)[0]["bought"] == 0
+    m.unsure, m.ok = False, True
+    assert await eng.on_offer(offer("10", lot="L2")) == "bought"      # Strike снова в деле
+
+
+@sync
+async def test_restart_in_the_middle_of_a_buy(env):
+    led, m, _, _ = env
+    fund(led, 1, 100)
+    sid = led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=3)
+    led.reserve_buy(sid, 1, 10 * NANO, m.delivery_fee, "Hoarse Horse #1", "L1", "portals")
+    e2 = led.reserve_buy(sid, 1, 10 * NANO, m.delivery_fee, "Hoarse Horse #2", "L2", "portals")
+    led.settle_buy(e2, True, gift_id="G2")                           # второй куплен, но доставить не успели
+
+    async def quiet(*a, **k):
+        return None
+    eng = Engine(led, {"portals": m}, quiet, quiet, lambda: False)    # кассир поднялся заново
+    m.really = True
+    assert await eng.on_offer(offer("9", lot="L1")) is None          # лот без итога второй раз не берём
+    await eng.resolve()
+    await eng.resolve()
+    assert m.delivered == [("L1", 1), ("G2", 1)]
+    assert led.strikes(1)[0]["bought"] == 2 and led.open_buys() == []
+
+
+def portals_with(answer):
+    from strike.markets.portals import Portals
+    p = Portals("k")
+
+    async def call(method, path, **kw):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    p._call = call
+    return p
+
+
+@pytest.mark.parametrize("answer, unsure", [
+    (TimeoutError(), True), (aiohttp.ServerDisconnectedError(), True), (PortalsError(502, ""), True), ({}, True),
+    (PortalsError(403, "PARTNER_READ_ONLY"), False), (PortalsError(429, "RATE_LIMITED"), False),
+    ({"total_purchased": 0, "purchase_results": [{"status": "failed", "reason": "OWNER_CHANGED"}]}, False)])
+def test_portals_knows_when_it_is_unsure(answer, unsure):
+    fill = asyncio.run(portals_with(answer).buy("L1", "10"))
+    assert not fill.ok and fill.unsure is unsure
+
+
+def test_portals_finds_our_purchase():
+    def seen(**kw):
+        a = {"type": "purchase", "nft_id": "L1", "initiator_user_id": 5, "created_at": "2026-12-23T10:00:05Z", **kw}
+        since = datetime(2026, 12, 23, 10, 0, 0, tzinfo=UTC).timestamp()
+        return asyncio.run(portals_with({"actions": [a]}).bought("L1", since))
+    assert seen()
+    assert not seen(nft_id="L2")
+    assert not seen(initiator_user_id=None)                          # продали мы, купил другой
+    assert not seen(created_at="2026-12-23T09:00:00Z")                # покупка была раньше

@@ -1,13 +1,15 @@
 #!/bin/sh
 # Ежедневная резервная копия данных на диске: история флора (history.py → data/history.db),
 # статистика посетителей (stats.py → data/stats.db, с 10.12.2026) и слежки людей с их памятью
-# и историей срабатываний (watches.py → data/watches.db, с 14.12.2026 — раньше её не копировали).
+# и историей срабатываний (watches.py → data/watches.db, с 14.12.2026 — раньше её не копировали);
+# деньги людей (vault/ledger.py → /root/overwatch-vault/vault.db, с 23.12.2026). Секретная фраза
+# казны и ключ Portals лежат в той же папке и НЕ копируются — только vault.db.
 #
 # Две копии:
 #   1. на сервере: /root/backups/history/<имя>-ГГГГ-ММ-ДД.db.gz, последние KEEP дней —
 #      если файл испортился или код записал мусор, можно вернуться на нужный день;
 #   2. вне сервера: приватный GitHub wueme-byte/overwatch-backups, файлы history.db.gz,
-#      stats.db.gz и watches.db.gz — на случай потери сервера. Там всегда ОДИН коммит с последними копиями
+#      stats.db.gz, watches.db.gz и vault.db.gz — на случай потери сервера. Там всегда ОДИН коммит с последними копиями
 #      (ветка перезаписывается), иначе репозиторий рос бы на полную копию каждый день.
 #      Пушит ключ /root/.ssh/overwatch_backup (deploy key только этого репозитория).
 #
@@ -21,9 +23,12 @@
 #   chown 1000:1000 data/history.db && docker compose start api bot
 #   (stats.db — так же: stats-ГГГГ-ММ-ДД.db.gz → data/stats.db)
 #   (watches.db — так же, но остановить и watcher: docker compose stop api bot watcher)
+#   (vault.db — в /root/overwatch-vault/vault.db, остановить cashier. ОСТОРОЖНО: выводов и покупок
+#    после копии в ней нет, балансы будут завышены — сначала сверить с переводами казны)
 set -eu
 
 DATA=/root/overwatch/data
+VAULT=/root/overwatch-vault
 DIR=/root/backups/history
 REPO_DIR=/root/backups/overwatch-backups
 REMOTE=git@github.com:wueme-byte/overwatch-backups.git
@@ -34,8 +39,9 @@ mkdir -p "$DIR"
 
 # 1. целая копия каждой базы + сжатие; базы ещё нет (stats.db до первого запуска) — пропускаем
 saved=""
-for name in history stats watches; do
+for name in history stats watches vault; do
   src="$DATA/$name.db"
+  [ "$name" = vault ] && src="$VAULT/vault.db"
   [ -f "$src" ] || continue
   snap="$DIR/$name-$day.db"
   python3 - "$src" "$snap" <<'PY'
@@ -59,7 +65,7 @@ for name in $saved; do
   cp "$DIR/$name-$day.db.gz" "$name.db.gz"
   git add "$name.db.gz"
 done
-printf 'Overwatch: последние копии истории флора, статистики и слежек (%s UTC).\nВосстановление — см. ops/backup-history.sh в репозитории overwatch.\n' "$day" > README.md
+printf 'Overwatch: последние копии истории флора, статистики, слежек и Vault (%s UTC).\nВосстановление — см. ops/backup-history.sh в репозитории overwatch.\n' "$day" > README.md
 git add README.md
 git -c user.name="overwatch-backup" -c user.email="backup@overwatch.local" commit -q -m "backup $day"
 git push -q -f "$REMOTE" main

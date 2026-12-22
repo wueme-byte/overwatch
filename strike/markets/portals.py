@@ -9,6 +9,7 @@ TLS-рукопожатие; keepwarm() раз в 25 с дёргает балан
 Docs: https://docs.portals.tg/ru/developers/api/
 """
 import logging
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 import aiohttp
@@ -19,6 +20,7 @@ log = logging.getLogger("strike.portals")
 
 BASE = "https://portal-market.com/partners"
 NANO = 10**9
+CLOCK_SKEW = 30          # с — на столько часы Portals могут расходиться с нашими
 
 
 def _nano(v) -> int:
@@ -68,9 +70,13 @@ class Portals(Market):
         try:
             d = await self._call("POST", "/nfts", json={"nft_details": [{"id": lot_id, "price": price}]})
         except PortalsError as e:
-            return Fill(False, f"error: {e}")
-        except Exception as e:
-            return Fill(False, f"error: {type(e).__name__}: {e}")
+            return Fill(False, f"error: {e}", unsure=e.status >= 500)      # 4xx — точно отказ
+        except aiohttp.ClientConnectorError as e:
+            return Fill(False, f"error: {type(e).__name__}: {e}")          # не соединились — запрос не ушёл
+        except Exception as e:                                             # таймаут, обрыв: запрос мог дойти
+            return Fill(False, f"error: {type(e).__name__}: {e}", unsure=True)
+        if not d:
+            return Fill(False, "error: empty answer", unsure=True)
         res = (d.get("purchase_results") or [{}])[0]
         if res.get("status") == "success" or int(d.get("total_purchased") or 0) > 0:
             return Fill(True, gift_id=str(res.get("id") or res.get("nft_id") or lot_id),
@@ -82,6 +88,16 @@ class Portals(Market):
         if "balance" in low or "fund" in low:
             return Fill(False, "no_funds")
         return Fill(False, f"taken: {reason}" if reason else "taken")
+
+    async def bought(self, lot_id: str, since: float) -> bool:
+        """Есть ли среди наших последних действий покупка этого лота. initiator_user_id Portals
+        присылает, только когда покупатель — владелец ключа (то есть мы)."""
+        d = await self._call("GET", "/users/actions", params={"action_types": "buy", "limit": "20"})
+        for a in d["actions"] or []:
+            if (a.get("type") == "purchase" and a.get("nft_id") == lot_id and a.get("initiator_user_id")
+                    and datetime.fromisoformat(a["created_at"].replace("Z", "+00:00")).timestamp() >= since - CLOCK_SKEW):
+                return True
+        return False
 
     # ── доставка в Telegram ──
     async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery:

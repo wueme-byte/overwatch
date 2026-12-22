@@ -11,6 +11,10 @@
 need() — сколько нужно включённым Strike (по каждому человеку — не больше его баланса);
 не хватает — кассир довозит из казны (без потолка, решение владельца 21.12).
 
+Ответ площадки потерялся (таймаут, обрыв) или кассир перезапустился посреди покупки — деньги
+остаются отложенными, пока resolve() не спросит площадку, купился ли лот (23.12.2026: раньше
+таймаут считался отказом, и Strike на 1 подарок мог купить несколько за счёт кассы).
+
 КПД: каждый выстрел — в ledger.shots (когда лот появился, когда увидели, когда купили, итог).
 """
 import asyncio
@@ -25,6 +29,8 @@ from vault.ledger import Ledger, NotEnough, NANO
 log = logging.getLogger("strike.engine")
 
 SEEN_TTL = 120          # с — тот же лот по той же цене не стреляем повторно
+RESOLVE_EVERY = 15      # с — как часто разбираем покупки без итога
+GIVE_UP_S = 120         # с — столько площадка не показывает покупку → её точно не было, деньги назад
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
@@ -42,6 +48,7 @@ class Engine:
         self.book = Book()
         self._seen: dict[tuple, float] = {}
         self._busy: set[str] = set()            # лоты, по которым сейчас идёт покупка
+        self._open: set[str] = {e["meta"]["lot"] for e in led.open_buys()}   # лоты без итога — ждут resolve()
         self.floors: dict[str, int] = {}         # флор коллекций (нано) из Redis — обновляется раз в ~15 мин
         # Живой минимум: самые дешёвые лоты, что лента показала за последние LIVE_S секунд.
         # Флор из Redis может отстать на 15 мин: выставили дешевле — правило «ниже флора»
@@ -64,7 +71,7 @@ class Engine:
         if not cands:
             return None
         key, now = (o.market, o.lot_id, o.price), time.time()
-        if now - self._seen.get(key, 0) < SEEN_TTL or o.lot_id in self._busy:
+        if now - self._seen.get(key, 0) < SEEN_TTL or o.lot_id in self._busy | self._open:
             return None
         self._seen[key] = now
         if len(self._seen) > 5000:
@@ -87,6 +94,10 @@ class Engine:
         shot = self.led.shot(strike_id=s.id, uid=s.uid, market=o.market, lot_id=o.lot_id, gift=o.gift,
                              price=o.price_nano, listed_at=o.listed_at or None, seen_at=o.seen_at, fired_at=fired)
         fill = await m.buy(o.lot_id, o.price)
+        if fill.unsure:
+            self._open.add(o.lot_id)             # запись остаётся pending: деньги и место в qty заняты
+            log.warning("strike #%s %s %s — исход неизвестен (%s), проверю", s.id, o.gift, o.price, fill.reason)
+            return "unsure"
         if not fill.ok:
             self.led.settle_buy(entry, False, reason=fill.reason)
             self.led.shot_done(shot, fill.reason.split(":")[0], fill.reason)
@@ -100,16 +111,45 @@ class Engine:
         self.book.put(s)
         took = time.time() - (o.listed_at or o.seen_at)
         log.info("strike #%s BOUGHT %s for %s in %.2fs (seen→bought %.2fs)", s.id, o.gift, o.price, took, time.time() - o.seen_at)
-        d = await m.deliver(fill.gift_id, s.uid)
+        left = f" · {s.left} left" if s.left else " · done"
+        await self._deliver(m, entry, s.uid, fill.gift_id, o.gift, o.price_nano, m.delivery_fee, left,
+                            f"{o.model or ''} · {o.backdrop or ''}\n")
+        return "bought"
+
+    async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, gift: str, price: int, fee: int,
+                       left: str = "", about: str = "") -> None:
+        """Куплено → отправить подарок в Telegram и написать человеку."""
+        d = await m.deliver(gift_id, uid)
         self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason)
         if not d.ok:
-            await self.alarm(f"deliver:{entry}", f"куплен {o.gift}, но не доставлен человеку {s.uid}: {d.reason}", 0)
-        price = o.price_nano / NANO
-        left = f" · {s.left} left" if s.left else " · done"
-        await self.tell(s.uid, f"⚡ STRIKE · BOUGHT\n{o.gift}\n{o.model or ''} · {o.backdrop or ''}\n"
-                               f"Paid {price:,.2f} + {m.delivery_fee / NANO:.2f} delivery{left}\n"
-                               f"{'On its way to your Telegram' if d.ok else 'Delivery is being sorted out'}")
-        return "bought"
+            await self.alarm(f"deliver:{entry}", f"куплен {gift}, но не доставлен человеку {uid}: {d.reason}", 0)
+        await self.tell(uid, f"⚡ STRIKE · BOUGHT\n{gift}\n{about}"
+                             f"Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
+                             f"{'On its way to your Telegram' if d.ok else 'Delivery is being sorted out'}")
+
+    # ── покупки без итога ──
+    async def resolve(self) -> None:
+        """Довести до конца покупки, у которых потерялся ответ или кассир перезапустился на середине."""
+        for e in self.led.open_buys():
+            x = e["meta"]
+            lot, m = x["lot"], self.markets.get(x["market"])
+            if lot in self._busy or m is None:         # покупка идёт прямо сейчас / площадка отключена
+                continue
+            if e["status"] == "pending":
+                ok = await m.bought(lot, e["created"])
+                if not ok and time.time() - e["created"] < GIVE_UP_S:
+                    continue                           # ещё может появиться — деньги пока отложены
+                self.led.settle_buy(e["id"], ok, gift_id=lot, reason="" if ok else "not bought")
+                shot = self.led.open_shot(x["strike"], lot)
+                if shot:
+                    self.led.shot_done(shot, "bought" if ok else "error", "" if ok else "no answer")
+                self.reload()
+                log.warning("strike #%s %s — проверено: %s", x["strike"], x["gift"], "куплен" if ok else "не куплен")
+                if not ok:
+                    self._open.discard(lot)
+                    continue
+            await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, x["gift"], x["price"], x["fee"])
+            self._open.discard(lot)
 
     # ── касса площадки ──
     def need(self, market: str) -> int:

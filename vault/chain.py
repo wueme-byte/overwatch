@@ -157,7 +157,7 @@ class Chain:
 
     async def find_outgoing(self, to: str, amount: int, since: float) -> str | None:
         """Хеш нашей исходящей транзакции на `to` с суммой `amount` после `since`, или None."""
-        d = await self._get("/transactions", account=self.address, limit=20, sort="desc", start_utime=int(since) - 5)
+        d = await self._get("/transactions", account=self.address, limit=100, sort="desc", start_utime=int(since) - 5)
         for tx in d.get("transactions") or []:
             if (tx.get("in_msg") or {}).get("source"):
                 continue

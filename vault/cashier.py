@@ -123,7 +123,15 @@ class Cashier:
     async def _confirm(self, w: dict) -> None:
         m = w["meta"]
         if await self.chain.seqno() > m["seqno"]:
+            # seqno сдвигает ЛЮБОЙ перевод казны (владелец отправил из Tonkeeper) — «выполнен» только
+            # когда перевод виден в сети. Не виден — сами ничего не возвращаем (вдруг индексатор
+            # отстал и человек получил бы дважды): выводы ждут, владельцу — сообщение
             tx = await self.chain.find_outgoing(m["to"], m["payout"], m["at"])
+            if not tx:
+                if time.time() > m["valid_until"] + 30:
+                    await self.alarm(f"lost:{w['id']}", f"вывод #{w['id']} на {m['payout'] / NANO:,.2f} GRAM не виден в сети, "
+                                                        f"хотя казна что-то отправила. Выводы ждут — нужно проверить руками.")
+                return
             self.led.mark(w["id"], "done", tx=tx)
             log.info("withdraw #%s done %s", w["id"], tx)
             await self.tell(w["uid"], f"Vault −{(m['payout']) / NANO:,.2f} GRAM → your wallet ✓")
@@ -353,8 +361,9 @@ async def main() -> None:
     jobs = [c.loop(c.scan, SCAN_EVERY), c.loop(c.pay, PAY_EVERY), c.loop(c.check, CHECK_EVERY)]
     if c.engine:
         import redis.asyncio as aioredis
+        from strike.engine import RESOLVE_EVERY
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
-        jobs += [c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
+        jobs += [c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
     await asyncio.gather(*jobs)
 
 

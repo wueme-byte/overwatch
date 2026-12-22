@@ -184,3 +184,26 @@ async def test_one_network_hiccup_is_not_alarmed(setup):
     finally:
         vc.asyncio.sleep = real_sleep
     assert len(said) == 1 and "3 раз подряд" in said[0]
+
+
+@sync
+async def test_foreign_transfer_does_not_confirm_withdraw(setup):
+    """Seqno сдвинул чужой перевод казны: вывод не «выполнен», второй раз не шлём, владельцу — сообщение."""
+    led, ch, c = setup
+    led.credit_deposit("d", led.account(1)["code"], 5 * NANO, ME)
+    wid = led.request_withdraw(1, 2 * NANO, WITHDRAW_FEE, ME)
+    await c.pay()
+    ch.seq = 4
+    said = []
+
+    async def nothing(*a):
+        return None
+
+    async def alarm(key, text, every=3600):
+        said.append(key)
+    ch.find_outgoing, c.alarm = nothing, alarm
+    await c.pay()
+    assert led.in_flight() and said == []                             # сеть могла ещё не показать — ждём
+    led.mark(wid, "sent", valid_until=time.time() - 60)
+    await c.pay()
+    assert led.in_flight() and said == [f"lost:{wid}"] and len(ch.sent) == 1

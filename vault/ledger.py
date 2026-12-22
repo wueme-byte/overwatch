@@ -7,7 +7,8 @@
   deposit  +сумма  done                 — перевод пришёл в казну (ref = хеш транзакции, повтор невозможен)
   withdraw −(выплата+комиссия) pending → sent → done | failed
                                         — failed = деньги вернулись на баланс сами (запись не считается)
-  (позже: buy / delivery для Strike)
+  buy      −(цена+доставка)     pending → done | failed
+                                        — pending остаётся, пока не ясно, купилось ли (engine.resolve)
 
 Пополнение узнаём по комментарию к переводу — личный код человека (OW-XXXXXX).
 Перевод без кода или с чужим кодом — в orphans: владелец разбирает руками.
@@ -248,6 +249,19 @@ class Ledger:
         except BaseException:
             self.db.execute("ROLLBACK")
             raise
+
+    def open_buys(self) -> list[dict]:
+        """Покупки, не доведённые до конца: исход неизвестен (pending) или куплено, но доставку
+        не начинали (done без delivered) — после потерянного ответа или перезапуска кассира."""
+        rows = self.db.execute("SELECT * FROM entries WHERE kind='buy' AND (status='pending' OR (status='done' "
+                               "AND json_extract(meta, '$.delivered') IS NULL)) ORDER BY id").fetchall()
+        return [{**dict(r), "meta": json.loads(r["meta"])} for r in rows]
+
+    def open_shot(self, strike_id: int, lot_id: str) -> int | None:
+        """Выстрел по этому лоту, у которого ещё нет итога."""
+        row = self.db.execute("SELECT id FROM shots WHERE strike_id=? AND lot_id=? AND done_at IS NULL "
+                              "ORDER BY id DESC LIMIT 1", (strike_id, lot_id)).fetchone()
+        return row["id"] if row else None
 
     def shot(self, **f) -> int:
         cols = ",".join(f)
