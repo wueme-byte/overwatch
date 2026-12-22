@@ -52,8 +52,18 @@ def test_shared_session_reports_only_getgems(monkeypatch):
     async def run():
         async def pay(_):
             return web.Response(status=402)
+
+        async def cached(_):
+            return web.Response(headers={"cf-cache-status": "HIT"})
+
+        async def revoked(_):
+            return web.json_response({"errors": [{"message": "Invalid authorization. You are using"}]}, status=400)
+
+        async def bad_param(_):
+            return web.json_response({"errors": [{"message": "limit"}]}, status=400)
         app = web.Application()
-        app.router.add_get("/", pay)
+        for path, handler in (("/", pay), ("/cached", cached), ("/revoked", revoked), ("/param", bad_param)):
+            app.router.add_get(path, handler)
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -63,10 +73,14 @@ def test_shared_session_reports_only_getgems(monkeypatch):
         for host in ("localhost", "127.0.0.1"):
             async with real_session().get(f"http://{host}:{port}/") as resp:
                 assert resp.status == 402
+        for path in ("cached", "revoked", "param"):
+            async with real_session().get(f"http://127.0.0.1:{port}/{path}") as resp:
+                if path != "cached":
+                    assert (await resp.json())["errors"]      # тело ответа можно читать и после нас
         await net.close()
         await runner.cleanup()
     asyncio.run(run())
-    assert seen == [402]
+    assert seen == [402, 401, 400]
 
 
 def test_failed_getgems_keeps_its_last_lots(monkeypatch, make_listing, fake_redis):

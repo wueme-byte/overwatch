@@ -98,8 +98,14 @@ async def gg_answer(status: int) -> None:
 
 def _gg_watchful() -> aiohttp.TraceConfig:
     async def done(_session, _ctx, params):
-        if params.url.host == GG_HOST:
-            await gg_answer(params.response.status)
+        r = params.response
+        # ответ из кэша Cloudflare приходит и с негодным ключом (проверено 23.12.2026) — не в счёт
+        if params.url.host != GG_HOST or r.headers.get("cf-cache-status") in ("HIT", "STALE", "UPDATING"):
+            return
+        status = r.status
+        if status == 400 and "Invalid authorization" in await r.text():
+            status = 401                 # отозванный ключ GetGems отвечает так (текст остаётся в r для чтения)
+        await gg_answer(status)
     trace = aiohttp.TraceConfig()
     trace.on_request_end.append(done)
     return trace
