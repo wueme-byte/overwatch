@@ -1,6 +1,7 @@
 """Strike: книга, движок (покупка, перехват, очередь, деньги, повтор), касса площадки, сверка."""
 import asyncio
 import functools
+import itertools
 import json
 import time
 from datetime import UTC, datetime
@@ -52,8 +53,8 @@ class FakeMarket(Market):
     async def balance(self):
         return self.bal
 
-    async def frozen(self):
-        return 0
+    async def funds(self):
+        return self.bal
 
     async def deposit_target(self):
         self.deposits += 1
@@ -350,6 +351,38 @@ def portals_with(answer):
 def test_portals_knows_when_it_is_unsure(answer, unsure):
     fill = asyncio.run(portals_with(answer).buy("L1", "10"))
     assert not fill.ok and fill.unsure is unsure
+
+
+@sync
+async def test_portals_call_waits_its_turn_and_retries_429(monkeypatch):
+    from strike.markets import portals
+    monkeypatch.setattr(portals, "GAP", 0.05)
+    p, at, answers = portals.Portals("k"), [], [{}, PortalsError(429, "RATE_LIMITED"), {"withdrawals_ids": [7]}]
+
+    async def send(method, path, **kw):
+        at.append(time.monotonic())
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    p._send = send
+    await p.buy("L1", "10")                                          # покупка — сразу
+    d = await p.deliver("G1", 1)                                     # доставка — после паузы и повтора
+    assert d.ok and d.ref == "7"
+    assert all(b - a >= 0.045 for a, b in itertools.pairwise(at)) and len(at) == 3
+
+
+@sync
+async def test_cash_desk_keeps_minimum_balance(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    ch, m = FakeChain(), FakeMarket()
+    m.keep = m.bal = 10 * NANO                                       # лежит только неприкосновенный запас
+    c = Cashier(led, ch, markets={"portals": m})
+    fund(led, 1, 100)
+    led.add_strike(1, "Hoarse Horses", 20 * NANO)
+    c.engine.reload()
+    await c.pay()
+    assert ch.sent[0][1] == 20 * NANO + m.delivery_fee + NANO
 
 
 def test_portals_finds_our_purchase():

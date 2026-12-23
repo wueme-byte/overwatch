@@ -31,7 +31,7 @@ MAX_WITHDRAW = int(float(os.getenv("VAULT_MAX_WITHDRAW", "50")) * NANO)   # за
 # Было 0.05 — и вывод «всего баланса» не проходил (21.12: казна 1.0089, вывод 0.99 ждал).
 # Комиссию 0.01 платит сам человек, она уже в казне — так что хватает и малого запаса.
 RESERVE = NANO * 15 // 1000             # 0.015 GRAM
-SCAN_EVERY, PAY_EVERY, CHECK_EVERY = 10, 5, 600
+SCAN_EVERY, PAY_EVERY, CHECK_EVERY, CONFIG_EVERY = 10, 5, 600, 3600
 FUND_MIN = NANO // 2                    # довоз на кассу площадки — от 0.5 GRAM (мелочь не гоняем)
 FUND_PAD = NANO                         # +1 GRAM сверху: следующий выстрел не ждёт довоза
 FAILS_ALARM = 3                         # сбоев подряд, после которых пишем владельцу
@@ -163,7 +163,7 @@ class Cashier:
             if need <= 0:
                 continue
             have = await m.balance() + self.transit()
-            short = need - have
+            short = need + m.keep - have
             if short < FUND_MIN:
                 continue
             amount = short + FUND_PAD
@@ -196,12 +196,17 @@ class Cashier:
             return
         self.led.set_state("fund", json.dumps(f))
 
+    async def configs(self) -> None:
+        """Комиссии площадок: доставка на Portals подорожала 0.35 → 0.6, а мы брали бы по-старому."""
+        for m in self.markets.values():
+            await m.refresh_config()
+
     # ── сверка ──
     async def check(self) -> None:
         """Казна + кассы площадок + довоз в пути ≥ сколько должны людям. Нет — стоп всего."""
         have = await self.chain.balance() + self.transit()
         for m in self.markets.values():
-            have += await m.balance() + await m.frozen()
+            have += await m.funds()
         owe = self.led.total()
         if have + NANO // 100 < owe:
             self.led.set_state("halt", "1")
@@ -363,7 +368,7 @@ async def main() -> None:
         import redis.asyncio as aioredis
         from strike.engine import RESOLVE_EVERY
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
-        jobs += [c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
+        jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
     await asyncio.gather(*jobs)
 
 

@@ -6,9 +6,14 @@
 
 Скорость: одна долгоживущая сессия (keep-alive) — в момент покупки не тратим время на
 TLS-рукопожатие; keepwarm() раз в 25 с дёргает баланс, чтобы соединение не остыло.
+Бесплатный тариф (замечено вживую 23.12.2026): 1 запрос в секунду на ВСЕ методы — доставка сразу после
+покупки получала бы 429. Обычные вызовы идут через паузу GAP, покупка — без очереди; 429 значит
+«не выполнено», такой вызов безопасно повторить. Ключ живёт, пока на кассе ≥ 10 GRAM (keep).
 Docs: https://docs.portals.tg/ru/developers/api/
 """
+import asyncio
 import logging
+import time
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -20,6 +25,8 @@ log = logging.getLogger("strike.portals")
 
 BASE = "https://portal-market.com/partners"
 NANO = 10**9
+GAP = 1.05               # с — между вызовами (кроме покупки)
+TRIES = 3                # попыток при 429
 CLOCK_SKEW = 30          # с — на столько часы Portals могут расходиться с нашими
 
 
@@ -41,7 +48,10 @@ class Portals(Market):
 
     def __init__(self, key: str):
         self.key = key
-        self.delivery_fee = 35 * NANO // 100        # 0.35 GRAM; точное — из /market/config (refresh_config)
+        self.delivery_fee = 60 * NANO // 100        # 0.6 GRAM (23.12.2026); точное — refresh_config
+        self.keep = 10 * NANO                       # меньше — бесплатный ключ отключится
+        self._last = 0.0                            # когда был последний вызов
+        self._queue = asyncio.Lock()
         self._s: aiohttp.ClientSession | None = None
         self._wallet: str = ""
 
@@ -57,7 +67,24 @@ class Portals(Market):
         if self._s and not self._s.closed:
             await self._s.close()
 
-    async def _call(self, method: str, path: str, **kw) -> dict:
+    async def _call(self, method: str, path: str, urgent: bool = False, **kw) -> dict:
+        """Вызов с учётом лимита. urgent (покупка) — сразу, без паузы и очереди."""
+        for attempt in range(TRIES):
+            try:
+                if urgent:
+                    self._last = time.monotonic()
+                    return await self._send(method, path, **kw)
+                async with self._queue:
+                    while (left := self._last + GAP - time.monotonic()) > 0:      # noqa: ASYNC110
+                        await asyncio.sleep(left)          # пока спали, могла пройти покупка — поэтому while
+                    self._last = time.monotonic()
+                    return await self._send(method, path, **kw)
+            except PortalsError as e:
+                if e.status != 429 or attempt == TRIES - 1:
+                    raise
+                await asyncio.sleep(GAP)
+
+    async def _send(self, method: str, path: str, **kw) -> dict:
         async with self.session().request(method, f"{BASE}{path}", **kw) as r:
             data = await r.json(content_type=None) if r.content_length != 0 else {}
             if r.status >= 400:
@@ -68,7 +95,7 @@ class Portals(Market):
     # ── покупка ──
     async def buy(self, lot_id: str, price: str) -> Fill:
         try:
-            d = await self._call("POST", "/nfts", json={"nft_details": [{"id": lot_id, "price": price}]})
+            d = await self._call("POST", "/nfts", urgent=True, json={"nft_details": [{"id": lot_id, "price": price}]})
         except PortalsError as e:
             return Fill(False, f"error: {e}", unsure=e.status >= 500)      # 4xx — точно отказ
         except aiohttp.ClientConnectorError as e:
@@ -115,9 +142,9 @@ class Portals(Market):
         d = await self._call("GET", "/users/wallets/")
         return _nano(d.get("balance"))
 
-    async def frozen(self) -> int:
+    async def funds(self) -> int:
         d = await self._call("GET", "/users/wallets/")
-        return _nano(d.get("frozen_funds"))
+        return _nano(d.get("balance")) + _nano(d.get("frozen_funds"))
 
     async def refresh_config(self) -> None:
         d = await self._call("GET", "/market/config")

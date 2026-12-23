@@ -27,9 +27,12 @@ class Delivery:
 class Market:
     name = "base"
     delivery_fee: int = 0     # нано-GRAM: доставка подарка в Telegram (платит покупатель)
+    keep: int = 0             # нано-GRAM: столько всегда должно лежать на кассе сверх денег под покупки
 
     async def buy(self, lot_id: str, price: str) -> Fill: ...
     async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)
     async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery: ...
     async def balance(self) -> int: ...                       # свободные деньги на кассе площадки
+    async def funds(self) -> int: ...                         # все деньги на кассе, с замороженными (сверка)
+    async def refresh_config(self) -> None: ...               # комиссии площадки — при старте и раз в час
     async def deposit_target(self) -> tuple[str, str]: ...    # (адрес, комментарий) — пополнить кассу
