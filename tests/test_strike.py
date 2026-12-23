@@ -36,6 +36,7 @@ class FakeMarket(Market):
     def __init__(self, ok=True, reason="taken"):
         self.delivery_fee = 35 * NANO // 100
         self.ok, self.reason = ok, reason
+        self.onchain = False                        # подарок в блокчейне — нужен TON-кошелёк
         self.unsure, self.really = False, False     # ответ потерялся; купилось ли на самом деле
         self.fired, self.delivered, self.bal, self.deposits = [], [], 0, 0
 
@@ -46,7 +47,9 @@ class FakeMarket(Market):
     async def bought(self, lot_id, since):
         return self.really
 
-    async def deliver(self, gift_id, uid):
+    async def deliver(self, gift_id, uid, wallet=None):
+        if self.onchain and not wallet:
+            return Delivery(False, reason="no_wallet")
         self.delivered.append((gift_id, uid))
         return Delivery(True, ref="W1")
 
@@ -383,6 +386,41 @@ async def test_cash_desk_keeps_minimum_balance(tmp_path):
     c.engine.reload()
     await c.pay()
     assert ch.sent[0][1] == 20 * NANO + m.delivery_fee + NANO
+
+
+@sync
+async def test_onchain_gift_waits_for_wallet(env):
+    led, m, eng, said = env
+    m.onchain = True
+    fund(led, 1, 100)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) == "bought"
+    await eng.resolve()
+    assert m.delivered == [] and len(said) == 1 and "connect your TON wallet" in said[0][1]
+    led.set_wallet(1, "UQme")
+    await eng.resolve()
+    await eng.resolve()
+    assert m.delivered == [("G-L1", 1)] and led.open_buys() == []
+
+
+def test_portals_sends_onchain_gift_to_wallet():
+    sent = []
+
+    def deliver(answer, wallet):
+        p = portals_with(answer)
+        inner = p._call
+
+        async def call(method, path, **kw):
+            sent.append(kw["json"])
+            return await inner(method, path, **kw)
+        p._call = call
+        return asyncio.run(p.deliver("G1", 1, wallet))
+    d = deliver({"onchain_withdrawal_ids": ["w-1"], "onchain_hold_until": "2026-12-24T00:00:00Z"}, "UQme")
+    assert d.ok and d.onchain and d.ref == "w-1" and d.hold_until.startswith("2026-12-24")
+    assert sent[-1]["onchain_destination"] == "UQme"
+    d = deliver(PortalsError(422, "ONCHAIN_DESTINATION_REQUIRED"), None)
+    assert not d.ok and d.reason == "no_wallet" and "onchain_destination" not in sent[-1]
 
 
 @sync

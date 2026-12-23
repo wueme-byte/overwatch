@@ -22,7 +22,7 @@ import logging
 import time
 
 from strike.book import Book, Strike
-from strike.markets.base import Market
+from strike.markets.base import NO_WALLET, Market
 from strike.offer import Offer
 from vault.ledger import Ledger, NotEnough, NANO
 
@@ -118,14 +118,19 @@ class Engine:
 
     async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, gift: str, price: int, fee: int,
                        left: str = "", about: str = "") -> None:
-        """Куплено → отправить подарок в Telegram и написать человеку."""
-        d = await m.deliver(gift_id, uid)
-        self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason)
+        """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку."""
+        d = await m.deliver(gift_id, uid, self.led.account(uid)["wallet"])
+        paid = f"⚡ STRIKE · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
+        if d.reason == NO_WALLET:
+            self.led.mark(entry, "done", waiting=NO_WALLET)      # delivered нет — resolve отправит, когда подключит
+            await self.tell(uid, paid + "This gift is an on-chain NFT — connect your TON wallet in Vault and we'll send it there")
+            return
+        self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason,
+                      onchain=d.onchain, waiting="")
         if not d.ok:
             await self.alarm(f"deliver:{entry}", f"куплен {gift}, но не доставлен человеку {uid}: {d.reason}", 0)
-        await self.tell(uid, f"⚡ STRIKE · BOUGHT\n{gift}\n{about}"
-                             f"Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
-                             f"{'On its way to your Telegram' if d.ok else 'Delivery is being sorted out'}")
+        where = "wallet" if d.onchain else "Telegram"
+        await self.tell(uid, paid + (f"On its way to your {where}" if d.ok else "Delivery is being sorted out"))
 
     # ── покупки без итога ──
     async def resolve(self) -> None:
@@ -135,6 +140,8 @@ class Engine:
             lot, m = x["lot"], self.markets.get(x["market"])
             if lot in self._busy or m is None:         # покупка идёт прямо сейчас / площадка отключена
                 continue
+            if x.get("waiting") == NO_WALLET and not self.led.account(e["uid"])["wallet"]:
+                continue                               # кошелёк всё ещё не подключён
             if e["status"] == "pending":
                 ok = await m.bought(lot, e["created"])
                 if not ok and time.time() - e["created"] < GIVE_UP_S:

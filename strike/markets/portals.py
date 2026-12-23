@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 import aiohttp
 
-from strike.markets.base import Delivery, Fill, Market
+from strike.markets.base import NO_WALLET, Delivery, Fill, Market
 
 log = logging.getLogger("strike.portals")
 
@@ -127,15 +127,24 @@ class Portals(Market):
         return False
 
     # ── доставка в Telegram ──
-    async def deliver(self, gift_id: str, tg_user_id: int) -> Delivery:
+    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None) -> Delivery:
+        """Обычный подарок уходит в Telegram; выпущенный в блокчейне (NFT) Portals шлёт только на
+        TON-адрес — wallet, кошелёк человека из Vault (первая живая покупка 23.12.2026)."""
+        body = {"gift_ids": [gift_id], "recipient_id": int(tg_user_id)}
+        if wallet:
+            body["onchain_destination"] = wallet          # для обычных подарков Portals его не смотрит
         try:
-            d = await self._call("POST", "/nfts/withdraw", json={"gift_ids": [gift_id], "recipient_id": int(tg_user_id)})
+            d = await self._call("POST", "/nfts/withdraw", json=body)
         except PortalsError as e:
+            if e.code == "ONCHAIN_DESTINATION_REQUIRED" and not wallet:
+                return Delivery(False, reason=NO_WALLET)
             return Delivery(False, reason=str(e))
         except Exception as e:
             return Delivery(False, reason=f"{type(e).__name__}: {e}")
-        ids = d.get("withdrawals_ids") or []
-        return Delivery(True, ref=str(ids[0]) if ids else "", hold_until=str(d.get("hold_until") or ""))
+        onchain = d.get("onchain_withdrawal_ids") or []
+        ids = onchain or d.get("withdrawals_ids") or []
+        hold = d.get("onchain_hold_until" if onchain else "hold_until")
+        return Delivery(True, ref=str(ids[0]) if ids else "", hold_until=str(hold or ""), onchain=bool(onchain))
 
     # ── касса ──
     async def balance(self) -> int:
