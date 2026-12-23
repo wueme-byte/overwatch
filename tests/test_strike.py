@@ -385,6 +385,21 @@ async def test_cash_desk_keeps_minimum_balance(tmp_path):
     assert ch.sent[0][1] == 20 * NANO + m.delivery_fee + NANO
 
 
+@sync
+async def test_cash_desk_minimum_is_restored_after_a_buy(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    ch, m = FakeChain(), FakeMarket()
+    m.keep, m.bal = 10 * NANO, 4 * NANO                              # купили за 6 из запаса кассы
+    c = Cashier(led, ch, markets={"portals": m})
+    fund(led, 1, 3)
+    ch.bal = 3 * NANO                                                # в казне только деньги человека — не трогаем
+    await c.pay()
+    assert ch.sent == []
+    ch.bal = 10 * NANO                                               # и заплаченные за подарок — довозим
+    await c.pay()
+    assert ch.sent[0][1] == 6 * NANO
+
+
 def test_portals_finds_our_purchase():
     def seen(**kw):
         a = {"type": "purchase", "nft_id": "L1", "initiator_user_id": 5, "created_at": "2026-12-23T10:00:05Z", **kw}

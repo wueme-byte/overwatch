@@ -160,16 +160,18 @@ class Cashier:
             return
         for name, m in self.markets.items():
             need = self.engine.need(name)
-            if need <= 0:
-                continue
             have = await m.balance() + self.transit()
             short = need + m.keep - have
             if short < FUND_MIN:
                 continue
-            amount = short + FUND_PAD
+            amount = short + (FUND_PAD if need else 0)
             free = await self.chain.balance() - RESERVE
+            if not need:
+                # включённых Strike нет — возвращаем только запас кассы (keep) после покупки, и только
+                # из того, что сверх долга людям: их деньги должны оставаться доступны для вывода
+                free -= self.led.total()
             if free < FUND_MIN:
-                await self.alarm(f"fundlow:{name}", f"в казне нет денег довезти на кассу {name} ({short / NANO:,.2f} GRAM)")
+                await self.alarm(f"fundlow:{name}", f"в казне нет денег довезти на кассу {name} ({short / NANO:,.2f} GRAM)", 6 * 3600)
                 return
             amount = min(amount, free)
             to, memo = await m.deposit_target()
