@@ -9,7 +9,7 @@ import CollectionPicker from './CollectionPicker'
 import ModelPicker from './ModelPicker'
 import './strike.css'
 
-/* Strike — автовыкуп (21.12.2026, макет «Strike v2» на холсте кошелька). Фиолетовый с молнией:
+/* Strike (для людей — AUTOBUY, 23.12) — автовыкуп (21.12.2026, макет «Strike v2» на холсте кошелька). Фиолетовый с молнией:
    единственный инструмент, который тратит деньги, — и это видно.
    Два вида: список Strike человека (ARMED / PAUSED, куплено x/y, последние выстрелы HIT/MISS)
    и настройка: подарок, модели, фоны, где покупать (All markets), правило цены (не дороже X
@@ -48,7 +48,7 @@ export default function StrikeScreen({ onClose }) {
   }, [onClose])
 
   return createPortal(
-    <div className="stk" role="dialog" aria-label="Strike">
+    <div className="stk" role="dialog" aria-label="Autobuy">
       <div className="stk-in">
         <div className="stk-head">
           <button className="stk-back" aria-label="Back" onClick={view === 'new' ? () => setView('list') : onClose}>
@@ -56,7 +56,7 @@ export default function StrikeScreen({ onClose }) {
           </button>
           <span className="stk-badge"><Bolt size={20} color="#a78bfa" /></span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <b className="stk-title">{view === 'new' ? 'STRIKE' : 'STRIKES'}</b>
+            <b className="stk-title">AUTOBUY</b>
             <span className="stk-sub">
               {view === 'new' ? 'Buys new listings the second they appear'
                 : data ? `${data.strikes.filter(s => s.active && s.bought < s.qty).length} armed · Vault ${gram(data.balance)}` : 'Loading…'}
@@ -65,7 +65,7 @@ export default function StrikeScreen({ onClose }) {
           {view === 'list' && data && <button className="stk-new" onClick={() => setView('new')}>+ NEW</button>}
         </div>
 
-        {error && <p className="stk-note">{error === 'closed' ? 'Strike is not open for you yet.' : 'Strike is offline — try again in a minute.'}</p>}
+        {error && <p className="stk-note">{error === 'closed' ? 'Autobuy is not open for you yet.' : 'Autobuy is offline — try again in a minute.'}</p>}
         {data?.paused && <p className="stk-note warn">Paused for a moment — nothing is being bought.</p>}
 
         {data && view === 'list' && <StrikeList data={data} reload={load} onNew={() => setView('new')} />}
@@ -88,7 +88,7 @@ function StrikeList({ data, reload, onNew }) {
     return (
       <button className="stk-empty" onClick={onNew}>
         <Bolt size={28} color="#a78bfa" />
-        <b>Arm your first Strike</b>
+        <b>Set up your first Autobuy</b>
         <span>Pick a gift and a price — Overwatch buys it the second it’s listed.</span>
       </button>
     )
@@ -229,7 +229,7 @@ function StrikeNew({ data, onDone }) {
       })
       onDone()
     } catch (e) {
-      setErr(e.code === 'limit' ? 'Up to 10 armed Strikes at once' : e.code === 'amount' ? 'Check the price' : 'Couldn’t arm — try again')
+      setErr(e.code === 'limit' ? 'Up to 10 Autobuys at once' : e.code === 'amount' ? 'Check the price' : 'Couldn’t arm — try again')
     } finally { setBusy(false) }
   }
 
@@ -335,7 +335,7 @@ function StrikeNew({ data, onDone }) {
         <div className="stk-card amber">
           <div className="stk-row"><i className="stk-dot on" style={{ background: '#ffb547' }} />
             <b style={{ flex: 1, fontSize: 13 }}>{floors.fits} {floors.fits === 1 ? 'lot fits' : 'lots fit'} your rule right now</b></div>
-          <span className="stk-dim">Strike catches new listings — these are already on sale, open them in Search to grab now.</span>
+          <span className="stk-dim">Autobuy catches new listings — these are already on sale, open them in Search to grab now.</span>
         </div>
       )}
 
@@ -356,7 +356,7 @@ function StrikeNew({ data, onDone }) {
       </div>
 
       {err && <p className="stk-note warn">{err}</p>}
-      <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'ARMING…' : 'ARM STRIKE'}</button>
+      <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'ARMING…' : 'START AUTOBUY'}</button>
     </>
   )
 }

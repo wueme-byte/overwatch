@@ -212,7 +212,7 @@ class Cashier:
         owe = self.led.total()
         if have + NANO // 100 < owe:
             self.led.set_state("halt", "1")
-            await self.alarm("short", f"СТОП: в казне и на кассах {have / NANO:,.2f}, должны людям {owe / NANO:,.2f} GRAM. Выводы и Strike остановлены.", 0)
+            await self.alarm("short", f"СТОП: в казне и на кассах {have / NANO:,.2f}, должны людям {owe / NANO:,.2f} GRAM. Выводы и Autobuy остановлены.", 0)
 
     # ── Strike: предложения из лент площадок (Redis-канал) ──
     async def listen(self, redis) -> None:

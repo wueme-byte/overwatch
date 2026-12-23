@@ -103,7 +103,7 @@ class Engine:
             self.led.shot_done(shot, fill.reason.split(":")[0], fill.reason)
             log.info("strike #%s %s %s — %s", s.id, o.gift, o.price, fill.reason)
             if fill.reason == "no_funds":
-                await self.alarm(f"nofunds:{o.market}", f"касса {o.market} пуста — Strike не купил {o.gift} за {o.price}")
+                await self.alarm(f"nofunds:{o.market}", f"касса {o.market} пуста — Autobuy не купил {o.gift} за {o.price}")
             return fill.reason
         self.led.settle_buy(entry, True, gift_id=fill.gift_id, spent=fill.spent)
         self.led.shot_done(shot, "bought")
@@ -120,7 +120,7 @@ class Engine:
                        left: str = "", about: str = "") -> None:
         """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку."""
         d = await m.deliver(gift_id, uid, self.led.account(uid)["wallet"])
-        paid = f"⚡ STRIKE · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
+        paid = f"⚡ AUTOBUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
         if d.reason == NO_WALLET:
             self.led.mark(entry, "done", waiting=NO_WALLET)      # delivered нет — resolve отправит, когда подключит
             await self.tell(uid, paid + "This gift is an on-chain NFT — connect your TON wallet in Vault and we'll send it there")

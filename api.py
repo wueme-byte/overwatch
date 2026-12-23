@@ -28,10 +28,12 @@ from common import orchestrator, redis
 from fetchers.telegram import telegram_market
 from floor import floor_loop
 from logsetup import setup_logging
+from number_sniper.bot import connections_loop
 from rarity import load_seed
 from config.settings import settings
 from routes import access, info, internal, listings, portfolio, status, themes, visits, watches
 from routes import clicks as clicks_route
+from routes import number_sniper as number_sniper_route
 from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from events import events_loop
@@ -95,7 +97,11 @@ async def lifespan(app: FastAPI):
     pt_feed_task = asyncio.create_task(portals_feed_loop(redis, catalog.collections_list)) if portals.enabled() else None
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
+    # Number Sniper: кто подключил бота @overwatch_sniper_bot и с какими правами
+    ns_task = asyncio.create_task(connections_loop()) if settings.SNIPER_BOT_TOKEN else None
     yield
+    if ns_task:
+        ns_task.cancel()
     watchdog_task.cancel()
     await telegram_market.stop()
     supply_task.cancel()
@@ -144,5 +150,6 @@ async def health():
     return {"ok": True}
 
 
-for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route, vault_route):
+for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route, vault_route,
+                number_sniper_route):
     app.include_router(section.router)

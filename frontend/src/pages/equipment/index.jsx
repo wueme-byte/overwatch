@@ -13,6 +13,7 @@ import { Fingerprint } from '../home/components/HqEntry'
 import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import StrikeEntry from './StrikeEntry'
+import NumberSniperEntry from './NumberSniperEntry'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
 import QuietHours from './QuietHours'
@@ -20,8 +21,10 @@ import { FAILED, notify } from '../../lib/notify'
 import { loadPref, savePref } from '../../lib/cloudPrefs'
 import { trackVisit } from '../../api/visit'
 import { strikeList } from '../../api/strike'
+import { numberSniperMe } from '../../api/numberSniper'
 // Strike (21.12): экран грузится отдельным куском, только когда его открыли
 const StrikeScreen = lazy(() => import('./StrikeScreen'))
+const NumberSniperScreen = lazy(() => import('./NumberSniperScreen'))
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.
@@ -67,6 +70,10 @@ export default function Equipment() {
     setStrike({ ...d, armed: d.strikes.filter(x => x.active && x.bought < x.qty && !(x.expires && x.expires * 1000 < now)).length })
   })
   useEffect(() => { loadStrike().catch(() => setStrike(null)) }, [])
+  // Number Sniper (23.12): null — закрыт для этого человека или Telegram не ответил, плашки нет
+  const [numbers, setNumbers] = useState(null)
+  const [numbersOpen, setNumbersOpen] = useState(false)
+  useEffect(() => { numberSniperMe().then(setNumbers).catch(() => setNumbers(null)) }, [])
   // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
   // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
   const [watchItems, setWatchItems] = useState(null)
@@ -215,6 +222,7 @@ export default function Equipment() {
 
         {/* Strike — автовыкуп с баланса Vault (21.12): главный инструмент, крупнее остальных */}
         {strike && <StrikeEntry armed={strike.armed} onOpen={() => setStrikeOpen(true)} />}
+        {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
 
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
@@ -240,7 +248,7 @@ export default function Equipment() {
         </div>
         {empty && (
           <span style={{ fontSize: 12, lineHeight: 1.45, color: 'rgba(255,255,255,0.45)', textAlign: 'center' }}>
-            New here? Start with <b style={{ color: '#34e07a' }}>Sniper</b> — it watches the search you already use.
+            New here? Start with <b style={{ color: '#34e07a' }}>Search Alert</b> — it watches the search you already use.
           </span>
         )}
 
@@ -269,6 +277,11 @@ export default function Equipment() {
           }} />
       )}
       {toast && <div className="eq-toast" role="status">{toast}</div>}
+      {numbersOpen && (
+        <Suspense fallback={null}>
+          <NumberSniperScreen initial={numbers} onData={setNumbers} onClose={() => setNumbersOpen(false)} />
+        </Suspense>
+      )}
       {strikeOpen && (
         <Suspense fallback={null}>
           <StrikeScreen onClose={() => { setStrikeOpen(false); loadStrike().catch(() => {}) }} />

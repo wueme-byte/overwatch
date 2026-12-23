@@ -8,11 +8,11 @@ const tool = id => TOOLS.find(t => t.id === id)
 // строки лога: [инструмент или null, текст, итог]
 const LOG = [
   [null, 'scan', '5 markets', 'ok'],
-  ['sniper', 'snp', 'pink crush', '▸ HIT'],
+  ['sniper', 'src', 'pink crush', '▸ HIT'],
   ['arb', 'arb', 'toy bears +11%', '▸ HIT'],
   ['black', 'blk', 'onyx pepe', '▸ HIT'],
   [null, 'scan', '125 col · 30s', 'ok'],
-  ['sniper', 'snp', 'myth mask 9.80', '▸ HIT'],
+  ['sniper', 'src', 'myth mask 9.80', '▸ HIT'],
   ['model', 'mdl', 'night owl −8%', '▸ HIT'],
   ['arb', 'arb', 'vice cream +8%', '▸ HIT'],
 ]

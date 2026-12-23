@@ -39,7 +39,7 @@ mkdir -p "$DIR"
 
 # 1. целая копия каждой базы + сжатие; базы ещё нет (stats.db до первого запуска) — пропускаем
 saved=""
-for name in history stats watches vault; do
+for name in history stats watches number_sniper vault; do
   src="$DATA/$name.db"
   [ "$name" = vault ] && src="$VAULT/vault.db"
   [ -f "$src" ] || continue

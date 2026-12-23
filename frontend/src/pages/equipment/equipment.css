@@ -434,3 +434,24 @@
 @media (prefers-reduced-motion: reduce) { .eq-strike-art .bolt { animation: none; } }
 
 .eq-err { text-align: center; font-size: 13px; color: #fca5a5; }
+
+/* Number Sniper (23.12.2026, NumberSniperEntry.jsx): алюминиевый кейс — рёбра, кант, уголки; замок — ComboLock */
+.eq-ns {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 188px; overflow: hidden;
+  padding: 18px 20px; border: 0; border-radius: 22px; cursor: pointer; text-align: left; color: #fff; font-family: 'Manrope Variable', Manrope, sans-serif;
+  background:
+    linear-gradient(90deg, rgba(2,20,17,.86) 0 38%, rgba(2,20,17,.12) 78%),
+    linear-gradient(180deg, rgba(255,255,255,.2), transparent 22%, transparent 74%, rgba(0,0,0,.5)),
+    repeating-linear-gradient(90deg, #0c5a4d 0 2px, #2fae99 5px 7px, #1b8573 11px, #0a4a40 15px 16px);
+  box-shadow: inset 0 0 0 2px #7fd9ca, inset 0 0 0 5px #0c3e36, inset 0 0 0 6px rgba(255,255,255,.18);
+  -webkit-tap-highlight-color: transparent; transition: transform .15s;
+}
+.eq-ns:active { transform: scale(.985); }
+.eq-ns-lock { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); }
+.eq-ns-lock .cl { --cl: 57px; }
+.eq-ns-st { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: #b9e6dd; }
+.eq-ns-st.on { color: #5ffbe0; }
+.eq-ns > b { margin-top: 6px; font: 700 29px/1.05 'Chakra Petch', sans-serif; letter-spacing: .03em; }
+.eq-ns-sub { margin-top: 8px; font-size: 12.5px; line-height: 1.4; font-weight: 600; color: rgba(255,255,255,.9); }
+.eq-ns-go { margin-top: 12px; padding: 7px 14px; border-radius: 10px; background: #2ee6c8; color: #03211c; font-size: 13px; font-weight: 800; }
+@media (max-width: 370px) { .eq-ns-lock .cl { --cl: 46px; } .eq-strike-txt > b { font-size: 29px; } }

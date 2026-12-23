@@ -149,7 +149,7 @@ def test_collection_emoji_in_caption(make_listing):
     assert alertcard.collection_emoji("Nope") == ""
     a = lot(make_listing, "a", "9.0")
     cap = watcher._caption({**W(collection="Scared Cats"), "lang": "en"}, [a])
-    assert cap.startswith('🎯 <b>SNIPER · <tg-emoji emoji-id="') and "🎁</tg-emoji> Scared Cats</b>" in cap
+    assert cap.startswith('🎯 <b>SEARCH ALERT · <tg-emoji emoji-id="') and "🎁</tg-emoji> Scared Cats</b>" in cap
     assert len(alertcard.COLLECTION_EMOJI) == 117
 
 

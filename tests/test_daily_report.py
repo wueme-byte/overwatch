@@ -158,8 +158,8 @@ def test_steps_show_where_people_got(db):
                          [("page", "equipment"), ("tool", "sniper"), ("tool", "sniper"), ("watch", "sniper"),
                           ("page", "portfolio"), ("trade", "buy")]])
     anna = next(v for v in stats.day_summary_sync(DAY)["visitors"] if v["id"] == "tg:3")
-    assert stats.steps_text(anna["did"]) == "Equipment, смотрел Sniper×2, поставил Sniper, Portfolio, BUY"
-    assert "↳ Equipment, смотрел Sniper×2" in daily_report._row(anna)
+    assert stats.steps_text(anna["did"]) == "Equipment, смотрел Search Alert×2, поставил Search Alert, Portfolio, BUY"
+    assert "↳ Equipment, смотрел Search Alert×2" in daily_report._row(anna)
     taras = next(v for v in stats.day_summary_sync(DAY)["visitors"] if v["id"] == "tg:2")
     assert taras["did"] == {} and "↳" not in daily_report._row(taras)
 

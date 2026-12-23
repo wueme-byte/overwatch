@@ -53,7 +53,7 @@ TME_URLS_MAX = 2000
 # id → (имя на карточке, цвет, значок в подписи). Цвета — как у плиток в приложении
 # (frontend/src/pages/equipment/tools.js), чтобы инструмент узнавался и там, и тут.
 TOOLS = {
-    "sniper":  ("SNIPER", "#34e07a", "🎯"),
+    "sniper":  ("SEARCH ALERT", "#34e07a", "🎯"),
     "model":   ("UNDER MODEL", "#38bdf8", "📐"),
     "arb":     ("ARBITRAGE", "#facc15", "⚖️"),
     "rares":   ("RARES", "#e879f9", "✨"),   # 13.12: 💎 теперь у цены

@@ -27,7 +27,7 @@ const cards = [
     // 10.12.2026: новая карточка посередине, между Search и Themes. Янтарная «консоль»
     id: 'equipment', title: 'Equipment', path: '/equipment',
     description: 'Your console that watches every market 24/7 and pings you in Telegram',
-    icon: <TerminalIcon />, tag: 'Sniper · Arbitrage · Alerts',
+    icon: <TerminalIcon />, tag: 'Alerts · Arbitrage · Rares',
     color2: '#ffb547',
     bg: 'linear-gradient(145deg, #1a1004 0%, #120b03 60%, #0a0602 100%)',
     border: 'rgba(255,181,71,0.25)',

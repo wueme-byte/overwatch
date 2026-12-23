@@ -1,4 +1,4 @@
-// Плашка STRIKE на экране Equipment (21.12.2026). Остальные инструменты пишут, а этот покупает сам —
+// Плашка автовыкупа на экране Equipment (21.12.2026). С 23.12 для людей он AUTOBUY, в коде — прежний Strike. Остальные инструменты пишут, а этот покупает сам —
 // поэтому он крупнее всех: подарок в луче молнии справа, имя и состояние слева.
 // Стили — в equipment.css (.eq-strike), НЕ в strike.css: тот грузится только вместе с экраном Strike,
 // и до первого открытия плашка была без стилей.
@@ -17,8 +17,8 @@ export default function StrikeEntry({ armed, onOpen }) {
         </span>
         <span className="eq-strike-txt">
           <span className="eq-strike-st"><i />{armed ? `${armed} ARMED` : 'NOTHING ARMED'}</span>
-          <b>STRIKE</b>
-          <span className="eq-strike-sub">Others ping you.<br />This one buys for you.</span>
+          <b>AUTOBUY</b>
+          <span className="eq-strike-sub">Set your price.<br />It buys for you.</span>
           <span className="eq-strike-go">{armed ? 'Open' : 'Set up'} ›</span>
         </span>
       </span>

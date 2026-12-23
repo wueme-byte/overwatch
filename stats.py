@@ -171,7 +171,7 @@ def _activity(events: list[dict]) -> tuple[dict[str, int], int]:
 
 
 # 15.12.2026: куда человек дошёл, кроме коллекций — (событие, что) → подпись для сводки
-TOOL_NAMES = {"sniper": "Sniper", "model": "Model floor", "black": "Black hunter", "rares": "Rares",
+TOOL_NAMES = {"sniper": "Search Alert", "model": "Model floor", "black": "Black hunter", "rares": "Rares",
               "numbers": "Numbers", "dip": "Floor break", "arb": "Arbitrage", "target": "TARGET"}
 
 

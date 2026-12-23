@@ -8,6 +8,7 @@ cdn.changes.tg/gifts/models/Myth Mask/... (sprites.py).
 на GetGems («Myth Mask #94303» → «Myth Mask»).
 """
 import re
+import time
 
 import aiohttp
 
@@ -56,3 +57,23 @@ async def resolve(session: aiohttp.ClientSession, by_norm: dict[str, str], colle
     n = norm(collection)
     return by_norm.get(n) or by_norm.get(n[:-1]) or by_norm.get(n[:-2]) \
         or await gift_from_getgems(session, address)
+
+
+_ids: tuple[float, dict[str, str]] = (0.0, {})
+
+
+async def by_id() -> dict[str, str]:
+    """id вида подарка в Telegram → имя. Есть только у коллекций с открытым улучшением;
+    источник не ответил — прежний список (или пустой): имя на экране не обязательно."""
+    global _ids
+    if time.time() - _ids[0] > 3600:
+        names = _ids[1]
+        try:
+            async with net.session().get("https://cdn.changes.tg/gifts/id-to-name.json",
+                                         timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                got = await resp.json(content_type=None) if resp.status == 200 else None
+                names = got if isinstance(got, dict) and got else names
+        except (TimeoutError, aiohttp.ClientError, ValueError):
+            pass
+        _ids = (time.time() if names else time.time() - 3300, names)      # неудача — ещё раз через 5 минут
+    return _ids[1]

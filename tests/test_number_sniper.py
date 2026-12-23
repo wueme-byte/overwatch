@@ -1,0 +1,149 @@
+"""Number Sniper: приём подключений, полка подарков, доступ. Telegram подменён."""
+import asyncio
+
+import pytest
+from fastapi import HTTPException
+
+import routes.number_sniper as route
+from number_sniper import bot, shelf, store
+
+VIEW = shelf.VIEW
+
+
+@pytest.fixture
+def ns(monkeypatch, tmp_path):
+    from tests.conftest import FakeRedis
+    monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "ns.db"))
+    monkeypatch.setattr(shelf, "redis", FakeRedis())
+    monkeypatch.setattr(shelf, "_cache", {})
+    monkeypatch.setattr(route.settings, "SNIPER_BOT_TOKEN", "t")
+    monkeypatch.setattr(route.settings, "NUMBER_SNIPER_USERS", frozenset({7}))
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+
+    async def names():
+        return {"1": "Vice Cream"}
+    monkeypatch.setattr(shelf.giftnames, "by_id", names)
+
+
+def gift(gid, ready=False, total=500, **kw):
+    g = {"type": "regular", "gift": {"id": gid, "star_count": 150, "sticker": {"thumbnail": {"file_id": f"f{gid}"}}}, **kw}
+    if total:
+        g["gift"]["total_count"] = total
+    if ready:
+        g["can_be_upgraded"] = True
+    return g
+
+
+def telegram(monkeypatch, pages, calls=None):
+    async def call(method, wait=10, **p):
+        if calls is not None:
+            calls.append(method)
+        if method == "getBusinessAccountStarBalance":
+            return {"amount": 74}
+        i = int(p["offset"] or 0)
+        return {"gifts": pages[i], **({"next_offset": str(i + 1)} if i + 1 < len(pages) else {})}
+    monkeypatch.setattr(bot, "call", call)
+
+
+def connect(rights=(VIEW,), enabled=True, uid=7, cid="c1"):
+    bot.remember({"business_connection": {"id": cid, "user": {"id": uid}, "is_enabled": enabled,
+                                          "rights": {r: True for r in rights}}})
+
+
+def me():
+    return asyncio.run(route.me(route.Auth()))
+
+
+def test_stranger_and_no_token_are_refused(ns, monkeypatch):
+    for name, value in (("HQ_DEV_USER", 8), ("SNIPER_BOT_TOKEN", "")):
+        with monkeypatch.context() as m:
+            m.setattr(route.settings, name, value)
+            with pytest.raises(HTTPException) as e:
+                me()
+            assert e.value.status_code == 403
+
+
+def test_steps_of_connecting(ns, monkeypatch):
+    telegram(monkeypatch, [[gift("1")]])
+    assert me()["connected"] is False
+    connect(rights=())
+    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0}
+    connect()
+    assert me()["can_view"] and me()["stars"] == 74
+    connect(enabled=False)
+    assert me()["connected"] is False
+
+
+def test_shelf_groups_and_puts_ready_first(ns, monkeypatch):
+    calls = []
+    telegram(monkeypatch, [[gift("2")] * 3 + [gift("9", total=0)], [gift("1", ready=True), gift("2"), gift("3", unique_gift_number=5)]], calls)
+    connect()
+    got = me()["gifts"]
+    assert [(g["id"], g["count"], g["ready"], g["name"]) for g in got] == [("1", 1, True, "Vice Cream"), ("2", 4, False, None)]
+    n = len(calls)
+    me()
+    assert len(calls) == n                       # повторный вход — из памяти
+
+
+def test_people_see_only_their_own(ns, monkeypatch):
+    seen = []
+
+    async def call(method, wait=10, **p):
+        seen.append(p["business_connection_id"])
+        return {"amount": 1, "gifts": []}
+    monkeypatch.setattr(bot, "call", call)
+    connect(uid=8, cid="other")
+    assert me()["connected"] is False and seen == []
+    connect(uid=7, cid="mine")
+    me()
+    assert set(seen) == {"mine"}
+
+
+def test_dead_connection_and_silent_telegram(ns, monkeypatch):
+    connect()
+
+    async def silent(method, wait=10, **p):
+        raise bot.Offline("502")
+    monkeypatch.setattr(bot, "call", silent)
+    with pytest.raises(HTTPException) as e:
+        me()
+    assert e.value.status_code == 503 and store.get(7)["enabled"]
+
+    async def dead(method, wait=10, **p):
+        raise bot.BotError("Bad Request: BUSINESS_CONNECTION_INVALID")
+    monkeypatch.setattr(bot, "call", dead)
+    assert me()["connected"] is False and store.get(7)["enabled"] is False
+
+
+def test_art_only_for_known_gifts(ns, monkeypatch):
+    async def download(file_id):
+        return b"webp:" + file_id.encode()
+    monkeypatch.setattr(bot, "download", download)
+    telegram(monkeypatch, [[gift("1")]])
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(route.art(1))
+    assert e.value.status_code == 404
+    connect()
+    me()
+    assert asyncio.run(route.art(1)).body == b"webp:f1"
+
+
+def test_update_is_confirmed_only_after_saving(ns, monkeypatch):
+    offsets, fail = [], [True]
+    upd = {"update_id": 5, "business_connection": {"id": "c", "user": {"id": 7}, "is_enabled": True, "rights": {VIEW: True}}}
+
+    async def call(method, wait=10, **p):
+        offsets.append(p["offset"])
+        if len(offsets) == 3:
+            raise asyncio.CancelledError
+        return [upd]
+
+    def save(*a):
+        if fail.pop() if fail else False:
+            raise OSError
+    monkeypatch.setattr(bot, "call", call)
+    monkeypatch.setattr(bot, "RETRY", 0)
+    monkeypatch.setattr(store, "save", save)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(bot.connections_loop())
+    assert offsets == [0, 0, 6]

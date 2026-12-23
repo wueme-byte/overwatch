@@ -1,0 +1,96 @@
+"""Полка: неулучшенные подарки человека, собранные по видам. Готовые к улучшению — первыми."""
+import asyncio
+import base64
+import logging
+import time
+
+import giftnames
+from common import redis
+
+from . import bot, store
+
+log = logging.getLogger("NumberSniper")
+
+VIEW = "can_view_gifts_and_stars"
+PAGE = 100
+MAX_PAGES = 20                # до 2000 подарков
+CACHE = 30                    # с — повторный вход не дёргает Telegram
+FILE_TTL = 30 * 86400
+_cache: dict[int, tuple[float, str, dict]] = {}
+
+
+async def state(user_id: int) -> dict:
+    """{"connected", "can_view", "gifts", "stars"} — что показать человеку прямо сейчас."""
+    conn = await asyncio.to_thread(store.get, user_id)
+    if not conn or not conn["enabled"]:
+        return {"connected": False, "can_view": False, "gifts": [], "stars": 0}
+    if VIEW not in conn["rights"]:
+        return {"connected": True, "can_view": False, "gifts": [], "stars": 0}
+    saved = _cache.get(user_id)
+    if saved and saved[1] == conn["conn_id"] and time.time() - saved[0] < CACHE:
+        return saved[2]
+    try:
+        raw, stars = await asyncio.gather(_all(conn["conn_id"]),
+                                          bot.call("getBusinessAccountStarBalance", business_connection_id=conn["conn_id"]))
+    except bot.BotError as e:
+        log.info("подключение не отвечает: %s", e)
+        if "BUSINESS_CONNECTION" in str(e).upper() or "business connection not found" in str(e).lower():
+            await asyncio.to_thread(store.disable, user_id, conn["conn_id"])
+            return {"connected": False, "can_view": False, "gifts": [], "stars": 0}
+        raise
+    kinds = group(raw)
+    await _remember_art(raw)
+    names = await giftnames.by_id()
+    out = {"connected": True, "can_view": True, "stars": stars.get("amount", 0),
+           "gifts": [{**k, "name": names.get(k["id"])} for k in kinds]}
+    if len(_cache) > 500:
+        _cache.clear()
+    _cache[user_id] = (time.time(), conn["conn_id"], out)
+    return out
+
+
+async def _all(conn_id: str) -> list[dict]:
+    out, offset = [], ""
+    for _ in range(MAX_PAGES):
+        r = await bot.call("getBusinessAccountGifts", business_connection_id=conn_id, exclude_unique=True,
+                           exclude_unlimited=True, limit=PAGE, offset=offset)
+        out += r.get("gifts", [])
+        offset = r.get("next_offset")
+        if not offset:
+            break
+    return out
+
+
+def group(raw: list[dict]) -> list[dict]:
+    """Подарки → виды: сколько штук и готов ли. Номер, закреплённый аукционом, выбрать нельзя — такие не берём."""
+    kinds: dict[str, dict] = {}
+    for g in raw:
+        gift = g.get("gift") or {}
+        if g.get("type") != "regular" or not gift.get("total_count") or g.get("unique_gift_number"):
+            continue
+        k = kinds.setdefault(gift["id"], {"id": gift["id"], "count": 0, "ready": False,
+                                          "price": gift.get("star_count"), "total": gift["total_count"]})
+        k["count"] += 1
+        k["ready"] = k["ready"] or bool(g.get("can_be_upgraded"))
+    return sorted(kinds.values(), key=lambda k: (not k["ready"], -k["count"]))
+
+
+async def _remember_art(raw: list[dict]) -> None:
+    files = {g["gift"]["id"]: ((g["gift"].get("sticker") or {}).get("thumbnail") or {}).get("file_id")
+             for g in raw if g.get("gift")}
+    for gift_id, file_id in files.items():
+        if file_id:
+            await redis.setex(f"ns:file:{gift_id}", FILE_TTL, file_id)
+
+
+async def art(gift_id: int) -> bytes | None:
+    """Картинка вида подарка (webp). Только тех, что уже встречались на чьей-то полке."""
+    ready = await redis.get(f"ns:art:{gift_id}")
+    if ready:
+        return base64.b64decode(ready)
+    file_id = await redis.get(f"ns:file:{gift_id}")
+    if not file_id:
+        return None
+    data = await bot.download(file_id)
+    await redis.setex(f"ns:art:{gift_id}", FILE_TTL, base64.b64encode(data).decode())
+    return data

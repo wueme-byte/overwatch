@@ -16,8 +16,9 @@ const ALL = [
     icon: 'M4 8h14l-3-3M20 16H6l3 3' },
   { id: 'rares', short: 'RAR', name: 'Rares', color: '#e879f9', what: 'Rare model, common price',
     icon: 'M12 3l8 5-8 5-8-5 8-5zM4 13l8 5 8-5' },
+  // 23.12: для людей — Search Alert (имя Sniper путали бы с Number Sniper); id прежний
   // 15.12 владелец: Sniper — четвёртым в первом ряду (сетка по 4)
-  { id: 'sniper', short: 'SNP', name: 'Sniper', color: '#34e07a', what: 'Your search, watched 24/7',
+  { id: 'sniper', short: 'SRC', name: 'Search Alert', color: '#34e07a', what: 'Your search, watched 24/7',
     icon: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 2v4M12 18v4M2 12h4M18 12h4' },
   { id: 'black', short: 'BLK', name: 'Black hunter', color: '#e8efe9', what: 'Black backdrop, normal price',
     icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18' },

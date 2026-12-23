@@ -25,7 +25,7 @@ if (window.Telegram?.WebApp) {
 watchAppActive()   // свёрнуто или скрыто — анимации и опросы на паузе (lib/appActive.js)
 trackVisit('open')
 syncFromCloud()   // сохранённый поиск с другого устройства (api/savedSearch.js)
-syncPrefsFromCloud(['ow:eq:on', 'ow:eq:cfg'])   // инструменты и их настройки (lib/cloudPrefs.js, п.12)
+syncPrefsFromCloud(['ow:eq:on', 'ow:eq:cfg', 'ow:ns:rules'])   // инструменты и их настройки (lib/cloudPrefs.js, п.12)
 
 // приложение запустилось — метку «перезагрузка мимо кэша» (index.html) снимаем,
 // чтобы следующая выкладка тоже починилась сама
