@@ -37,6 +37,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active ON hunts (user_id) WHERE status = '
 
 counters: dict[str, dict] = {}            # id вида подарка → строка снайпера; живут в памяти, он пришлёт снова
 _beat = 0.0
+_born = time.time()
 
 
 class Busy(Exception):
@@ -55,6 +56,11 @@ def _row(r: sqlite3.Row | None) -> dict | None:
 
 def alive() -> bool:
     return time.time() - _beat < SILENT
+
+
+def silent_for() -> float:
+    """Сколько секунд снайпер не отмечался (после перезапуска API — считая с него)."""
+    return time.time() - max(_beat, _born)
 
 
 def start(user_id: int, counter: dict, number: int, shots: int) -> dict:

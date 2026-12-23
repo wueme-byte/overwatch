@@ -28,6 +28,11 @@ def test_problems():
     assert set(watchdog.problems(10, 4)) == {"limited"} and watchdog.problems(10, 3) == {}
 
 
+def test_silent_sniper():
+    assert set(watchdog.problems(10, 0, sniper_age=700)) == {"sniper"} and watchdog.problems(10, 0, sniper_age=60) == {}
+    assert "11 мин" in watchdog.TEXT["sniper"].format(mins=11) and set(watchdog.TEXT) == set(watchdog.OK_TEXT)
+
+
 def test_429_counts_minutes_not_answers(monkeypatch):
     """14.12: 14 ответов в одну секунду — одна минута, не тревога; 4 разные минуты за час — тревога."""
     told = []

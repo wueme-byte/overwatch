@@ -11,6 +11,8 @@
   * portals — Portals дольше PT_DENIED_AFTER секунд не пускает по ключу (fetchers/portals.py пишет
              pt:denied): лоты Portals снова идут только через GetGems. Короткие отказы не в счёт —
              после вывода денег Portals закрывает бесплатный ключ минуты на две (15.12.2026);
+  * sniper  — снайпер номеров (служба gift-watch) дольше SNIPER_AFTER не отмечался: охоты людей стоят, а
+             открытие улучшений никто не ждёт;
   * getgems — GetGems дольше GG_DENIED_AFTER не пускает по ключу (net.gg_answer пишет gg:denied):
              обычно кончилась оплата (22.12.2026). Срока в ключе нет — заранее не узнать.
 Об одной и той же беде — не чаще раза в REPEAT секунд (getgems — раз в 6 ч); когда прошла — «снова работает».
@@ -24,6 +26,7 @@ import aiohttp
 
 import net
 from config.settings import settings
+from number_sniper import hunts
 
 log = logging.getLogger("Watchdog")
 
@@ -32,12 +35,14 @@ SILENT_AFTER = 120          # с без отметки процесса слеж
 E429_MINUTES = 3            # минут с ответами 429 за час
 PT_DENIED_AFTER = 300       # с — сколько Portals должен не пускать, чтобы написать
 GG_DENIED_AFTER = 120       # с — то же для GetGems (один случайный отказ — не тревога)
+SNIPER_AFTER = 300          # с — служба сама перезапускается за минуту; дольше — беда
 REPEAT = 3600               # об одной беде — не чаще
 REPEAT_FOR = {"getgems": 6 * 3600}   # продлить ключ — дело не минутное, каждый час не дёргаем
 BEAT_KEY = "watch:beat"
 OPEN_KEY = "wd:open"
 
 TEXT = {
+    "sniper": "⚠️ Overwatch: снайпер номеров молчит уже {mins} мин — охоты стоят, об открытии улучшений не узнаем.",
     "silent": "⚠️ Overwatch: слежка молчит уже {mins} мин — уведомления людям не уходят.",
     "limited": "⚠️ Overwatch: GetGems ограничивал запросы в {n} мин за последний час — уведомления опаздывают.",
     "portals": "⚠️ Overwatch: Portals не пускает по ключу ({code}) — лоты Portals снова идут через GetGems, "
@@ -47,6 +52,7 @@ TEXT = {
 }
 GG_WHY = {"402": "похоже, кончилась оплата (402)"}
 OK_TEXT = {
+    "sniper": "✅ Overwatch: снайпер номеров снова на связи.",
     "silent": "✅ Overwatch: слежка снова работает.",
     "limited": "✅ Overwatch: GetGems больше не ограничивает запросы.",
     "portals": "✅ Overwatch: Portals снова отвечает по ключу.",
@@ -60,11 +66,13 @@ def minutes_with(stamps: list[float]) -> int:
 
 
 def problems(beat_age: float | None, e429: int, pt_denied: dict | None = None, now: float = 0,
-             gg_denied: dict | None = None) -> dict[str, dict]:
+             gg_denied: dict | None = None, sniper_age: float = 0) -> dict[str, dict]:
     """Что сейчас не так: {беда: подробности для текста}. beat_age None — процесс слежки ни разу не отмечался;
     e429 — минут с ответами 429 за час; pt_denied — {code, since}, если Portals не пускает по ключу;
-    gg_denied — то же для GetGems."""
+    gg_denied — то же для GetGems; sniper_age — сколько секунд молчит снайпер."""
     out = {}
+    if sniper_age > SNIPER_AFTER:
+        out["sniper"] = {"mins": int(sniper_age // 60)}
     if gg_denied and now - float(gg_denied.get("since") or now) > GG_DENIED_AFTER:
         code = gg_denied.get("code") or "?"
         out["getgems"] = {"why": GG_WHY.get(code, f"ответ {code}")}
@@ -94,7 +102,8 @@ async def check_once(redis, now: float | None = None) -> list[str]:
     at = await redis.hget(BEAT_KEY, "at")
     e429 = minutes_with([float(m) for m in await redis.zrangebyscore(net.GG_429_KEY, now - 3600, "+inf")])
     now_bad = problems(now - float(at) if at else None, e429, await redis.hgetall("pt:denied"), now,
-                       await redis.hgetall(net.GG_DENIED_KEY))
+                       await redis.hgetall(net.GG_DENIED_KEY),
+                       hunts.silent_for() if settings.SNIPER_BOT_TOKEN else 0)
     was_bad = set(await redis.smembers(OPEN_KEY))
     sent = []
     for key, details in now_bad.items():
