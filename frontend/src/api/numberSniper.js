@@ -1,15 +1,32 @@
 import { apiFetch, BASE } from './base'
 
-// Number Sniper (23.12.2026, routes/number_sniper.py): подключён ли бот и какие подарки готовы.
-// 403 — раздел этому человеку ещё не открыт, 503 — Telegram не ответил.
-export async function numberSniperMe() {
-  const res = await apiFetch('/number-sniper/me', {
+// Number Sniper (23.12.2026, routes/number_sniper.py). Все охоты — репетиция: ничего не тратится.
+// Ошибка несёт status и code: 403 — раздел ещё не открыт этому человеку, 503 — Telegram или снайпер
+// не отвечают, 409 — busy (охота уже идёт), gone (номер прошёл), not_open.
+async function post(path, extra = {}) {
+  const res = await apiFetch(`/number-sniper/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ init_data: window.Telegram?.WebApp?.initData || null }),
+    body: JSON.stringify({ init_data: window.Telegram?.WebApp?.initData || null, ...extra }),
   })
-  if (!res.ok) throw Object.assign(new Error('Number Sniper error'), { status: res.status })
-  return res.json()   // { connected, can_view, stars, gifts: [{ id, name, count, ready, price, total }] }
+  if (!res.ok) {
+    const err = Object.assign(new Error('Number Sniper error'), { status: res.status })
+    try { err.code = (await res.json()).detail } catch { /* не JSON */ }
+    throw err
+  }
+  return res.json()
 }
 
+export const numberSniperMe = () => post('me')     // { connected, can_view, stars, gifts, practice, hunt }
+export const giftNumbers = gift_id => post('numbers', { gift_id })                 // { now, total, rate, groups }
+export const numberPlan = (gift_id, number) => post('plan', { gift_id, number })   // { now, price, chances }
+export const startHunt = (gift_id, number, shots) => post('start', { gift_id, number, shots })
+export const currentHunt = () => post('hunt')      // { hunt, alive }
+export const stopHunt = () => post('stop')
+export const dismissHunt = () => post('dismiss')
+
 export const giftArt = id => `${BASE}/number-sniper/art/${id}`
+// у открытых коллекций есть настоящие улучшенные подарки — берём картинку одного из них;
+// номер бывает сожжён, поэтому несколько на выбор
+export const liveArt = (slug, number) => [number, number - 1, number - 2, 1, 2, 3].filter(n => n > 0)
+  .map(n => `https://nft.fragment.com/gift/${slug.toLowerCase()}-${n}.medium.jpg`)

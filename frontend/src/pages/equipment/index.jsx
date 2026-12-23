@@ -13,7 +13,7 @@ import { Fingerprint } from '../home/components/HqEntry'
 import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import StrikeEntry from './StrikeEntry'
-import NumberSniperEntry from './NumberSniperEntry'
+import NumberSniperEntry from './number-sniper/Entry'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
 import QuietHours from './QuietHours'
@@ -24,7 +24,7 @@ import { strikeList } from '../../api/strike'
 import { numberSniperMe } from '../../api/numberSniper'
 // Strike (21.12): экран грузится отдельным куском, только когда его открыли
 const StrikeScreen = lazy(() => import('./StrikeScreen'))
-const NumberSniperScreen = lazy(() => import('./NumberSniperScreen'))
+const NumberSniperScreen = lazy(() => import('./number-sniper'))
 
 // Equipment — инструменты, которые следят за рынком и пишут в Telegram (задумка 10.12.2026).
 // Пока ни один не работает: экран показывает, что будет, с пометкой SOON. Всё бесплатно.

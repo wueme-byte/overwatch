@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS connections (
 )"""
 
 
-def _connect() -> sqlite3.Connection:
+def connect() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row
@@ -30,18 +30,18 @@ def _connect() -> sqlite3.Connection:
 
 
 def save(user_id: int, conn_id: str, enabled: bool, rights: list[str]) -> None:
-    with closing(_connect()) as con, con:
+    with closing(connect()) as con, con:
         con.execute("INSERT OR REPLACE INTO connections VALUES (?, ?, ?, ?, ?)",
                     (user_id, conn_id, int(enabled), json.dumps(sorted(rights)), time.time()))
 
 
 def get(user_id: int) -> dict | None:
-    with closing(_connect()) as con:
+    with closing(connect()) as con:
         row = con.execute("SELECT * FROM connections WHERE user_id = ?", (user_id,)).fetchone()
     return {"conn_id": row["conn_id"], "enabled": bool(row["enabled"]), "rights": json.loads(row["rights"])} if row else None
 
 
 def disable(user_id: int, conn_id: str) -> None:
     """Telegram ответил, что подключения больше нет. conn_id — чтобы не погасить уже новое."""
-    with closing(_connect()) as con, con:
+    with closing(connect()) as con, con:
         con.execute("UPDATE connections SET enabled = 0 WHERE user_id = ? AND conn_id = ?", (user_id, conn_id))

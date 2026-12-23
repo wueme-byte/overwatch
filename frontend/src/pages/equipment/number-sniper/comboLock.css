@@ -39,6 +39,9 @@
   transform: translateY(calc(var(--at) * var(--cl) * -.72)); transition: transform .75s cubic-bezier(.2,.9,.25,1.12);
 }
 .cl-strip i { display: block; height: calc(var(--cl) * .72); line-height: calc(var(--cl) * .72); font-style: normal; }
+.cl-strip.held { transition: none; }
+.cl-wheel.hand { cursor: ns-resize; touch-action: none; outline-offset: 2px; }
+.cl-wheel.dim .cl-strip { opacity: .3; }
 .cl-latch {
   position: relative; display: block; width: calc(var(--cl) * .3); height: calc(var(--cl) * .86); border-radius: calc(var(--cl) * .15); background: #0a100f;
   box-shadow: inset 0 2px 4px #000, 0 1px 0 rgba(255,255,255,.55);

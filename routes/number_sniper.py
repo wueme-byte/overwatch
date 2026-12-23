@@ -1,27 +1,118 @@
-"""Number Sniper в приложении: подключён ли бот и какие подарки готовы (23.12.2026, number_sniper/).
+"""Number Sniper в приложении (23.12.2026, number_sniper/): подарки, выбор номера, охота-репетиция.
 
-Только чтение. Кто видит — settings.NUMBER_SNIPER_USERS (по умолчанию владелец).
-Перед тем как открыть всем: сообщение «улучшение открыли» пока приходит только владельцу
-(gift-sniper, служба gift-watch), а окошко на экране обещает его каждому.
+Кто видит — settings.NUMBER_SNIPER_USERS (по умолчанию владелец). Ни один запрос отсюда не тратит
+подарки или звёзды: боевого режима пока нет. Перед тем как открыть всем: сообщение «улучшение открыли»
+пока приходит только владельцу (служба gift-watch), а окошко на экране обещает его каждому.
 """
-from fastapi import APIRouter, HTTPException, Path, Response
+import asyncio
+import logging
 
+from fastapi import APIRouter, Header, HTTPException, Path, Response
+from pydantic import BaseModel, Field
+
+import alert_send
+import apilink
 from config.settings import settings
-from number_sniper import bot, shelf
+from number_sniper import bot, hunts, numbers, shelf
 from routes.watches import Auth, _user_id
 
+log = logging.getLogger("NumberSniper")
 router = APIRouter()
+
+GIFT_ID = Field(..., pattern=r"^\d{1,20}$")
+_messages: set[asyncio.Task] = set()
+
+
+class GiftBody(Auth):
+    gift_id: str = GIFT_ID
+
+
+class PlanBody(GiftBody):
+    number: int = Field(..., gt=0, le=10**7)
+
+
+class StartBody(PlanBody):
+    shots: int = Field(..., ge=1, le=numbers.MAX_SHOTS)
+
+
+def _allowed(body: Auth) -> int:
+    uid = _user_id(body)
+    if not settings.SNIPER_BOT_TOKEN or uid not in settings.NUMBER_SNIPER_USERS:
+        raise HTTPException(status_code=403, detail="Not available yet")
+    return uid
+
+
+def _counter(gift_id: str) -> dict:
+    c = hunts.counters.get(gift_id)
+    if not c:
+        raise HTTPException(status_code=409, detail="not_open")
+    return c
+
+
+def _reachable(c: dict, number: int) -> None:
+    if not c["now"] < number <= c["total"]:
+        raise HTTPException(status_code=409, detail="gone")
 
 
 @router.post("/number-sniper/me")
 async def me(body: Auth):
-    uid = _user_id(body)
-    if not settings.SNIPER_BOT_TOKEN or uid not in settings.NUMBER_SNIPER_USERS:
-        raise HTTPException(status_code=403, detail="Not available yet")
+    uid = _allowed(body)
     try:
-        return await shelf.state(uid)
+        out = await shelf.state(uid)
     except (bot.Offline, bot.BotError) as e:
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
+    return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "practice": hunts.busiest()}
+
+
+@router.post("/number-sniper/numbers")
+async def pick(body: GiftBody):
+    """Счётчик коллекции и номера, до которых он ещё не дошёл."""
+    _allowed(body)
+    c = _counter(body.gift_id)
+    return {**c, "groups": numbers.groups(c["now"], c["total"])}
+
+
+@router.post("/number-sniper/plan")
+async def plan(body: PlanBody):
+    """Шанс поймать этот номер с 1, 2, … подарками и цена."""
+    _allowed(body)
+    c = _counter(body.gift_id)
+    _reachable(c, body.number)
+    return {"now": c["now"], "rate": c["rate"], "price": c["price"], "chances": numbers.chances(body.number, c["rate"])}
+
+
+@router.post("/number-sniper/start")
+async def start(body: StartBody):
+    uid = _allowed(body)
+    c = _counter(body.gift_id)
+    _reachable(c, body.number)
+    if not hunts.alive():
+        raise HTTPException(status_code=503, detail="Sniper is resting")
+    try:
+        await asyncio.to_thread(hunts.dismiss, uid)
+        return await asyncio.to_thread(hunts.start, uid, c, body.number, body.shots)
+    except hunts.Busy:
+        raise HTTPException(status_code=409, detail="busy") from None
+
+
+@router.post("/number-sniper/hunt")
+async def hunt(body: Auth):
+    uid = _allowed(body)
+    return {"hunt": await asyncio.to_thread(hunts.current, uid), "alive": hunts.alive()}
+
+
+@router.post("/number-sniper/stop")
+async def stop(body: Auth):
+    """Остановить идущую охоту."""
+    await asyncio.to_thread(hunts.stop, _allowed(body))
+    return {"ok": True}
+
+
+@router.post("/number-sniper/dismiss")
+async def dismiss(body: Auth):
+    """Итог посмотрели — больше не показывать."""
+    await asyncio.to_thread(hunts.dismiss, _allowed(body))
+    return {"ok": True}
 
 
 @router.get("/number-sniper/art/{gift_id}")
@@ -34,3 +125,54 @@ async def art(gift_id: int = Path(..., gt=0, lt=2**63)):
     if not data:
         raise HTTPException(status_code=404, detail="Unknown gift")
     return Response(data, media_type="image/webp", headers={"Cache-Control": "public, max-age=604800"})
+
+
+# ── снайпер (служба gift-watch на этом же сервере) ──
+class Counter(BaseModel):
+    id: str = GIFT_ID
+    title: str = Field(..., max_length=100)
+    slug: str = Field(..., pattern=r"^[A-Za-z0-9]{1,60}$")
+    now: int = Field(..., gt=0)
+    total: int = Field(..., gt=0)
+    price: int = Field(..., ge=0)
+    rate: float = Field(..., ge=0)
+
+
+class Report(BaseModel):
+    id: int
+    status: str = Field(..., pattern="^(active|hit|miss|passed|failed)$")
+    now: int = Field(..., ge=0)
+    rate: float = Field(0, ge=0)
+    numbers: list[int] = Field(default_factory=list, max_length=numbers.MAX_SHOTS)
+
+
+class SyncBody(BaseModel):
+    hunts: list[Report] = Field(default_factory=list, max_length=100)
+    counters: list[Counter] | None = Field(None, max_length=1000)
+
+
+@router.post("/internal/number-sniper/sync", include_in_schema=False)
+async def sync(body: SyncBody, x_internal_token: str | None = Header(None)):
+    if not apilink.allowed(x_internal_token):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    orders, done = await asyncio.to_thread(hunts.sync, [r.model_dump() for r in body.hunts],
+                                           [c.model_dump() for c in body.counters] if body.counters else None)
+    for h in done:                               # не ждём Telegram: снайпер должен получить ответ сразу
+        t = asyncio.create_task(_tell(h))
+        _messages.add(t)
+        t.add_done_callback(_messages.discard)
+    return orders
+
+
+def end_text(h: dict) -> str:
+    what = {"hit": "Cracked! You would have it.", "miss": "Missed this time. Your gifts would get "
+            + ", ".join(f"#{n}" for n in h["numbers"]) + ".",
+            "passed": "The number went by before we could shoot.", "failed": "Something broke, please start again."}[h["status"]]
+    return f"🔐 NUMBER SNIPER · PRACTICE\n{h['title']} #{h['number']}\n{what}\nNothing was spent."
+
+
+async def _tell(h: dict) -> None:
+    try:
+        await alert_send._bot("sendMessage", {"chat_id": h["user_id"], "text": end_text(h)})
+    except Exception as e:
+        log.warning("итог охоты %s не отправлен: %s", h["id"], type(e).__name__)

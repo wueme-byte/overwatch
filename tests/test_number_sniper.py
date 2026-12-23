@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 import routes.number_sniper as route
-from number_sniper import bot, shelf, store
+from number_sniper import bot, hunts, numbers, shelf, store
 
 VIEW = shelf.VIEW
 
@@ -16,6 +16,8 @@ def ns(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "ns.db"))
     monkeypatch.setattr(shelf, "redis", FakeRedis())
     monkeypatch.setattr(shelf, "_cache", {})
+    monkeypatch.setattr(hunts, "counters", {})
+    monkeypatch.setattr(hunts, "_beat", 0.0)
     monkeypatch.setattr(route.settings, "SNIPER_BOT_TOKEN", "t")
     monkeypatch.setattr(route.settings, "NUMBER_SNIPER_USERS", frozenset({7}))
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
@@ -67,7 +69,7 @@ def test_steps_of_connecting(ns, monkeypatch):
     telegram(monkeypatch, [[gift("1")]])
     assert me()["connected"] is False
     connect(rights=())
-    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0}
+    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "practice": []}
     connect()
     assert me()["can_view"] and me()["stars"] == 74
     connect(enabled=False)
@@ -147,3 +149,81 @@ def test_update_is_confirmed_only_after_saving(ns, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(bot.connections_loop())
     assert offsets == [0, 0, 6]
+
+
+# ── номера и охота ──
+def counter(gid="1", now=340, total=500000, rate=1.0):
+    return {"id": gid, "title": "Vice Cream", "slug": "ViceCream", "now": now, "total": total, "price": 25, "rate": rate}
+
+
+def report(i, status="active", now=0, nums=()):
+    return {"id": i, "status": status, "now": now, "rate": 1.0, "numbers": list(nums)}
+
+
+def begin(number=777, shots=5, gid="1"):
+    return asyncio.run(route.start(route.StartBody(gift_id=gid, number=number, shots=shots)))
+
+
+def refused(call):
+    with pytest.raises(HTTPException) as e:
+        call()
+    return e.value.status_code, e.value.detail
+
+
+def test_numbers_are_ahead_and_reachable():
+    got = {g["id"]: g["numbers"] for g in numbers.groups(340, 500000)}
+    assert 777 in numbers.groups(700, 1000)[1]["numbers"] and 420 in got["famous"]
+    assert all(340 < n <= 485000 for ns in got.values() for n in ns)
+    assert numbers.soonest(446612, 500000) == [446620, 446677, 446700, 446777, 447000]
+    assert numbers.groups(499999, 500000) == []
+
+
+def test_chances_grow_with_gifts_and_fall_with_speed_and_heat():
+    slow, fast = numbers.chances(77777, 0.1), numbers.chances(77777, 30)
+    assert slow == sorted(slow) and slow[4] > fast[4] and numbers.chances(77778, 1)[0] > numbers.chances(77777, 1)[0]
+    assert numbers.chances(5, 10**6)
+
+
+def test_hunt_from_start_to_message(ns, monkeypatch):
+    sent = []
+
+    async def _bot(method, payload):
+        sent.append(payload)
+    monkeypatch.setattr(route.alert_send, "_bot", _bot)
+    assert refused(begin) == (409, "not_open")
+    assert hunts.sync([], None)[0] == {"need_counters": True, "hunts": []}
+    hunts.sync([], [counter()])
+    assert refused(lambda: begin(number=340)) == (409, "gone")
+    h = begin()
+    assert refused(begin) == (409, "busy")
+    orders, done = hunts.sync([report(h["id"], now=500)], None)
+    assert orders["hunts"] == [{"id": h["id"], "slug": "ViceCream", "gift_id": "1", "number": 777, "shots": 5}] and done == []
+    assert hunts.current(7)["now"] == 500 and hunts.counters["1"]["now"] == 500
+
+    async def finish():
+        monkeypatch.setattr(route.apilink, "allowed", lambda v: v == "ok")
+        body = route.SyncBody(hunts=[report(h["id"], "hit", 776, (775, 776, 777))])
+        with pytest.raises(HTTPException):
+            await route.sync(body, "wrong")
+        assert (await route.sync(body, "ok"))["hunts"] == []
+        await route.sync(body, "ok")                 # повтор доклада — второго сообщения нет
+        await asyncio.gather(*route._messages)
+    asyncio.run(finish())
+    assert len(sent) == 1 and "Cracked" in sent[0]["text"] and "Nothing was spent" in sent[0]["text"]
+    assert hunts.current(7)["status"] == "hit"
+    hunts.dismiss(7)
+    assert hunts.current(7) is None
+
+
+def test_stop_and_silent_sniper(ns, monkeypatch):
+    hunts.sync([], [counter()])
+    h = begin()
+    hunts.stop(7)
+    assert hunts.current(7) is None and hunts.sync([report(h["id"], "hit", 777, (777,))], None) == ({"need_counters": False, "hunts": []}, [])
+    monkeypatch.setattr(hunts, "_beat", 1.0)
+    assert refused(begin)[0] == 503
+
+
+def test_every_end_has_words():
+    for s in ("hit", "miss", "passed", "failed"):
+        assert "Nothing was spent" in route.end_text({"status": s, "title": "X", "number": 7, "numbers": [8]})
