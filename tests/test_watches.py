@@ -1,5 +1,6 @@
 """Слежки «Следить»: хранилище (watches.py), что подходит и что новое (watcher.py), API."""
 import asyncio
+import time
 from decimal import Decimal
 
 import pytest
@@ -806,3 +807,87 @@ def test_nap_wakes_only_for_watched_collections(monkeypatch):
     assert nap() == 1
     watcher._woke["Myth Masks"] = clock[0]   # только что проверяли — раньше WAKE_GAP не будим
     assert nap() == 2
+
+
+def test_wrong_price_in_copy_is_not_a_price_drop(fake_watch_env, make_listing, monkeypatch):
+    """24.12.2026: в копии лот стоил 290, на деле 305 — и о нём писали каждые 10 минут как о подешевевшем."""
+    st, clock = fake_watch_env, [time.time()]
+    monkeypatch.setattr(watcher.time, "time", lambda: clock[0])
+    monkeypatch.setattr(watcher, "_wrong_price", {})
+    asked = []
+
+    async def verify(w, lots, idx, cache):
+        asked.extend(lots)
+        return [watcher.replace(x, price_ton=Decimal(st["prices"]["b"])) for x in lots], [], []
+    monkeypatch.setattr(watcher, "_verify", verify)
+    watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "price", 400.0)
+    asyncio.run(watcher.check_once())                                     # первый проход — только запомнить
+    st["lots"], st["prices"]["b"] = [lot(make_listing, "b", "290")], "305"
+    for n in range(4):
+        asyncio.run(watcher.check_once())
+        clock[0] += 60 if n < 1 else 700
+    assert st["sent"] == [["b"]]                                          # одно сообщение, а не четыре
+    asked.clear()
+    asyncio.run(watcher.check_once())
+    clock[0] += 60
+    asyncio.run(watcher.check_once())
+    assert len(asked) == 1                                                # и не перепроверяем каждый проход
+    st["lots"], st["prices"]["b"] = [lot(make_listing, "b", "280")], "280"
+    clock[0] += 700
+    asyncio.run(watcher.check_once())
+    assert st["sent"] == [["b"], ["b"]]                                   # подешевел по-настоящему — пишем
+
+
+def test_one_gift_from_other_market_is_not_news(fake_watch_env, make_listing, monkeypatch):
+    """24.12.2026: Loot Bag #9671 за 300 пришёл трижды — с Telegram, GetGems и Fragment."""
+    st = fake_watch_env
+    monkeypatch.setattr(watcher, "_wrong_price", {})
+    monkeypatch.setattr(watcher, "VERIFIED", set())
+    monkeypatch.setattr(watcher.sources, "checker_for", lambda m: None)
+    watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "price", 400.0)
+    asyncio.run(watcher.check_once())
+
+    def gift(addr, price, market):
+        return make_listing(nft_address=addr, name="Myth Mask #5", price_ton=Decimal(price), marketplace=market,
+                            price_nano=int(Decimal(price) * 10**9))
+    for lots in ([gift("a", "300", Marketplace.GETGEMS)], [gift("b", "300", Marketplace.FRAGMENT)],
+                 [gift("c", "299", Marketplace.MRKT)], [gift("d", "280", Marketplace.PORTALS)]):
+        st["lots"] = lots
+        asyncio.run(watcher.check_once())
+    assert st["sent"] == [["a"], ["d"]]                      # та же цена — молчим, заметно дешевле — пишем
+
+
+def test_hits_remember_tool_after_watch_is_deleted(db):
+    w = watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "tool", None, tool="rares")
+    watches.log_hits(w["id"], 7, [("Myth Mask #1", 11.0, "Portals", "https://x")])
+    watches.delete(w["id"], 7)
+    assert watches.hits_by_tool(0) == {"rares": 1} and watches.hits_of(7)[0]["tool"] == "rares"
+
+
+def test_old_hits_get_tool_from_watch(tmp_path):
+    """База до 24.12.2026: колонки tool в истории нет."""
+    import sqlite3
+    p = str(tmp_path / "old.db")
+    w = watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "tool", None, tool="model", path=p)
+    con = sqlite3.connect(p)
+    con.execute("ALTER TABLE watch_hits DROP COLUMN tool")
+    con.executemany("INSERT INTO watch_hits (watch_id, user_id, t) VALUES (?, 7, 1)", [(w["id"],), (999,)])
+    con.commit()
+    con.close()
+    assert watches.hits_by_tool(0, path=p) == {"model": 1, "?": 1}
+
+
+def _arb(make_listing, own, elsewhere=("12", "12", "12")):
+    def one(i, price, market):
+        return make_listing(nft_address=f"{market.value}{i}", name=f"Myth Mask #{market.value}{i}", model="Zorro",
+                            price_ton=Decimal(price), marketplace=market)
+    lots = [one(i, p, Marketplace.TELEGRAM) for i, p in enumerate(own)] + [one(i, p, Marketplace.PORTALS) for i, p in enumerate(elsewhere)]
+    w = {"tool": "arb", "models": [], "backdrops": [], "markets": ["Telegram"], "mode": "tool", "price": None, "params": {"gap": 8}}
+    return [str(x.price_ton) for x in matching(w, LotIndex(lots))[0]]
+
+
+def test_arbitrage_skips_usual_gap(make_listing):
+    assert _arb(make_listing, ["10"]) == ["10"]
+    assert _arb(make_listing, ["9", "10"]) == ["9"]                     # о модели — один, самый дешёвый лот
+    assert _arb(make_listing, ["10", "10.1", "10.2", "10.3"]) == []       # такая цена там обычна
+    assert _arb(make_listing, ["8", "10.1", "10.2", "10.3"]) == ["8"]     # но этот дешевле и обычной

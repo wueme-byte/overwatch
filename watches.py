@@ -26,6 +26,7 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import suppress
 
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 5      # слежек на человека (13.12.2026: меньше, но каждая — быстро и точно)
@@ -115,6 +116,12 @@ def _connect(path: str | None = None) -> sqlite3.Connection:
                      ("week_min", "REAL"), ("week_min_at", "REAL")):
         if col not in cols:
             con.execute(f"ALTER TABLE watches ADD COLUMN {col} {ddl}")
+    # 24.12.2026: инструмент — в самой записи: слежку удалят, а сколько он принёс, останется видно
+    if "tool" not in {r[1] for r in con.execute("PRAGMA table_info(watch_hits)")}:
+        with suppress(sqlite3.OperationalError):        # второй процесс успел раньше
+            con.execute("ALTER TABLE watch_hits ADD COLUMN tool TEXT")
+            con.execute("UPDATE watch_hits SET tool = (SELECT tool FROM watches w WHERE w.id = watch_hits.watch_id)")
+            con.commit()
     return con
 
 
@@ -349,7 +356,7 @@ def hits_between(user_id: int, since: float, until: float, path: str | None = No
     """Срабатывания человека за отрезок времени, по порядку — для утренней сводки."""
     with _connect(path) as con:
         rows = con.execute(
-            "SELECT h.name, h.price, h.market, h.url, h.t, w.tool FROM watch_hits h LEFT JOIN watches w "
+            "SELECT h.name, h.price, h.market, h.url, h.t, COALESCE(h.tool, w.tool) AS tool FROM watch_hits h LEFT JOIN watches w "
             "ON w.id = h.watch_id WHERE h.user_id = ? AND h.t >= ? AND h.t < ? ORDER BY h.t",
             (user_id, since, until)).fetchall()
     return [dict(r) for r in rows]
@@ -405,15 +412,30 @@ def log_hits(watch_id: int, user_id: int, hits: list[tuple], now: float | None =
     """hits — [(имя, цена, маркет, ссылка)] отправленных лотов."""
     now = now or time.time()
     with _connect(path) as con:
-        con.executemany("INSERT INTO watch_hits (watch_id, user_id, t, name, price, market, url) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        [(watch_id, user_id, now, *h) for h in hits])
+        con.executemany("INSERT INTO watch_hits (watch_id, user_id, t, name, price, market, url, tool) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT tool FROM watches WHERE id = ?))",
+                        [(watch_id, user_id, now, *h, watch_id) for h in hits])
+
+
+def told_prices(watch_id: int, since: float, path: str | None = None) -> dict[str, float]:
+    """{подарок: цена из последнего сообщения о нём} — на каком бы маркете он ни был."""
+    with _connect(path) as con:
+        rows = con.execute("SELECT name, price FROM watch_hits WHERE watch_id = ? AND t >= ? AND price IS NOT NULL ORDER BY t",
+                           (watch_id, since)).fetchall()
+    return {r["name"]: r["price"] for r in rows}
+
+
+def hits_by_tool(since: float, path: str | None = None) -> dict[str, int]:
+    """Сколько лотов прислал каждый инструмент (для пульта)."""
+    with _connect(path) as con:
+        return dict(con.execute("SELECT COALESCE(tool, '?'), COUNT(*) FROM watch_hits WHERE t >= ? GROUP BY 1", (since,)).fetchall())
 
 
 def hits_of(user_id: int, limit: int = 30, path: str | None = None) -> list[dict]:
     """Последние срабатывания человека, новые первыми, с коллекцией и инструментом слежки."""
     with _connect(path) as con:
         rows = con.execute(
-            "SELECT h.watch_id, h.t, h.name, h.price, h.market, h.url, w.collection, w.tool FROM watch_hits h "
+            "SELECT h.watch_id, h.t, h.name, h.price, h.market, h.url, w.collection, COALESCE(h.tool, w.tool) AS tool FROM watch_hits h "
             "LEFT JOIN watches w ON w.id = h.watch_id WHERE h.user_id = ? ORDER BY h.t DESC LIMIT ?",
             (user_id, limit)).fetchall()
     return [dict(r) for r in rows]

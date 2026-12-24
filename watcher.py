@@ -94,6 +94,7 @@ COLLECTION_TIMEOUT = tuning.COLLECTION_TIMEOUT   # с на одну коллек
                                   # продолжается в фоне, в следующий проход она уже готова)
 
 _checked: dict[str, float] = {}      # коллекция → когда её последний раз проверяли
+_wrong_price: dict[tuple[str, Decimal], float] = {}   # (адрес, цена в копии) → когда проверка показала другую цену (_plan)
 _verified_at: list[float] = []       # когда делали проверки лотов (последняя минута)
 
 
@@ -165,6 +166,21 @@ def intervals(groups: dict[str, list[dict]], activity: dict[str, int] | None = N
 
 
 # ── сообщения ───────────────────────────────────────────────────────────
+
+def not_told(lots: list[NFTListing], told: dict[str, float]) -> list[NFTListing]:
+    """Один подарок — одно сообщение (24.12.2026: Loot Bag #9671 за 300 пришёл трижды — с Telegram, GetGems
+    и Fragment). told — цены подарков из прошлых сообщений слежки: снова пишем, только если стало дешевле."""
+    out, names = [], set()
+    for lot in lots:
+        if "#" in (lot.name or ""):
+            was = told.get(lot.name)
+            if lot.name in names or (was is not None and Decimal(str(was)) - lot.price_ton
+                                     < max(MIN_DROP_TON, Decimal(str(was)) * MIN_DROP_PCT)):
+                continue
+            names.add(lot.name)
+        out.append(lot)
+    return out
+
 
 # ── проход ───────────────────────────────────────────────────────────────
 
@@ -271,10 +287,21 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
     extra = await _telegram(w, col_addr)
     found, cheapest = await asyncio.to_thread(matching, w, idx, extra)
     memory = await asyncio.to_thread(watches.lots_of, w["id"])
-    cands = candidates(w, found, memory, first, now)
+    # 24.12.2026: в копии лот стоил 290, на деле 305 — и о нём писали каждые 10 минут как о подешевевшем.
+    # Поэтому: цену, которую проверка уже опровергла, LOT_COOLDOWN не перепроверяем…
+    for key in [k for k, at in _wrong_price.items() if now - at >= LOT_COOLDOWN]:
+        del _wrong_price[key]
+    cands = [lot for lot in candidates(w, found, memory, first, now)
+             if (lot.nft_address, lot.price_ton) not in _wrong_price]
+    told = await asyncio.to_thread(watches.told_prices, w["id"], now - tuning.SAME_GIFT) if cands else {}
+    cands = not_told(cands, told)
     plan = Plan(w=w, idx=idx, first=first, found=found, cheapest=cheapest)
     if cands:
-        plan.ok, plan.failed, plan.later = await _verify(w, cands, idx, cache)
+        ok, plan.failed, plan.later = await _verify(w, cands, idx, cache)
+        # …и после проверки ещё раз решаем, стоит ли писать, — уже по настоящей цене
+        plan.ok = not_told(candidates(w, ok, memory, first, now), told)
+        fine = {lot.nft_address for lot in plan.ok + plan.later}
+        _wrong_price.update({(lot.nft_address, lot.price_ton): now for lot in cands if lot.nft_address not in fine})
     if plan.ok:
         per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
         plan.room = MAX_PER_WATCH_HOUR - per_watch

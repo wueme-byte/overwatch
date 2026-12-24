@@ -13,6 +13,7 @@
   * parsing  — сколько раз за сегодня разобрали / не разобрали t.me, Fragment, маркет Telegram (parsehealth);
   * people   — кто сейчас в Overwatch (presence.py: приложение отмечается раз в ~30 с), 15.12.2026;
   * overwatches — все инструменты людей: работают / выключены / на паузе, по инструментам;
+  * tools_week — польза инструментов за 7 дней: сколько лотов прислал каждый и сколько из них открыли;
   * portals  — Partner API Portals: пускает ли ключ, отставание ленты, запросы за сегодня;
   * warnings — короткие предупреждения, если что-то из этого не в норме.
 
@@ -113,6 +114,12 @@ async def collect(redis, orchestrator) -> dict:
         click_stats = await asyncio.to_thread(clicks.summary_sync)
     except Exception:
         click_stats = None
+    try:
+        week = now - 7 * 86400
+        sent, opened = await asyncio.to_thread(watches.hits_by_tool, week), await asyncio.to_thread(clicks.by_tool_sync, week)
+        tools_week = {t: {"sent": n, "opened": opened.get(t, 0)} for t, n in sent.items()}
+    except Exception:
+        tools_week = {}
     here = await _people(redis, now)
     over = await asyncio.to_thread(watches.overview, now)
     pt = await _portals(redis, now)
@@ -154,6 +161,7 @@ async def collect(redis, orchestrator) -> dict:
         "system": system,
         "parsing": parsing,
         "clicks": click_stats,
+        "tools_week": tools_week,
         "people": here,
         "overwatches": over,
         "portals": pt,

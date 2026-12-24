@@ -24,7 +24,8 @@ LotIndex — лоты одной коллекции, разложенные од
   dip    — Floor drop (до 12.12 Floor break): не про лоты, а про флор коллекции — считает watcher (_dip).
   arb    — Arbitrage: лот дешевле, чем за него дадут на ЛЮБОМ другом маркете за вычетом
            комиссии, хотя бы на params.gap % (и не дешевле params.min_price). Купить — на
-           маркетах слежки (LotIndex.arb_exit, SELL_NET).
+           маркетах слежки (LotIndex.arb_exit, SELL_NET). Один лот на модель и маркет, и только если
+           там такая цена не обычная (LotIndex.arb_usual, 24.12.2026).
 
 context() — «почему пришло» для сообщения (шаг 7): на сколько дешевле флора модели или
 коллекции и сколько таких в продаже.
@@ -56,6 +57,7 @@ BLACK_MIN_LOTS = tuning.BLACK_MIN_LOTS   # Black hunter: столько друг
 SMALL_NUMBERS = tuning.SMALL_NUMBERS   # Numbers: «#1–#100» — только если в коллекции есть номера больше этого
 ARB_MODEL_LOTS = 3    # флор модели на маркете продажи — только если её там хотя бы столько,
                       # иначе флор всей коллекции там (он ниже — оценка осторожнее)
+ARB_USUAL = 2         # столько других лотов модели с той же разницей на маркете — она там обычная
 
 
 class LotIndex:
@@ -140,6 +142,19 @@ class LotIndex:
             if worst is None or net < worst[2]:
                 worst = (market, ref, net)
         return worst
+
+    def arb_usual(self, lot: NFTListing, net: Decimal, gap: Decimal) -> bool:
+        """Не находка: на своём маркете есть лот той же модели дешевле (напишем о нём) или такая разница
+        там обычна — с ней висят ещё ARB_USUAL лотов (24.12.2026: у Fine Pens «Royal Ink» — 18 штук,
+        и никто их не берёт). Лот заметно дешевле и этих — всё равно находка."""
+        own = [o.price_ton for o in self.by_market_model.get((lot.marketplace.value, lot.model or ""), [])
+               if o.nft_address != lot.nft_address]
+        if not own or not lot.model:
+            return False
+        if own[0] < lot.price_ton:
+            return True
+        same = sum(net >= p * (1 + gap) for p in own[:ARB_USUAL])
+        return same >= ARB_USUAL and lot.price_ton * (1 + gap) > own[0]
 
 
 def floor_of(lots: list[NFTListing]) -> Decimal | None:
@@ -256,7 +271,8 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
         if lot.price_ton < Decimal(str(p.get("min_price") or 0)):
             return False
         ex = idx.arb_exit(lot)
-        return ex is not None and ex[2] >= lot.price_ton * (1 + _pct(p.get("gap"), "8%"))
+        gap = _pct(p.get("gap"), "8%")
+        return ex is not None and ex[2] >= lot.price_ton * (1 + gap) and not idx.arb_usual(lot, ex[2], gap)
     if tool == "dip":
         return False
     if tool == "target":

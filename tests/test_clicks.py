@@ -58,3 +58,10 @@ def test_bot_button_goes_through_us_only_when_enabled(make_listing, monkeypatch)
     assert owner.startswith(tuning.PUBLIC_API_URL + "/go?") and q["u"] == [a.listing_url] and q["m"] == ["Portals"]
     monkeypatch.setattr(tuning, "CLICKS_ALL", 1)
     assert alert_compose._buttons({**W(user_id=7), "lang": "en"}, a)["inline_keyboard"][0][0]["url"].startswith(tuning.PUBLIC_API_URL)
+
+
+def test_opens_are_counted_per_tool(tmp_path):
+    p = str(tmp_path / "s.db")
+    clicks.record_sync("bot", "MRKT", "Myth Masks", "tg:7", "rares", now=1000, path=p)
+    clicks.record_sync("app", "MRKT", "Myth Masks", now=1000, path=p)
+    assert clicks.by_tool_sync(0, path=p) == {"rares": 1} and clicks.by_tool_sync(2000, path=p) == {}

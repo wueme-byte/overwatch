@@ -37,12 +37,13 @@ async def go(u: str = Query(..., max_length=2000), m: str = Query("", max_length
     Только на адреса маркетов (clicks.ALLOWED) — иначе это была бы открытая переадресация."""
     if not clicks.safe_target(u):
         raise HTTPException(status_code=400, detail="Unknown link")
-    vid = ""
+    vid = tool = ""
     if w:
         try:
             watch = await asyncio.to_thread(watches.get, w)
-            vid = f"tg:{watch['user_id']}" if watch else ""
+            if watch:
+                vid, tool = f"tg:{watch['user_id']}", watch.get("tool") or "sniper"
         except Exception:
             pass
-    await clicks.record("bot", m, c, vid)
+    await clicks.record("bot", m, c, vid, tool)
     return RedirectResponse(u, status_code=302)

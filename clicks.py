@@ -10,6 +10,7 @@
 кто (tg:<id>, если знаем).
 """
 import asyncio
+import sqlite3
 import time
 from contextlib import suppress
 from urllib.parse import quote, urlsplit
@@ -49,36 +50,53 @@ def go_link(url: str, market: str, collection: str, watch_id: int) -> str:
             f"&c={quote(collection)}&w={int(watch_id)}")
 
 
-def record_sync(source: str, market: str, collection: str, vid: str = "",
+def _open(path: str | None):
+    con = stats._connect(path)
+    con.executescript(SCHEMA)
+    if "tool" not in {r[1] for r in con.execute("PRAGMA table_info(clicks)")}:   # 24.12.2026: чьё сообщение открыли
+        with suppress(sqlite3.OperationalError):
+            con.execute("ALTER TABLE clicks ADD COLUMN tool TEXT NOT NULL DEFAULT ''")
+    return con
+
+
+def record_sync(source: str, market: str, collection: str, vid: str = "", tool: str = "",
                 now: float | None = None, path: str | None = None) -> bool:
     now = now or time.time()
     day = stats._day(now)
-    con = stats._connect(path)
+    con = _open(path)
     try:
-        con.executescript(SCHEMA)
         with con:
             (n,) = con.execute("SELECT COUNT(*) FROM clicks WHERE day = ?", (day,)).fetchone()
             if n >= MAX_PER_DAY:
                 return False
-            con.execute("INSERT INTO clicks (t, day, source, market, collection, vid) VALUES (?, ?, ?, ?, ?, ?)",
+            con.execute("INSERT INTO clicks (t, day, source, market, collection, vid, tool) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (int(now), day, source, market if market in MARKETS else "other",
-                         (collection or "")[:100], (vid or "")[:40]))
+                         (collection or "")[:100], (vid or "")[:40], (tool or "")[:20]))
         return True
     finally:
         con.close()
 
 
-async def record(source: str, market: str, collection: str, vid: str = "") -> None:
+async def record(source: str, market: str, collection: str, vid: str = "", tool: str = "") -> None:
     with suppress(Exception):      # счётчик не должен мешать переходу
-        await asyncio.to_thread(record_sync, source, market, collection, vid)
+        await asyncio.to_thread(record_sync, source, market, collection, vid, tool)
+
+
+def by_tool_sync(since: float, path: str | None = None) -> dict[str, int]:
+    """{инструмент: сколько лотов открыли из его сообщений} — для пульта."""
+    con = _open(path)
+    try:
+        return dict(con.execute("SELECT tool, COUNT(*) FROM clicks WHERE source = 'bot' AND tool != '' AND t >= ? "
+                                "GROUP BY tool", (since,)).fetchall())
+    finally:
+        con.close()
 
 
 def summary_sync(now: float | None = None, path: str | None = None) -> dict:
     """{today, week, all: {total, people, by_market{}, by_source{}}} — для пульта."""
     now = now or time.time()
-    con = stats._connect(path)
+    con = _open(path)
     try:
-        con.executescript(SCHEMA)
         out = {}
         for name, since in (("today", stats._day(now)), ("week", stats._day(now - 6 * 86400)), ("all", "")):
             where, args = ("WHERE day >= ?", (since,)) if since else ("", ())

@@ -171,6 +171,19 @@ function Body({ d }) {
         </section>
       )}
 
+      {/* 24.12: польза инструментов — сколько прислал и сколько из этого открыли */}
+      {Object.keys(d.tools_week || {}).length > 0 && (
+        <section className="st-card st-small">
+          <span className="st-label">ПОЛЬЗА ИНСТРУМЕНТОВ · 7 ДНЕЙ</span>
+          {Object.entries(d.tools_week).sort((a, b) => b[1].sent - a[1].sent).map(([id, s]) => (
+            <span key={id} className="st-mono dim">
+              <span style={{ color: TOOL[id]?.color }}>{id === '?' ? 'удалённые слежки' : (TOOL[id]?.name || id).toUpperCase()}</span>
+              {` прислал ${num(s.sent)} · открыли ${num(s.opened)}`}
+            </span>
+          ))}
+        </section>
+      )}
+
       {/* 14.12: переходы к покупке — сколько людей мы привели на маркеты (clicks.py) */}
       {d.clicks && (
         <section className="st-card st-small">

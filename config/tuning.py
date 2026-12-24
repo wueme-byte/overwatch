@@ -77,6 +77,7 @@ MAX_PER_WATCH_HOUR = _num("MAX_PER_WATCH_HOUR", 10)   # сообщений в ч
 MAX_PER_USER_HOUR = _num("MAX_PER_USER_HOUR", 30)     # сообщений в час на человека
 MAX_SINGLE = _num("MAX_SINGLE", 3)            # больше подходящих за раз — одна сводка
 LOT_COOLDOWN = _num("LOT_COOLDOWN", 600)      # с — повтор по тому же лоту не раньше
+SAME_GIFT = _num("SAME_GIFT", 48 * 3600)      # с — о том же подарке с другого маркета снова пишем, только если он дешевле
 CHAT_GAP = _num("CHAT_GAP", 1.0)              # с — пауза между сообщениями одному человеку
 DIP_REPEAT = _num("DIP_REPEAT", 6 * 3600)     # с — Floor drop не повторяет тот же провал раньше
 
