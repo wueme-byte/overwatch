@@ -35,6 +35,14 @@ function initial(fields, saved) {
   return v
 }
 
+// заполнено ли поле; типов, которых здесь нет, не ждём — у них всегда есть значение
+const FILLED = {
+  collection: x => !!x,
+  multi: x => x.length > 0,
+  price: x => Number(String(x).replace(',', '.')) > 0,
+  rarest: x => x === true,
+}
+
 export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy, onDelete }) {
   const fields = TOOL_INFO[t.id].config
   const [busy, setBusy] = useState(false)
@@ -74,11 +82,7 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
   const c = t.color
   const set = (k, val) => setV(prev => ({ ...prev, [k]: val }))
   const toggleIn = (k, opt) => set(k, v[k].includes(opt) ? v[k].filter(x => x !== opt) : [...v[k], opt])
-  const ready = fields.every(f =>
-    f.type === 'collection' ? !!v[f.key]
-      : f.type === 'multi' ? v[f.key].length > 0
-        : f.type === 'price' ? Number(String(v[f.key]).replace(',', '.')) > 0
-          : f.type === 'rarest' ? v[f.key] === true : true)
+  const ready = fields.every(f => !FILLED[f.type] || FILLED[f.type](v[f.key]))
 
   const chip = (label, active, onClick) => (
     <button key={label} onClick={onClick} aria-pressed={active} className="eq-chip"

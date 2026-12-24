@@ -15,7 +15,6 @@ import io
 import json
 import logging
 import math
-import time
 from collections import OrderedDict
 from urllib.parse import quote
 
@@ -23,6 +22,7 @@ import aiohttp
 from PIL import Image, ImageDraw
 
 import net
+from kept import Kept
 
 log = logging.getLogger("GiftArt")
 
@@ -32,7 +32,7 @@ TIMEOUT = 4                   # с — на каждую часть
 BACKDROPS_TTL = 6 * 3600
 PARTS_MAX = 120               # моделей и символов держим в памяти
 
-_backdrops: tuple[float, dict[str, dict]] | None = None
+_backdrops = Kept(BACKDROPS_TTL)
 _parts: "OrderedDict[str, bytes]" = OrderedDict()
 
 
@@ -59,15 +59,14 @@ async def _part(url: str) -> bytes | None:
 
 async def backdrop(name: str) -> dict | None:
     """Цвета фона по имени: {"centerColor": "#899288", "edgeColor": …, "patternColor": …}."""
-    global _backdrops
-    if _backdrops is None or time.time() - _backdrops[0] > BACKDROPS_TTL:
+    if not _backdrops.fresh():
         raw = await _get(f"{CDN}/backdrops.json")
         if raw:
             try:
-                _backdrops = (time.time(), {b["name"]: b["hex"] for b in json.loads(raw)})
+                _backdrops.put({b["name"]: b["hex"] for b in json.loads(raw)})
             except (ValueError, KeyError, TypeError) as e:
                 log.warning(f"backdrops.json: {e!r}")
-    return (_backdrops[1] if _backdrops else {}).get(name)
+    return (_backdrops.value or {}).get(name)
 
 
 def _rgb(h: str) -> tuple[int, int, int]:

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import watches
 from alerts_text import t
+from logsetup import rarely
 
 log = logging.getLogger("Watch")
 
@@ -50,7 +51,8 @@ async def silent(chat_id, now: float | None = None) -> bool:
     """Отправлять этому человеку без звука? Сбой — со звуком, как раньше."""
     try:
         return in_quiet(await asyncio.to_thread(prefs_cached, int(chat_id), now), now or time.time())
-    except Exception:
+    except Exception as e:
+        rarely(log, "тихие часы не прочитались", e)
         return False
 
 

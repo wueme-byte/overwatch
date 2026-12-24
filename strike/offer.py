@@ -8,10 +8,10 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
+from models.money import NANO
 
 CHANNEL = "strike:offers"
 STREAM_KEY = "strike:stream"   # кассир держит его, пока Autobuy ждёт лоты из потока GetGems (updates.py)
-NANO = 10**9
 
 
 @dataclass(frozen=True)

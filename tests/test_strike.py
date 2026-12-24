@@ -15,7 +15,8 @@ from strike.markets.base import Delivery, Fill, Market
 from strike.markets.portals import PortalsError
 from strike.offer import Offer
 from vault.cashier import Cashier
-from vault.ledger import Ledger, NANO
+from models.money import NANO
+from vault.ledger import Ledger
 
 
 def sync(fn):
@@ -84,6 +85,11 @@ def fund(led, uid, grams):
 
 
 # ── книга ──
+def _shots(led, result: str) -> int:
+    """Сколько выстрелов кончились этим результатом."""
+    return led.db.execute("SELECT COUNT(*) n FROM shots WHERE result LIKE ?", (result + "%",)).fetchone()["n"]
+
+
 def test_book_filters_and_queue():
     b = Book()
     b.load([Strike(2, 7, "Hoarse Horses", 12 * NANO, created=2.0),
@@ -109,7 +115,7 @@ async def test_buys_delivers_and_charges(env):
     assert led.strikes(1)[0]["bought"] == 1
     assert eng.book.match(offer("9", lot="L2")) == []              # куплено сколько просили — Strike молчит
     assert "BOUGHT" in said[-1][1]
-    assert led.shots_stats(0)["bought"] == 1
+    assert _shots(led, "bought") == 1
 
 
 @sync
@@ -122,7 +128,7 @@ async def test_taken_returns_money(env):
     assert (await eng.on_offer(offer("10"))).startswith("taken")
     assert led.balance(1) == 20 * NANO
     assert led.strikes(1)[0]["bought"] == 0
-    assert led.shots_stats(0)["taken"] == 1
+    assert _shots(led, "taken") == 1
 
 
 @sync
@@ -297,7 +303,7 @@ async def test_lost_answer_but_bought_is_delivered_once(lost):
     await eng.resolve()
     assert m.delivered == [("L1", 1)]
     assert led.strikes(1)[0]["bought"] == 1 and led.balance(1) == 90 * NANO - m.delivery_fee
-    assert led.shots_stats(0)["bought"] == 1
+    assert _shots(led, "bought") == 1
     assert "BOUGHT" in said[-1][1]
 
 
@@ -320,8 +326,8 @@ async def test_restart_in_the_middle_of_a_buy(env):
     led, m, _, _ = env
     fund(led, 1, 100)
     sid = led.add_strike(1, "Hoarse Horses", 12 * NANO, qty=3)
-    led.reserve_buy(sid, 1, 10 * NANO, m.delivery_fee, "Hoarse Horse #1", "L1", "portals")
-    e2 = led.reserve_buy(sid, 1, 10 * NANO, m.delivery_fee, "Hoarse Horse #2", "L2", "portals")
+    led.reserve_buy(sid, 1, price=10 * NANO, fee=m.delivery_fee, gift="Hoarse Horse #1", lot_id="L1", market="portals")
+    e2 = led.reserve_buy(sid, 1, price=10 * NANO, fee=m.delivery_fee, gift="Hoarse Horse #2", lot_id="L2", market="portals")
     led.settle_buy(e2, True, gift_id="G2")                           # второй куплен, но доставить не успели
 
     async def quiet(*a, **k):

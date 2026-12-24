@@ -33,6 +33,7 @@ from models import Marketplace, NFTListing
 from orchestrator import deserialize_listing
 from watch_match import LotIndex, matching
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
+from models.money import NANO
 
 log = logging.getLogger("Watch")
 
@@ -240,7 +241,7 @@ async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]
                 continue                              # тот же подарок уже есть дешевле на другом маркете
             del by_addr[other]                        # одна карточка на подарок, как в копии
         by_name[base.name] = addr
-        by_addr[addr] = replace(base, uid=f"getgems:{addr}", price_ton=price, price_nano=int(price * 10**9),
+        by_addr[addr] = replace(base, uid=f"getgems:{addr}", price_ton=price, price_nano=int(price * NANO),
                                 price_usd=None, currency="TON", marketplace=Marketplace.GETGEMS,
                                 listing_url=f"https://getgems.io/nft/{addr}", fetched_at=ts / 1000,
                                 attributes={**base.attributes, "listed_at": ts / 1000})   # для «нашли через N с» (шаг 9)

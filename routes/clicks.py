@@ -10,6 +10,7 @@ import clicks
 import watches
 from config.settings import settings
 from tgauth import verify_init_data
+from logsetup import rarely
 
 log = logging.getLogger("api")
 router = APIRouter()
@@ -43,7 +44,7 @@ async def go(u: str = Query(..., max_length=2000), m: str = Query("", max_length
             watch = await asyncio.to_thread(watches.get, w)
             if watch:
                 vid, tool = f"tg:{watch['user_id']}", watch.get("tool") or "sniper"
-        except Exception:
-            pass
+        except Exception as e:
+            rarely(log, "клик: слежка не нашлась", e)
     await clicks.record("bot", m, c, vid, tool)
     return RedirectResponse(u, status_code=302)

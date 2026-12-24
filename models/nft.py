@@ -41,12 +41,3 @@ class NFTListing:
     def ton(self) -> Decimal | None:
         """Цена в TON; у лотов в USDT — None."""
         return self.price.ton
-
-    @property
-    def price_display(self) -> str:
-        if self.currency == "USDT":
-            return f"{self.price_ton:.2f} USDT"
-        ton = f"{self.price_ton:.2f} TON"
-        if self.price_usd:
-            return f"{ton} (~${self.price_usd:.0f})"
-        return ton

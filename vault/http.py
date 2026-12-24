@@ -11,7 +11,8 @@ from pytoniq_core.boc.address import AddressError
 from tgauth import verify_init_data
 from vault import walletproof
 from vault.chain import friendly, same_address
-from vault.ledger import NANO, NotEnough
+from models.money import NANO
+from vault.ledger import NotEnough
 
 log = logging.getLogger("vault.http")
 
@@ -95,8 +96,8 @@ def build_app(c) -> web.Application:
         hours = float(b.get("hours") or 0)                 # срок работы; 0 — пока не выключат
         expires = time.time() + hours * 3600 if 0 < hours <= 24 * 30 else None
         under = float(b.get("under_pct") or 0)             # «на N% ниже флора»; 0 — только max_price
-        sid = c.led.add_strike(uid, collection, max_price, qty, b.get("models") or [], b.get("backdrops") or [],
-                               markets, expires, under if 0 < under < 90 else None)
+        sid = c.led.add_strike(uid, collection, max_price, qty=qty, models=b.get("models"), backdrops=b.get("backdrops"),
+                               markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None)
         c.engine.reload()
         return web.json_response({**c.strike_view(uid), "id": sid})
 

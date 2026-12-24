@@ -4,6 +4,7 @@
 (каждую пачку лотов GetGems, каждую страницу Fragment).
 """
 import logging
+import time
 import os
 
 
@@ -24,3 +25,16 @@ def setup_logging() -> None:
     # параметрами сессии Fragment в адресе — это шум и лишнее в логах
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").addFilter(_NoSync())
+
+
+RARELY_EVERY = 600
+_told: dict[tuple[str, str], float] = {}
+
+
+def rarely(log: logging.Logger, what: str, e: BaseException) -> None:
+    """Сбой, который мы переживаем молча (вернём пусто, спросим позже): одна строка в лог раз
+    в 10 минут — видно, что он есть, а тысяча одинаковых подряд лог не забьёт."""
+    now = time.monotonic()
+    if now - _told.get((log.name, what), -RARELY_EVERY) >= RARELY_EVERY:
+        _told[(log.name, what)] = now
+        log.warning(f"{what}: {type(e).__name__}: {str(e)[:120]}")

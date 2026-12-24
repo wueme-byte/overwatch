@@ -14,8 +14,8 @@ from pytoniq_core.tlb.account import StateInit
 
 from fetchers import getgems as api
 from vault.chain import same_address
+from models.money import NANO
 
-NANO = 10**9
 MRKT_CODE = "9785ed5ee1f07c1dedb5850eb6824d706f14769fec9a8a8a8462c3af1e10bd1d"
 OWN_CODE = "251d1b369bb490c538e6753c9170631a97376ffb4b4b01647a3ccdfd3da767ff"     # вывод в Telegram
 MAX_WITHDRAW = NANO          # вывод стоит 0.6 GRAM (24.12.2026); больше 1 не платим

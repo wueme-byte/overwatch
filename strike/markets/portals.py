@@ -20,11 +20,11 @@ from decimal import Decimal, InvalidOperation
 import aiohttp
 
 from strike.markets.base import NO_WALLET, Delivery, Fill, Market
+from models.money import NANO
 
 log = logging.getLogger("strike.portals")
 
 BASE = "https://portal-market.com/partners"
-NANO = 10**9
 GAP = 1.05               # с — между вызовами (кроме покупки)
 TRIES = 3                # попыток при 429
 CLOCK_SKEW = 30          # с — на столько часы Portals могут расходиться с нашими

@@ -24,7 +24,8 @@ import time
 from strike.book import Book, Strike
 from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Market
 from strike.offer import Offer
-from vault.ledger import Ledger, NotEnough, NANO
+from models.money import NANO
+from vault.ledger import Ledger, NotEnough
 
 log = logging.getLogger("strike.engine")
 
@@ -94,7 +95,8 @@ class Engine:
         m = self.markets[o.market]
         for s in cands:
             try:
-                entry = self.led.reserve_buy(s.id, s.uid, o.price_nano, m.delivery_fee, o.gift, o.lot_id, o.market)
+                entry = self.led.reserve_buy(s.id, s.uid, price=o.price_nano, fee=m.delivery_fee, gift=o.gift,
+                                             lot_id=o.lot_id, market=o.market)
             except NotEnough:
                 continue
             self._busy.add(o.lot_id)
@@ -127,11 +129,11 @@ class Engine:
         took = time.time() - (o.listed_at or o.seen_at)
         log.info("strike #%s BOUGHT %s for %s in %.2fs (seen→bought %.2fs)", s.id, o.gift, o.price, took, time.time() - o.seen_at)
         left = f" · {s.left} left" if s.left else " · done"
-        await self._deliver(m, entry, s.uid, fill.gift_id, o.gift, o.price_nano, m.delivery_fee, left,
-                            f"{o.model or ''} · {o.backdrop or ''}\n")
+        await self._deliver(m, entry, s.uid, fill.gift_id, gift=o.gift, price=o.price_nano, fee=m.delivery_fee,
+                            left=left, about=f"{o.model or ''} · {o.backdrop or ''}\n")
         return "bought"
 
-    async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, gift: str, price: int, fee: int,
+    async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, *, gift: str, price: int, fee: int,
                        left: str = "", about: str = "", waited: str = "") -> None:
         """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку.
         waited — чего доставка ждала в прошлый раз: об одном и том же дважды не пишем."""
@@ -177,7 +179,7 @@ class Engine:
                 if not ok:
                     self._open.discard(lot)
                     continue
-            await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, x["gift"], x["price"], x["fee"],
+            await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, gift=x["gift"], price=x["price"], fee=x["fee"],
                                 waited=x.get("waiting") or "")
             self._open.discard(lot)
 

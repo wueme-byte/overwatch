@@ -1,4 +1,5 @@
 """Portals напрямую, Partner API (fetchers/portals.py, sources.PortalsSource; 15.12.2026)."""
+from kept import Kept
 import asyncio
 from decimal import Decimal
 
@@ -57,7 +58,7 @@ def test_collection_names_match(monkeypatch):
                                 {"id": "j1", "name": "Jelly Bunny", "short_name": "jellybunny"},
                                 {"id": "b1", "name": "Jack-in-the-Box", "short_name": "jackinthebox"}]}
     monkeypatch.setattr(portals, "_get", get)
-    monkeypatch.setattr(portals, "_collections", None)
+    monkeypatch.setattr(portals, "_collections", Kept(3600))
     assert asyncio.run(portals.collection_id("Hoarse Horses")) == "h1"
     assert asyncio.run(portals.collection_id("Durov's Caps")) == "d1"
     assert asyncio.run(portals.collection_id("Jelly Bunnies")) == "j1"
@@ -75,7 +76,7 @@ def test_listings_pages_until_short_page(monkeypatch):
         n = 50 if params["offset"] == 0 else 3
         return {"results": [{**ITEM, "external_collection_number": params["offset"] + i + 1} for i in range(n)]}
     monkeypatch.setattr(portals, "_get", get)
-    monkeypatch.setattr(portals, "_collections", None)
+    monkeypatch.setattr(portals, "_collections", Kept(3600))
     lots = asyncio.run(portals.listings("Hoarse Horses", "EQcol", 300))
     assert calls == [0, 50] and len(lots) == 53 and lots.complete
     # предел — не дальше limit

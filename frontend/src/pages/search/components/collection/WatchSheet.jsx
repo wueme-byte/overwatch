@@ -14,8 +14,10 @@ import { TOOLS } from '../../../equipment/tools'
 const SNIPER = TOOLS.find(t => t.id === 'sniper')
 const C = SNIPER.color
 
-const listText = (arr, any) => !arr.length ? any
-  : arr.length <= 3 ? arr.join(', ') : `${arr.slice(0, 3).join(', ')} +${arr.length - 3}`
+function listText(arr, any) {
+  if (!arr.length) return any
+  return arr.length <= 3 ? arr.join(', ') : `${arr.slice(0, 3).join(', ')} +${arr.length - 3}`
+}
 
 const fmt = n => String(Math.round(n * 100) / 100)
 

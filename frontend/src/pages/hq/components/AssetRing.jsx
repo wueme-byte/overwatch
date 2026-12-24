@@ -53,7 +53,7 @@ export default function AssetRing({ size, slices, colors, mode, tonUsd, regular,
   // картинка на куске: чем меньше коллекций, тем крупнее (10.12) — у 1–2 коллекций кольцо
   // почти пустое; на узком куске всё равно не шире его самого (fit ниже)
   const n = slices.length
-  const A = n <= 2 ? 56 : n <= 4 ? 50 : n <= 8 ? 44 : 34
+  const A = [[2, 56], [4, 50], [8, 44]].find(([max]) => n <= max)?.[1] ?? 34
   const [stage, setStage] = useState(() => (reduced() ? 'done' : 'pre'))
 
   useEffect(() => {

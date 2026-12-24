@@ -22,10 +22,10 @@ from fetchers import getgems as api
 from strike.markets.base import NO_WALLET, Delivery, Fill, Market
 from strike.offer import Offer
 from vault.chain import Chain, same_address
+from models.money import NANO
 
 log = logging.getLogger("strike.getgems")
 
-NANO = 10**9
 MAX_EXTRA = NANO // 10       # сверх цены в переводе не больше 0.1 GRAM (вживую GetGems просит 0.0048)
 GAS = NANO // 20             # запас кошелька на комиссию самой отправки
 TRANSFER = NANO // 20        # 0.05 GRAM прикладываем к передаче подарка, лишнее возвращается на кассу
@@ -93,7 +93,7 @@ class GetGems(Market):
         until = int(time.time()) + VALID
         try:
             # bounce обязательно: контракт отказал — деньги возвращаются
-            await self.chain.send(to, amount, body, seqno, until, bounce=True, **kw)
+            await self.chain.send(to, amount, body, seqno=seqno, valid_until=until, bounce=True, **kw)
         except Exception as e:
             log.warning("send: %s: %s", type(e).__name__, e)      # мог и дойти — решает seqno
         while True:

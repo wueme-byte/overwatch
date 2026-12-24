@@ -17,7 +17,8 @@ from vault import walletproof
 from vault.cashier import Cashier, WITHDRAW_FEE
 from vault.chain import friendly
 from vault.http import build_app
-from vault.ledger import Ledger, NANO
+from models.money import NANO
+from vault.ledger import Ledger
 
 BOT = "1:T"
 H = {"X-Vault-Secret": "s3"}

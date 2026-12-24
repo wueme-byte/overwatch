@@ -1,4 +1,5 @@
 """GetGems не пускает по ключу (402, 22.12.2026): отказ виден сторожу, прошлые лоты остаются."""
+from kept import Kept
 import asyncio
 import time
 from decimal import Decimal
@@ -109,8 +110,8 @@ def test_collection_list_survives_denial(monkeypatch):
         raise RuntimeError("402")
         yield
     monkeypatch.setattr(getgems.GetGemsClient, "_iter_collections", broken)
-    monkeypatch.setattr(getgems, "_collections_cache", (0, [{"name": "Myth Masks"}]))
+    monkeypatch.setattr(getgems, "_collections_cache", Kept(3600, [{"name": "Myth Masks"}]))
     assert asyncio.run(getgems.GetGemsClient(None)._all_collections()) == [{"name": "Myth Masks"}]
-    monkeypatch.setattr(getgems, "_collections_cache", None)
+    monkeypatch.setattr(getgems, "_collections_cache", Kept(3600))
     with pytest.raises(RuntimeError):
         asyncio.run(getgems.GetGemsClient(None)._all_collections())

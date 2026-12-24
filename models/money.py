@@ -8,6 +8,8 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+NANO = 10**9                          # в одном GRAM столько нано (так суммы лежат в блокчейне)
+
 
 @dataclass(frozen=True)
 class Money:

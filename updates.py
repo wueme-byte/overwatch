@@ -135,7 +135,7 @@ async def _lag(redis, name: str, item: dict, now: float) -> None:
     ev = json.loads(raw) if raw else {}
     if ev.get("k") != "put" or not ev.get("price"):
         return
-    price = int(item["sale"]["fullPrice"]) / 10**9
+    price = int(item["sale"]["fullPrice"]) / NANO
     lag = now - float(ev["ts"])
     if abs(float(ev["price"]) - price) > 0.005 * price or not 0 <= lag < 3600:
         return

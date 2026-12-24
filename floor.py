@@ -31,6 +31,7 @@ from fetchers.getgems import marketplace_of
 from fetchers.telegram import telegram_market
 from live import hidden_set
 import logging
+from models.money import NANO
 log = logging.getLogger("Floor")
 
 KEY = "nft:floor"
@@ -101,7 +102,7 @@ def _add_prices(out: dict[str, Decimal], items: list[dict], skip: frozenset[str]
         nano = int(s.get("fullPrice") or 0)
         if nano <= 0:
             continue
-        price = Decimal(nano) / Decimal(10**9)
+        price = Decimal(nano) / NANO
         m = _market_of(s)
         if m not in out or price < out[m]:
             out[m] = price

@@ -18,7 +18,6 @@ import secrets
 import sqlite3
 import time
 
-NANO = 10**9
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # без 0/O и 1/I — чтобы не путали
 
 SCHEMA = """
@@ -217,7 +216,7 @@ class Ledger:
         rows = [s for s in self.strikes() if s["id"] == strike_id]
         return rows[0] if rows else None
 
-    def add_strike(self, uid: int, collection: str, max_price: int, qty: int = 1,
+    def add_strike(self, uid: int, collection: str, max_price: int, *, qty: int = 1,
                    models: list | None = None, backdrops: list | None = None, markets: list | None = None,
                    expires: float | None = None, under_pct: float | None = None) -> int:
         cur = self.db.execute(
@@ -236,7 +235,7 @@ class Ledger:
         cur = self.db.execute("UPDATE strikes SET active=? WHERE id=? AND uid=?", (int(active), strike_id, uid))
         return cur.rowcount > 0
 
-    def reserve_buy(self, strike_id: int, uid: int, price: int, fee: int, gift: str, lot_id: str, market: str) -> int:
+    def reserve_buy(self, strike_id: int, uid: int, *, price: int, fee: int, gift: str, lot_id: str, market: str) -> int:
         """Отложить с баланса цену + доставку под покупку (одной записью, pending). Strike ещё не
         выбран до конца и денег хватает — id записи; иначе NotEnough. Всё — одной транзакцией."""
         now = time.time()
@@ -295,15 +294,3 @@ class Ledger:
 
     def shot_done(self, shot_id: int, result: str, reason: str = "") -> None:
         self.db.execute("UPDATE shots SET done_at=?, result=?, reason=? WHERE id=?", (time.time(), result, reason, shot_id))
-
-    def shots_stats(self, since: float) -> dict:
-        rows = self.db.execute("SELECT result, seen_at, listed_at, fired_at, done_at FROM shots WHERE fired_at>=?", (since,)).fetchall()
-        won = [r for r in rows if r["result"] == "bought"]
-        def avg(xs):
-            xs = [x for x in xs if x is not None and x >= 0]
-            return round(sum(xs) / len(xs), 2) if xs else None
-        return {"shots": len(rows), "bought": len(won),
-                "taken": sum(1 for r in rows if (r["result"] or "").startswith("taken")),
-                "see_s": avg([r["seen_at"] - r["listed_at"] for r in rows if r["listed_at"]]),
-                "react_s": avg([r["fired_at"] - r["seen_at"] for r in rows]),
-                "buy_s": avg([r["done_at"] - r["fired_at"] for r in rows if r["done_at"]])}

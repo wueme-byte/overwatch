@@ -21,7 +21,8 @@ from strike.markets.base import NO_CHAT, NOT_HERE, TROUBLE, Delivery
 from strike.offer import STREAM_KEY, Offer
 from tests.test_strike_getgems import RIVAL, US, FakeChain, FakeRedis, sync
 from vault.cashier import Cashier
-from vault.ledger import NANO, Ledger
+from models.money import NANO
+from vault.ledger import Ledger
 
 REAL = json.loads((pathlib.Path(__file__).parent / "getgems_offchain_tx.json").read_text())
 GIFT = "Pretty Posy #59621"

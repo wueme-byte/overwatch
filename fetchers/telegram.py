@@ -20,6 +20,7 @@ from decimal import Decimal
 from contextlib import suppress
 
 from models import NFTListing, Marketplace
+from models.money import NANO
 
 log = logging.getLogger("Telegram")
 
@@ -216,7 +217,7 @@ def _ton_price(g) -> Decimal | None:
     """Цена в TON: Telegram сам отдаёт эквивалент в TON рядом с ценой в ⭐."""
     for a in getattr(g, "resell_amount", None) or []:
         if type(a).__name__ == "StarsTonAmount":
-            return Decimal(a.amount) / Decimal(10 ** 9)
+            return Decimal(a.amount) / NANO
     return None
 
 
@@ -249,7 +250,7 @@ def _to_listing(g, collection_name: str, collection_address: str, now: float) ->
         collection_address=collection_address,
         # у подарка внутри Telegram нет адреса в блокчейне — свой ключ по slug
         nft_address=f"tg:{slug}",
-        price_nano=int(price_ton * Decimal(10 ** 9)),
+        price_nano=int(price_ton * NANO),
         price_ton=price_ton,
         price_usd=None,
         marketplace=Marketplace.TELEGRAM,

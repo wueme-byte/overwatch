@@ -6,6 +6,12 @@ import ComboLock from './ComboLock'
 // screen.css приходит только вместе с самим экраном.
 const DIAL_MS = 950, OPEN_MS = 1200
 
+function status(hunting, connected, ready) {
+  if (hunting) return `HUNTING #${hunting.number}`
+  if (!connected) return 'NEW'
+  return ready ? `${ready} READY` : 'WAITING FOR TELEGRAM'
+}
+
 export default function NumberSniperEntry({ data, onOpen }) {
   const [step, setStep] = useState(0)             // 0 — закрыт, 1 — набирается, 2 — открыт
   const timers = useRef([])
@@ -28,7 +34,7 @@ export default function NumberSniperEntry({ data, onOpen }) {
     <button className="eq-ns" onClick={enter}>
       <span className="eq-ns-lock"><ComboLock text={step ? '777' : '420'} open={step === 2} /></span>
       <span className={`eq-ns-st${ready || hunting ? ' on' : ''}`}>
-        {hunting ? `HUNTING #${hunting.number}` : !data.can_view ? 'NEW' : ready ? `${ready} READY` : 'WAITING FOR TELEGRAM'}
+        {status(hunting, data.can_view, ready)}
       </span>
       <b>NUMBER<br />SNIPER</b>
       <span className="eq-ns-sub">Crack the number<br />you want with<br />your own gifts.</span>

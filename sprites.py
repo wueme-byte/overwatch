@@ -43,6 +43,7 @@ import net
 from jobs import start_once
 from rarity import KEY as RARITY_KEY, DONE_MARK, apply_changes
 import logging
+from logsetup import rarely
 log = logging.getLogger("Sprites")
 
 DIR = Path(os.getenv("SPRITES_DIR", "/data/sprites"))
@@ -174,7 +175,8 @@ async def _download(session: aiohttp.ClientSession, url: str) -> bytes | None:
                     return None
                 chunks.append(chunk)
             return b"".join(chunks) or None
-    except Exception:
+    except Exception as e:
+        rarely(log, "иконка модели", e)
         return None
 
 

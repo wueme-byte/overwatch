@@ -9,6 +9,8 @@ import weakref
 
 import net
 from net import GETGEMS_API
+from models.money import NANO
+from kept import Kept
 
 log = logging.getLogger("GetGems")
 
@@ -183,7 +185,7 @@ def split_twins(cols: list[dict]) -> tuple[list[dict], dict[str, list[str]]]:
 
 
 _COLLECTIONS_TTL = 3600
-_collections_cache: tuple[float, list[dict]] | None = None
+_collections_cache = Kept(_COLLECTIONS_TTL)
 
 
 class GetGemsClient:
@@ -222,19 +224,17 @@ class GetGemsClient:
 
     async def _all_collections(self) -> list[dict]:
         """Все gift-коллекции, кэш в памяти процесса на час."""
-        global _collections_cache
-        if _collections_cache and time.time() - _collections_cache[0] < _COLLECTIONS_TTL:
-            return _collections_cache[1]
+        if _collections_cache.fresh():
+            return _collections_cache.value
         try:
             cols = [c async for c in self._iter_collections()]
         except Exception as e:
-            if _collections_cache is None:
+            if _collections_cache.value is None:
                 raise
             # список почти не меняется: без него не загрузились бы и остальные маркеты
             log.warning(f"список коллекций не обновился ({type(e).__name__}) — беру прошлый")
-            return _collections_cache[1]
-        _collections_cache = (time.time(), cols)
-        return cols
+            return _collections_cache.value
+        return _collections_cache.put(cols)
 
     async def _main_collections(self) -> list[dict]:
         return split_twins(await self._all_collections())[0]
@@ -391,7 +391,7 @@ class GetGemsClient:
             }
             model = attributes.get("Model") or attributes.get("model") or None
 
-            divisor = Decimal(10**6) if currency == "USDT" else Decimal(10**9)
+            divisor = Decimal(10**6 if currency == "USDT" else NANO)
             price_amount = Decimal(price_nano) / divisor
             # для сортировки храним цену в единых единицах (нано-единицы исходной валюты)
             # USDT-лоты хранятся с price_nano как есть — сортируются отдельно от TON

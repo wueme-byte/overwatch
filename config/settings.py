@@ -8,7 +8,6 @@ load_dotenv()
 @dataclass
 class Settings:
     BOT_TOKEN: str = os.getenv("BOT_TOKEN", "")
-    TONAPI_KEY: str = os.getenv("TONAPI_KEY", "")
     GETGEMS_API_KEY: str = os.getenv("GETGEMS_API_KEY", "")
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379")
     POLL_INTERVAL_SECONDS: int = int(os.getenv("POLL_INTERVAL_SECONDS", "30"))

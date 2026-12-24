@@ -21,6 +21,7 @@ from pytoniq_core.tlb.account import StateInit
 from tonutils.clients.http.clients.toncenter import ToncenterClient
 from tonutils.contracts.wallet.versions.v5 import WalletV5R1, WalletV5Params
 from tonutils.types import NetworkGlobalID, PrivateKey
+from logsetup import rarely
 
 log = logging.getLogger("vault.chain")
 
@@ -80,8 +81,8 @@ def _comment(msg: dict) -> str:
         s = Cell.one_from_boc(base64.b64decode(body)).begin_parse()
         if s.remaining_bits >= 32 and s.load_uint(32) == 0:
             return s.load_snake_string()
-    except Exception:
-        pass
+    except Exception as e:
+        rarely(log, "комментарий перевода не прочитался", e)
     return ""
 
 
@@ -159,7 +160,7 @@ class Chain:
         a = Cell.one_from_boc(base64.b64decode(d["stack"][3]["value"])).begin_parse().load_address()
         return a.to_str() if a else None
 
-    async def send(self, to: str, amount: int, comment: str | Cell, seqno: int, valid_until: int,
+    async def send(self, to: str, amount: int, comment: str | Cell, *, seqno: int, valid_until: int,
                    bounce: bool = False, state_init: StateInit | None = None) -> None:
         """Подписать и отправить перевод; comment — текст или готовое тело сообщения для контракта,
         state_init — контракт, который этот перевод создаёт. После valid_until сеть его не примет никогда — поэтому «не дошёл и срок вышел» = деньги точно не ушли."""

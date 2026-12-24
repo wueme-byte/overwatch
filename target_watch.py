@@ -30,6 +30,7 @@ from common import redis
 from live import hidden_set
 from models import Marketplace, NFTListing
 from target import Event, Seen, locate, step, wanted
+from models.money import NANO
 
 log = logging.getLogger("Watch")
 
@@ -182,7 +183,7 @@ async def _look(w: dict, gift: str, prev: Seen | None, lot: NFTListing | None, n
     if price is None:
         return _OFF, True                        # на этих маркетах больше не продаётся
     p = Decimal(price)
-    return replace(ghost, price_ton=p, price_nano=int(p * 10**9), fetched_at=now), False
+    return replace(ghost, price_ton=p, price_nano=int(p * NANO), fetched_at=now), False
 
 
 async def check(w: dict, name: str, lots: list[NFTListing], col_addr: str, verify, now: float) -> None:

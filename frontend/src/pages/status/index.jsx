@@ -18,13 +18,22 @@ const EVERY = 5000
 const COPY_OK = 5 * 60, COPY_WARN = 10 * 60          // возраст полной копии: зелёный / жёлтый / красный
 const TOOL = Object.fromEntries(TOOLS.map(t => [t.id, t]))
 
-const ago = s => s == null ? '—' : s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин` : `${Math.floor(s / 3600)} ч`
+function ago(s) {
+  if (s == null) return '—'
+  if (s < 60) return `${s} с`
+  return s < 3600 ? `${Math.floor(s / 60)} мин` : `${Math.floor(s / 3600)} ч`
+}
 const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '—'
-const plural = n => n % 10 === 1 && n % 100 !== 11 ? 'предупреждение'
-  : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'предупреждения' : 'предупреждений'
+function plural(n) {
+  if (n % 10 === 1 && n % 100 !== 11) return 'предупреждение'
+  return [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'предупреждения' : 'предупреждений'
+}
 const num = n => Number(n || 0).toLocaleString('ru-RU')
 const people = n => [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'человека' : 'человек'
-const level = age => age == null ? 'bad' : age <= COPY_OK ? 'ok' : age <= COPY_WARN ? 'warn' : 'bad'
+function level(age) {
+  if (age == null || age > COPY_WARN) return 'bad'
+  return age <= COPY_OK ? 'ok' : 'warn'
+}
 // экран, на котором человек сейчас (presence.py): «search · Hoarse Horses» → «Search · Hoarse Horses»
 const SCREEN = { home: 'главная', portfolio: 'Portfolio', search: 'Search', equipment: 'Equipment', themes: 'Themes', status: 'пульт', app: 'приложение' }
 const screenRu = w => { const [s, ...rest] = String(w || 'app').split(' · '); return [SCREEN[s] || s, ...rest].join(' · ') }

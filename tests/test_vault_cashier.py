@@ -6,7 +6,8 @@ import time
 import pytest
 from strike.offer import Offer
 from vault.cashier import Cashier, WITHDRAW_FEE
-from vault.ledger import Ledger, NANO
+from models.money import NANO
+from vault.ledger import Ledger
 
 ME = "UQAABUWiSS3KbrPrNtg6ZYE3--hSORWwiNpUI7qKKV7DzXdR"
 
@@ -238,7 +239,7 @@ async def test_send_error_keeps_withdraw_until_expiry(setup):
     led.request_withdraw(1, NANO, WITHDRAW_FEE, ME)
     tries = []
 
-    async def broken(*a):
+    async def broken(*a, **kw):
         tries.append(a)
         raise TimeoutError
     ch.send = broken

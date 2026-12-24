@@ -53,6 +53,7 @@ import logging
 import parsehealth
 import sales
 from models import Marketplace
+from logsetup import rarely
 log = logging.getLogger("Live")
 
 
@@ -249,7 +250,8 @@ async def _tme_burned(session: aiohttp.ClientSession, name: str) -> bool | None:
                 if resp.status == 429 or resp.status >= 500:
                     _tme_pause_until = time.monotonic() + TME_COOLDOWN
                 return None
-        except Exception:
+        except Exception as e:
+            rarely(log, "страница подарка t.me", e)
             return None
 
 

@@ -6,6 +6,18 @@ import { Practice } from './parts'
 // Охота идёт: замок показывает живой счётчик. Далеко — полоса пути, рядом — лесенка последних номеров
 const LADDER = 8
 
+// чей это номер на лесенке: [класс, подпись]
+function stepOf(n, { number, now, shots }) {
+  if (n === number) return ['goal', 'Target']
+  if (n === now) return ['now', 'Now']
+  return n > number - shots ? ['yours', 'Your gift'] : ['', 'Someone else']
+}
+
+function Step({ n, hunt }) {
+  const [cls, text] = stepOf(n, hunt)
+  return <li className={cls}><b>{n}</b><span>{text}</span></li>
+}
+
 export default function Hunt({ hunt, onStop }) {
   const [sure, setSure] = useState(false)
   const left = Math.max(0, hunt.number - hunt.now)
@@ -25,9 +37,7 @@ export default function Hunt({ hunt, onStop }) {
       ) : (
         <ol className="ns-ladder">
           {Array.from({ length: left + 1 }, (_, i) => hunt.number - i).map(n => (
-            <li key={n} className={n === hunt.number ? 'goal' : n === hunt.now ? 'now' : n > hunt.number - hunt.shots ? 'yours' : ''}>
-              <b>{n}</b><span>{n === hunt.number ? 'Target' : n === hunt.now ? 'Now' : n > hunt.number - hunt.shots ? 'Your gift' : 'Someone else'}</span>
-            </li>
+            <Step key={n} n={n} hunt={hunt} />
           ))}
         </ol>
       )}

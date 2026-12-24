@@ -136,7 +136,7 @@ def _row(r: sqlite3.Row) -> dict:
 
 
 def add(user_id: int, collection: str, models: list[str], backdrops: list[str],
-        markets: list[str], mode: str, price: float | None, path: str | None = None,
+        markets: list[str], mode: str, price: float | None, *, path: str | None = None,
         tool: str = "sniper", params: dict | None = None, lang: str = "en") -> dict:
     if mode not in MODES:
         raise ValueError(f"mode {mode!r}")
@@ -188,7 +188,7 @@ def set_active(watch_id: int, user_id: int, active: bool, path: str | None = Non
         return cur.rowcount > 0
 
 
-def update(watch_id: int, user_id: int, collection: str, models: list[str], backdrops: list[str],
+def update(watch_id: int, user_id: int, *, collection: str, models: list[str], backdrops: list[str],
            markets: list[str], params: dict, path: str | None = None) -> dict | None:
     """Новые настройки той же слежки (14.12.2026, «EDIT» в карточке инструмента): раньше «Change
     settings» создавал вторую слежку. Другая коллекция — память о лотах старой больше не нужна.

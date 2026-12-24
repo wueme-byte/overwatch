@@ -18,6 +18,7 @@ from redis.asyncio import Redis
 
 from models.nft import NFTListing
 import logging
+from logsetup import rarely
 log = logging.getLogger("Rarity")
 
 KEY = "nft:rarity:{}"          # hash: model -> "3%" или "Rare" (крафтовые)
@@ -45,7 +46,8 @@ async def _fetch_model_pct(session: aiohttp.ClientSession, name: str) -> tuple[s
             if resp.status != 200:
                 return "missing", None   # 302 на telegram.org
             html = await resp.text()
-    except Exception:
+    except Exception as e:
+        rarely(log, "редкость с t.me", e)
         return "throttled", None
     finally:
         await asyncio.sleep(PAUSE)

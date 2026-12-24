@@ -35,6 +35,11 @@ export default function Pick({ gift, onNext, onChangeGift }) {
   const n = +text
   const gone = n <= info.now, over = n > info.total
   const time = eta(n - info.now, info.rate)
+  const hint = () => {
+    if (gone) return 'This number is already taken.'
+    if (over) return `Only ${num(info.total)} exist.`
+    return time ? `Comes up in ${time}.` : 'Turn the wheels or pick one below.'
+  }
   return (
     <>
       <div className="ns-chosen">
@@ -46,7 +51,7 @@ export default function Pick({ gift, onNext, onChangeGift }) {
       <h1 className="ns-h2">Which number do you want?</h1>
       <div className="ns-case ns-dial"><ComboLock text={text} onChange={setText} /></div>
       <p className="ns-hint" role="status">
-        {gone ? 'This number is already taken.' : over ? `Only ${num(info.total)} exist.` : time ? `Comes up in ${time}.` : 'Turn the wheels or pick one below.'}
+        {hint()}
       </p>
       {info.groups.map(g => (
         <div className="ns-group" key={g.id}>

@@ -13,7 +13,8 @@ from fetchers import getgems as api
 from strike.engine import Engine
 from strike.getgems_feed import Feed
 from strike.markets import getgems as gg
-from vault.ledger import NANO, Ledger
+from models.money import NANO
+from vault.ledger import Ledger
 
 
 def addr(n):

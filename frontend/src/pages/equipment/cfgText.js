@@ -59,7 +59,8 @@ const EN = {
 // русский и украинский: падежи после числа (1 модель, 2 модели, 5 моделей)
 const plural = (n, [one, few, many]) => {
   const d = n % 10, h = n % 100
-  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many
+  if (d === 1 && h !== 11) return one
+  return d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many
 }
 
 const RU = {

@@ -23,6 +23,7 @@ from redis.asyncio import Redis
 import giftnames
 import net
 import logging
+from logsetup import rarely
 log = logging.getLogger("Supply")
 
 KEY = "nft:supply"
@@ -45,7 +46,8 @@ async def _fetch_supply(session: aiohttp.ClientSession, gift: str) -> tuple[str,
                 if resp.status == 302:
                     continue
                 html = await resp.text()
-        except Exception:
+        except Exception as e:
+            rarely(log, "тираж с t.me", e)
             continue
         m = _QTY.search(html)
         if not m:

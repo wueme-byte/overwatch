@@ -41,14 +41,19 @@ export default function ModelPicker({ collection, value, onChange, color, text =
   const icons = useMemo(() => makeModelIcons(data.item?.collection_address, giftBase, sprite),
     [data.item?.collection_address, giftBase, sprite])
 
-  const label = !value.length ? text.allModels
-    : value.length <= 2 ? value.join(', ') : text.models(value.length)
+  const label = () => {
+    if (!collection) return text.pickFirst
+    if (failed) return text.modelsFailed
+    if (!ready) return text.modelsLoading
+    if (!value.length) return `${text.allModels} ›`
+    return `${value.length <= 2 ? value.join(', ') : text.models(value.length)} ›`
+  }
   return (
     <>
       <button className="eq-chip" disabled={!collection || (!ready && !failed)}
         onClick={() => (failed ? setAttempt(a => a + 1) : setOpen(true))}
         style={{ alignSelf: 'flex-start', ...(value.length ? { background: `${color}29`, borderColor: `${color}99`, color: '#fff' } : {}) }}>
-        {!collection ? text.pickFirst : failed ? text.modelsFailed : !ready ? text.modelsLoading : `${label} ›`}
+        {label()}
       </button>
       {open && (
         <ModelRadar title={collection} models={models} rarity={rarity} selected={value} icons={icons} pick

@@ -70,6 +70,8 @@ from watch_lots import (FAST_EVERY, GG_SIDE, _apply_events, _details, _first_pag
                         _telegram, cheapest_now)
 from weekly import KYIV, TOOL_NAMES, WEEKLY_AT, _week_lines, weekly_report  # noqa: F401
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
+from logsetup import rarely
+from models.money import NANO
 
 log = logging.getLogger("Watch")
 
@@ -235,7 +237,7 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
             continue
         now_price = Decimal(price)
         if now_price != lot.price_ton:
-            lot = replace(lot, price_ton=now_price, price_nano=int(now_price * 10**9))
+            lot = replace(lot, price_ton=now_price, price_nano=int(now_price * NANO))
             if not fits(w, lot, idx):
                 failed.append(lot)            # подорожал и больше не подходит
                 continue
@@ -507,7 +509,8 @@ async def migrate_from_redis() -> int:
         key = f"watch:known:{w['id']}"
         try:
             members = await redis.smembers(key)
-        except Exception:
+        except Exception as e:
+            rarely(log, "перенос памяти слежек", e)
             continue
         if not members:
             continue

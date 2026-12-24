@@ -32,6 +32,8 @@ from config import tuning
 from fetchers.telegram import _gift_title_candidates, _norm
 from giftnames import tme_slug
 from models import Marketplace, NFTListing
+from models.money import NANO
+from kept import Kept
 
 log = logging.getLogger("Portals")
 
@@ -171,7 +173,7 @@ async def _get(path: str, params: dict | None = None) -> dict:
 
 
 # --- коллекции: наше название → id у Portals ----------------------------------------------
-_collections: tuple[float, dict[str, str]] | None = None
+_collections = Kept(COLLECTIONS_TTL)
 
 
 def _name_candidates(collection_name: str) -> list[str]:
@@ -189,16 +191,15 @@ def _name_candidates(collection_name: str) -> list[str]:
 
 async def collection_id(collection_name: str) -> str | None:
     """«Hoarse Horses» → id коллекции у Portals (там названия в единственном числе)."""
-    global _collections
-    if _collections is None or time.time() - _collections[0] > COLLECTIONS_TTL:
+    if not _collections.fresh():
         data = await _get("/collections/preview")
         ids: dict[str, str] = {}
         for c in data.get("collections") or []:
             for n in (c.get("short_name"), c.get("name")):
                 if n and c.get("id"):
                     ids.setdefault(_norm(n), c["id"])
-        _collections = (time.time(), ids)
-    ids = _collections[1]
+        _collections.put(ids)
+    ids = _collections.value
     return next((ids[c] for c in _name_candidates(collection_name) if c in ids), None)
 
 
@@ -234,7 +235,7 @@ def to_listing(item: dict, collection_name: str, collection_address: str) -> NFT
         collection_name=collection_name,
         collection_address=collection_address,
         nft_address=addr,
-        price_nano=int(price * 10**9),
+        price_nano=int(price * NANO),
         price_ton=price,
         price_usd=None,
         marketplace=Marketplace.PORTALS,

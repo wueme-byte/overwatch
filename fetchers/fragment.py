@@ -20,6 +20,7 @@ from pyfragment.utils import fragment_request, get_fragment_hash, parse_gift_ite
 from config import tuning
 from models import NFTListing, Marketplace
 import logging
+from models.money import NANO
 log = logging.getLogger("Fragment")
 
 BAD_HASH = "Bad request"     # так Fragment отвечает на негодный hash
@@ -131,7 +132,7 @@ class FragmentClient:
                 collection_name=collection_name or "Fragment Gift",
                 collection_address=collection_address,
                 nft_address=nft_id,
-                price_nano=int(price_ton * Decimal(10 ** 9)),
+                price_nano=int(price_ton * NANO),
                 price_ton=price_ton,
                 price_usd=None,
                 marketplace=Marketplace.FRAGMENT,

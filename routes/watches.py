@@ -8,6 +8,7 @@
 /watches/hits — последние срабатывания для Equipment; /watches/tool — включить/выключить
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
+import logging
 import asyncio
 import contextlib
 import json
@@ -27,7 +28,9 @@ from config.settings import settings
 from alerts_text import lang_of
 from stats import record as record_visit
 from tgauth import verify_init_data
+from logsetup import rarely
 
+log = logging.getLogger("api")
 router = APIRouter()
 
 CHEAPEST_WAIT = 8     # с — дольше слежку «дешевле, чем сейчас» не создаём, просим повторить
@@ -84,7 +87,8 @@ async def _setup_slot(user_id: int) -> None:
         n = await redis.incr(key)
         if n == 1:
             await redis.expire(key, 3600)
-    except Exception:
+    except Exception as e:
+        rarely(log, "счётчик новых слежек", e)
         return                          # Redis недоступен — не мешаем человеку
     if n > SETUPS_PER_HOUR:
         raise HTTPException(status_code=429, detail="Too many new watches this hour — try again later")
@@ -205,7 +209,7 @@ async def create_watch(body: NewWatch):
                 return same                     # эта цель уже стоит
         try:
             w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, "tool", None,
-                                        None, body.tool, params, lang)
+                                        tool=body.tool, params=params, lang=lang)
         except watches.LimitReached:
             raise HTTPException(status_code=409, detail=f"Up to {watches.limit_for(user_id)} watches") from None
         await _made(user, body.tool)
@@ -235,7 +239,7 @@ async def create_watch(body: NewWatch):
             price = float(cheapest) if isinstance(cheapest, Decimal) else None
     try:
         w = await asyncio.to_thread(watches.add, user_id, name, models, backdrops, markets, body.mode, price,
-                                    None, "sniper", {}, lang)
+                                    lang=lang)
     except watches.LimitReached:
         raise HTTPException(status_code=409, detail=f"Up to {watches.limit_for(user_id)} watches") from None
     await _made(user, "sniper")
@@ -320,7 +324,8 @@ async def update_watch(watch_id: int, body: NewWatch):
     if name != w["collection"]:
         await _setup_slot(user_id)      # другая коллекция — та же загрузка, что у новой слежки
     models, backdrops, markets, params = _tool_setup(body, _clean(body.models), _clean(body.backdrops))
-    return await asyncio.to_thread(watches.update, watch_id, user_id, name, models, backdrops, markets, params)
+    return await asyncio.to_thread(watches.update, watch_id, user_id, collection=name, models=models,
+                                   backdrops=backdrops, markets=markets, params=params)
 
 
 @router.post("/watches/{watch_id}/delete")

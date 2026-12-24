@@ -22,20 +22,6 @@ def make_listing(**kwargs) -> NFTListing:
     return NFTListing(**defaults)
 
 
-def test_price_display_without_usd():
-    listing = make_listing(price_nano=5_000_000_000, price_ton=Decimal("5.00"))
-    assert listing.price_display == "5.00 TON"
-
-
-def test_price_display_with_usd():
-    listing = make_listing(
-        price_nano=5_000_000_000,
-        price_ton=Decimal("5.00"),
-        price_usd=Decimal("15.00"),
-    )
-    assert listing.price_display == "5.00 TON (~$15)"
-
-
 def test_supply_slug():
     """t.me-адрес подарка для тиража: только буквы и цифры (supply берёт giftnames.tme_slug)."""
     from giftnames import tme_slug

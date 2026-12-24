@@ -7,13 +7,17 @@ cdn.changes.tg/gifts/models/Myth Mask/... (sprites.py).
 Источник — список подарков api.changes.tg/gifts; запасной путь — имя любого лота
 на GetGems («Myth Mask #94303» → «Myth Mask»).
 """
+import logging
 import re
-import time
 
 import aiohttp
 
 import net
 from net import GETGEMS_API
+from logsetup import rarely
+from kept import Kept
+
+log = logging.getLogger("Giftnames")
 
 
 def tme_slug(name: str) -> str:
@@ -46,7 +50,8 @@ async def gift_from_getgems(session: aiohttp.ClientSession, address: str) -> str
             if resp.status != 200:
                 return None
             items = ((await resp.json()).get("response") or {}).get("items") or []
-    except Exception:
+    except Exception as e:
+        rarely(log, "имя подарка у GetGems", e)
         return None
     name = (items[0].get("name") or "") if items else ""
     return name.split(" #")[0].strip() if "#" in name else None
@@ -59,15 +64,14 @@ async def resolve(session: aiohttp.ClientSession, by_norm: dict[str, str], colle
         or await gift_from_getgems(session, address)
 
 
-_ids: tuple[float, dict[str, str]] = (0.0, {})
+_ids = Kept(3600, {})
 
 
 async def by_id() -> dict[str, str]:
     """id вида подарка в Telegram → имя. Есть только у коллекций с открытым улучшением;
     источник не ответил — прежний список (или пустой): имя на экране не обязательно."""
-    global _ids
-    if time.time() - _ids[0] > 3600:
-        names = _ids[1]
+    if not _ids.fresh():
+        names = _ids.value
         try:
             async with net.session().get("https://cdn.changes.tg/gifts/id-to-name.json",
                                          timeout=aiohttp.ClientTimeout(total=5)) as resp:
@@ -75,5 +79,7 @@ async def by_id() -> dict[str, str]:
                 names = got if isinstance(got, dict) and got else names
         except (TimeoutError, aiohttp.ClientError, ValueError):
             pass
-        _ids = (time.time() if names else time.time() - 3300, names)      # неудача — ещё раз через 5 минут
-    return _ids[1]
+        _ids.put(names)
+        if not names:
+            _ids.at -= 3300                      # неудача — ещё раз через 5 минут
+    return _ids.value

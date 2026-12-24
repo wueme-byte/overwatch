@@ -20,6 +20,15 @@ import './screen.css'
 const RULES_SEEN = 'ow:ns:rules'
 const POLL_MS = 3000, HUNT_MS = 1500
 
+// какой экран показать: охота важнее всего, потом подключение, правила и выбор по шагам
+function viewOf({ hunt, connected, rules, number, gift }) {
+  if (hunt) return hunt.status === 'active' ? 'hunt' : 'result'
+  if (!connected) return 'connect'
+  if (rules) return 'rules'
+  if (number) return 'limits'
+  return gift ? 'pick' : 'gifts'
+}
+
 export default function NumberSniper({ initial, onData, onClose }) {
   const [data, setData] = useState(initial)
   const [offline, setOffline] = useState(false)
@@ -29,8 +38,7 @@ export default function NumberSniper({ initial, onData, onClose }) {
   const [number, setNumber] = useState(null)           // выбранный номер → пределы
   const hunt = data.hunt
   const hunting = hunt?.status === 'active'
-  const view = hunt ? (hunting ? 'hunt' : 'result') : !data.can_view ? 'connect' : rulesOpen || !rulesSeen ? 'rules'
-    : number ? 'limits' : gift ? 'pick' : 'gifts'
+  const view = viewOf({ hunt, connected: data.can_view, rules: rulesOpen || !rulesSeen, number, gift })
 
   const update = useCallback(d => { setData(d); onData(d) }, [onData])
   const setHunt = useCallback(h => setData(d => ({ ...d, hunt: h })), [])
@@ -75,8 +83,12 @@ export default function NumberSniper({ initial, onData, onClose }) {
     numberSniperMe().then(update).catch(() => {})
   }
   const closeRules = () => { savePref(RULES_SEEN, true); setRulesSeen(true); setRulesOpen(false) }
-  const back = view === 'limits' ? () => setNumber(null) : view === 'pick' ? () => setGift(null)
-    : view === 'rules' && rulesSeen ? () => setRulesOpen(false) : () => { onData(data); onClose() }
+  const back = () => {
+    if (view === 'limits') return setNumber(null)
+    if (view === 'pick') return setGift(null)
+    if (view === 'rules' && rulesSeen) return setRulesOpen(false)
+    onData(data); onClose()
+  }
 
   return createPortal(
     <div className="ns" role="dialog" aria-label="Number Sniper">

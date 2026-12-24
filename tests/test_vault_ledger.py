@@ -1,6 +1,7 @@
 """Учёт денег Vault: зачисление, повторы, вывод, нехватка, возврат при сбое."""
 import pytest
-from vault.ledger import Ledger, NotEnough, NANO
+from models.money import NANO
+from vault.ledger import Ledger, NotEnough
 
 
 @pytest.fixture

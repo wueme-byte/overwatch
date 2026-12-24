@@ -42,6 +42,7 @@ from fetchers.getgems import GetGemsClient, cursor_price
 from models import Marketplace
 from jobs import start_once
 import logging
+from models.money import NANO
 log = logging.getLogger("FirstPage")
 
 FIRST_PAGE_TTL = 30                # первая страница общая для всех зрителей, обновляем раз в 30 с
@@ -78,7 +79,7 @@ def _ton_price(item: dict) -> str | None:
     sale = item.get("sale") or {}
     if sale.get("currency", "TON") != "TON" or not sale.get("fullPrice"):
         return None
-    return str(Decimal(int(sale["fullPrice"])) / Decimal(10**9))
+    return str(Decimal(int(sale["fullPrice"])) / NANO)
 
 
 async def _one_page(session: aiohttp.ClientSession, col_addr: str) -> tuple[list[str], float | None, dict]:

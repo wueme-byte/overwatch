@@ -13,6 +13,7 @@ Redis zset, последние KEEP продаж за TTL.
 import logging
 import time
 from decimal import Decimal, InvalidOperation
+from logsetup import rarely
 
 log = logging.getLogger("Sales")
 
@@ -49,7 +50,8 @@ async def recent(redis, name: str | None, model: str | None, n: int = 3) -> list
         return []
     try:
         raw = await redis.zrevrange(k, 0, n - 1)
-    except Exception:
+    except Exception as e:
+        rarely(log, "последние продажи", e)
         return []
     out = []
     for m in raw:

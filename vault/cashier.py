@@ -19,9 +19,11 @@ from aiohttp import web
 
 from vault.chain import Chain, comment_payload, friendly, VALID_FOR
 from vault.http import build_app
-from vault.ledger import Ledger, NANO
+from models.money import NANO
+from vault.ledger import Ledger
 from config.settings import settings
 from strike.offer import CHANNEL, Offer
+from logsetup import rarely
 
 log = logging.getLogger("vault.cashier")
 
@@ -45,7 +47,7 @@ TRANSIT_S = 600                         # с — довоз «в пути», п�
 class Cashier:
     withdraw_fee, min_withdraw, max_withdraw = WITHDRAW_FEE, MIN_WITHDRAW, MAX_WITHDRAW
 
-    def __init__(self, ledger: Ledger, chain: Chain, bot_token: str = "", owner: int = 0, secret: str = "",
+    def __init__(self, ledger: Ledger, chain: Chain, *, bot_token: str = "", owner: int = 0, secret: str = "",
                  markets: dict | None = None, users: frozenset = frozenset(), dev_user: int = 0):
         self.led, self.chain = ledger, chain
         self.bot_token, self.owner, self.secret = bot_token, owner, secret
@@ -134,7 +136,7 @@ class Cashier:
         # между ними, после перезапуска _confirm сам разберётся по seqno и сроку
         self.led.mark(w["id"], "sent", seqno=seqno, valid_until=valid_until, at=time.time())
         try:
-            await self.chain.send(to, payout, "Overwatch Vault", seqno, valid_until)
+            await self.chain.send(to, payout, "Overwatch Vault", seqno=seqno, valid_until=valid_until)
         except Exception as e:
             log.warning("send #%s: %s", w["id"], e)     # не дошло до сети — истечёт и вернётся само
 
@@ -204,7 +206,7 @@ class Cashier:
                                                    "status": "sent"}))
             log.info("fund %s +%.2f GRAM (need %.2f, have %.2f)", name, amount / NANO, need / NANO, have / NANO)
             try:
-                await self.chain.send(to, amount, memo, seqno, valid_until)
+                await self.chain.send(to, amount, memo, seqno=seqno, valid_until=valid_until)
             except Exception as e:
                 log.warning("fund send: %s", e)
             return                                  # один перевод за раз
@@ -247,7 +249,8 @@ class Cashier:
                         continue
                     try:
                         o = Offer.loads(msg["data"])
-                    except Exception:
+                    except Exception as e:
+                        rarely(log, "лот из ленты не прочитался", e)
                         continue
                     if self.engine:
                         t = asyncio.create_task(self.engine.on_offer(o))   # не ждём покупку — следующий лот сразу
@@ -334,8 +337,8 @@ async def main() -> None:
             await hand.start()
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
-    c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""),
-                markets, settings.VAULT_USERS, settings.HQ_DEV_USER)
+    c = Cashier(led, chain, bot_token=os.getenv("BOT_TOKEN", ""), owner=int(os.getenv("ADMIN_CHAT_ID") or 0),
+                secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER)
     log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
     runner = web.AppRunner(build_app(c))
     await runner.setup()
