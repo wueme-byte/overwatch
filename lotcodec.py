@@ -3,6 +3,8 @@
 import base64
 import json
 import zlib
+from collections import OrderedDict
+from collections.abc import Callable
 from decimal import Decimal
 
 from models import Marketplace, NFTListing
@@ -18,6 +20,26 @@ def deserialize_listing(item: dict) -> NFTListing:
         item["price_usd"] = Decimal(item["price_usd"])
     item["marketplace"] = Marketplace(item["marketplace"])
     return NFTListing(**item)
+
+
+class ParseMemo:
+    """Разбор hash из Redis с памятью: заново разбираем только изменившиеся строки. Слежка читает одни и те
+    же события коллекции каждые пару секунд, а меняется в них несколько штук (25.12.2026).
+    Результаты общие — менять их нельзя (для лота — dataclasses.replace)."""
+
+    def __init__(self, parse: Callable[[str], object], groups: int = 16):
+        self.parse, self.groups = parse, groups
+        self._memo: OrderedDict[str, dict[str, tuple[str, object]]] = OrderedDict()
+
+    def read(self, group: str, raw: dict[str, str]) -> dict[str, object]:
+        old, new = self._memo.pop(group, {}), {}
+        for field, text in raw.items():
+            was = old.get(field)
+            new[field] = was if was is not None and was[0] == text else (text, self.parse(text))
+        self._memo[group] = new
+        while len(self._memo) > self.groups:
+            self._memo.popitem(last=False)
+        return {field: value for field, (_, value) in new.items()}
 
 
 def dump(value) -> str:

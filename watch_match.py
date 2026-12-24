@@ -33,6 +33,8 @@ context() — «почему пришло» для сообщения (шаг 7)
 import re
 from collections import defaultdict
 from decimal import Decimal
+from functools import cached_property
+from operator import attrgetter
 
 from filters import apply_filters
 import markets
@@ -60,29 +62,40 @@ ARB_MODEL_LOTS = 3    # флор модели на маркете продажи
 ARB_USUAL = 2         # столько других лотов модели с той же разницей на маркете — она там обычная
 
 
+def _group(lots: list[NFTListing], key) -> dict:
+    """Лоты по ключу, порядок (дешёвые первыми) сохраняется; без ключа — пропускаем."""
+    out = defaultdict(list)
+    for lot in lots:
+        if k := key(lot):
+            out[k].append(lot)
+    return out
+
+
 class LotIndex:
-    """Лоты коллекции в TON, по цене; плюс по модели и по фону."""
+    """Лоты коллекции в TON, по цене; плюс по модели, фону и маркету — раскладываются, когда понадобятся."""
 
     def __init__(self, lots: list[NFTListing], rarity: dict[str, str] | None = None):
         self.rarity = rarity or {}       # модель → «3%» или «Rare» (крафтовая); для Rares
         self._rarest: dict[int, set[str]] = {}   # rarest(): посчитанное, по числу категорий
-        self.lots = sorted((lot for lot in lots if lot.currency == "TON"), key=lambda lot: lot.price_ton)
-        self.by_model: dict[str, list[NFTListing]] = defaultdict(list)
-        self.by_backdrop: dict[str, list[NFTListing]] = defaultdict(list)
-        for lot in self.lots:
-            if lot.model:
-                self.by_model[lot.model].append(lot)
-            bg = lot.attributes.get("Backdrop")
-            if bg:
-                self.by_backdrop[bg].append(lot)
-        self.floor = floor_of(self.lots)
-        # для Arbitrage: лоты по маркету и по (маркет, модель), дешёвые первыми
-        self.by_market: dict[str, list[NFTListing]] = defaultdict(list)
-        self.by_market_model: dict[tuple[str, str], list[NFTListing]] = defaultdict(list)
-        for lot in self.lots:
-            self.by_market[lot.marketplace.value].append(lot)
-            if lot.model:
-                self.by_market_model[(lot.marketplace.value, lot.model)].append(lot)
+        self.lots = sorted((lot for lot in lots if lot.currency == "TON"), key=attrgetter("price_ton"))
+        self.floor = self.lots[0].price_ton if self.lots else None      # то же, что floor_of: первый — самый дешёвый
+
+    @cached_property
+    def by_model(self) -> dict[str, list[NFTListing]]:
+        return _group(self.lots, lambda lot: lot.model)
+
+    @cached_property
+    def by_backdrop(self) -> dict[str, list[NFTListing]]:
+        return _group(self.lots, lambda lot: lot.attributes.get("Backdrop"))
+
+    # для Arbitrage: лоты по маркету и по (маркет, модель), дешёвые первыми
+    @cached_property
+    def by_market(self) -> dict[str, list[NFTListing]]:
+        return _group(self.lots, lambda lot: lot.marketplace.value)
+
+    @cached_property
+    def by_market_model(self) -> dict[tuple[str, str], list[NFTListing]]:
+        return _group(self.lots, lambda lot: (lot.marketplace.value, lot.model) if lot.model else None)
 
     def model_floor(self, lot: NFTListing) -> Decimal | None:
         """Флор модели лота без самого лота (иначе лот всегда «равен флору»)."""
@@ -284,11 +297,35 @@ def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
     return lot.price_ton < limit if w["mode"] == "cheaper" else lot.price_ton <= limit
 
 
+def _under_own_model(w: dict, idx: LotIndex) -> tuple[list[NFTListing], Decimal | None]:
+    """matching() для Under model и Rares по всей коллекции — тот же ответ, но без перебора всех лотов.
+
+    Оба инструмента требуют: цена ≤ флор ДРУГИХ лотов модели × (1 − скидка). Скидка не меньше нуля, значит
+    лот не дороже любого другого лота своей модели. Поэтому хватает самых дешёвых лотов каждой модели
+    (нескольких — если цена одинаковая): ~130 проверок вместо 12 000."""
+    markets = set(w["markets"])
+    cheapest = next((lot.price_ton for lot in idx.lots if lot.marketplace.value in markets), None)
+    out = []
+    for group in idx.by_model.values():
+        for lot in group:
+            if lot.price_ton != group[0].price_ton:
+                break
+            if lot.marketplace.value in markets and fits(w, lot, idx):
+                out.append(lot)
+    if len(out) > 1:                                  # порядок как в idx.lots, и при равной цене тоже
+        place = {id(lot): i for i, lot in enumerate(idx.lots)}
+        out.sort(key=lambda lot: place[id(lot)])
+    return out[:TOP_N], cheapest
+
+
 def matching(w: dict, idx: LotIndex, extra: list[NFTListing] | None = None) -> tuple[list[NFTListing], Decimal | None]:
     """(подходящие лоты, дешёвые первыми; самый дешёвый по фильтрам без условия цены —
     для недельного отчёта «самое дешёвое было…»).
     extra — лоты маркета Telegram по фильтру слежки (в общей выдаче — только дешёвые);
     условие цены для них считается по флорам всей коллекции (idx)."""
+    if (not extra and not w["models"]
+            and (w.get("tool") == "rares" or (w.get("tool") == "model" and _pct((w.get("params") or {}).get("under"), "8%") >= 0))):
+        return _under_own_model(w, idx)
     base = _base(w, idx)
     if extra:
         have = {lot.nft_address for lot in base}

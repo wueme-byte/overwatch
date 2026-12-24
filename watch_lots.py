@@ -28,7 +28,7 @@ from common import orchestrator, redis
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
 from jobs import start_once
-from live import hidden_set, is_hidden
+from live import hidden_set, visible
 from models import Marketplace, NFTListing
 from orchestrator import deserialize_listing
 from watch_match import LotIndex, matching
@@ -105,7 +105,7 @@ async def _lots(name: str, fresh_page: bool = True) -> list[NFTListing]:
                 continue                              # свой источник (копия + лента) свежее зеркала GetGems
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
-    return [lot for lot in badgifts.clean(list(by_addr.values())) if not (hidden and is_hidden(lot, hidden))]
+    return visible(badgifts.clean(list(by_addr.values())), hidden)
 
 
 async def _backup_page(name: str, col_addr: str, by_addr: dict[str, NFTListing], told: dict[str, float],

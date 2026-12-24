@@ -33,6 +33,7 @@ import events
 import sales
 from config import tuning
 from fetchers import portals
+from lotcodec import ParseMemo
 from models import Marketplace
 from strike.offer import CHANNEL, Offer
 
@@ -154,6 +155,16 @@ async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | Non
     return kind
 
 
+def _event(text: str) -> dict | None:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+_events = ParseMemo(_event)
+
+
 async def pending(redis, collection: str, since: float = 0) -> dict[str, dict]:
     """Последние события подарков коллекции новее `since` (unix с): {подарок: {k, ts, price, lot?}}.
     since — начало последней полной загрузки (что раньше — уже в копии)."""
@@ -164,10 +175,8 @@ async def pending(redis, collection: str, since: float = 0) -> dict[str, dict]:
         return {}
     out, old = {}, []
     edge = time.time() - EV_TTL
-    for gift, v in raw.items():
-        try:
-            e = json.loads(v)
-        except ValueError:
+    for gift, e in _events.read(collection, raw).items():
+        if e is None:
             old.append(gift)
             continue
         ts = float(e.get("ts") or 0)

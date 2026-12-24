@@ -99,6 +99,16 @@ async def hidden_set(redis) -> set[str]:
         return set()
 
 
+def visible(lots: list, hidden: set[str]) -> list:
+    """Лоты без скрытых. Записей десятки, лотов тысячи: сначала сверяем адрес, а целиком (is_hidden) —
+    только тех, чей адрес есть в записях."""
+    if not hidden:
+        return lots
+    # «b:адрес» или «g:адрес:цена»: адрес сам бывает с двоеточием (pt:…), цена — нет
+    addrs = {part for m in hidden for part in (m[2:], m[2:].rpartition(":")[0])}
+    return [lot for lot in lots if lot.nft_address not in addrs or not is_hidden(lot, hidden)]
+
+
 def is_hidden(listing, hidden: set[str]) -> bool:
     price = str(listing.price_ton)
     return (_burned_member(listing.nft_address) in hidden

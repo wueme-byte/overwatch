@@ -116,6 +116,7 @@ class NFTOrchestrator:
         # из Redis приходил JSON (у Myth Masks 15 МБ) и разбирался заново: ~0.7–0.85 с
         # на сервере с одним ядром, и всё это время API больше никому не отвечал.
         # Теперь разбираем один раз на каждую новую версию данных.
+        self.mem_max = MEM_MAX_COLLECTIONS       # у слежки своё число (watch_main.py)
         self._mem: OrderedDict[str, tuple[str, list[NFTListing]]] = OrderedDict()
         # Загрузка в другом процессе (12.12.2026): в процессе слежки (watch_main.py) здесь
         # apilink.load_collection — коллекцию грузит API и кладёт в Redis, мы только читаем.
@@ -133,7 +134,7 @@ class NFTOrchestrator:
     def _mem_put(self, slug: str, ver: str, listings: list[NFTListing]) -> None:
         self._mem[slug] = (ver, listings)
         self._mem.move_to_end(slug)
-        while len(self._mem) > MEM_MAX_COLLECTIONS:
+        while len(self._mem) > self.mem_max:
             self._mem.popitem(last=False)
 
     def _stale_key(self, slug: str) -> str:

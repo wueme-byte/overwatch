@@ -24,11 +24,15 @@ from logsetup import setup_logging
 from watcher import watch_loop
 
 log = logging.getLogger("Watch")
+# Разобранных копий в памяти: больше, чем мест для слежек у владельца (10). Было 6 при 7 коллекциях —
+# они вытесняли друг друга, и копию распаковывали заново (25.12.2026)
+MEM_COLLECTIONS = 12
 
 
 async def main() -> None:
     apilink.remote = True
     orchestrator.load_elsewhere = apilink.load_collection
+    orchestrator.mem_max = MEM_COLLECTIONS
     net.use_shared(redis)
     task = asyncio.current_task()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)   # docker stop

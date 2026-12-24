@@ -27,13 +27,14 @@ import net
 from config import tuning
 from config.settings import settings
 from fetchers.getgems import GetGemsClient
-from lotcodec import copy_text, deserialize_listing, dump, pack_copy
+from lotcodec import ParseMemo, copy_text, deserialize_listing, dump, pack_copy
 from models import NFTListing
 
 LOTS, NEW = "up:lots:{}", "up:new:{}"
 CAUGHT = "up:caught"        # мс, до которых поток прочитан (пишет updates.poll_once)
 DAY = "up:day:{}"           # hash счётчиков за день: mirror, full, saved (count_load)
 PAGE_FIRST = "up:pagefirst"  # hash «маркет|адрес|цена» → когда: страница опередила поток (watch_lots._backup_page)
+_memo: dict[str, ParseMemo] = {}     # адрес коллекции → разобранные изменения (changes)
 GEN = ""                    # поле hash с номером зеркала
 GRACE = 120                 # с — страницы GetGems бывают из кэша: изменения не старше кладём поверх загрузки
 SETTLE = 300                # с — поток иногда опаздывает на минуты: новее этого событие ленты важнее потока
@@ -159,12 +160,12 @@ def _build(raw: str, new: dict[str, str], col_addr: str, as_of: float) -> list[N
 
 
 def _parsed(new: dict[str, str], col_addr: str) -> dict[str, tuple[float, NFTListing | None]]:
-    out = {}
-    for addr, v in new.items():
-        if addr != GEN:
-            ms, lot = json.loads(v)
-            out[addr] = ms / 1000, deserialize_listing({**lot, "collection_address": col_addr}) if lot else None
-    return out
+    return {addr: _change(v, col_addr) for addr, v in new.items() if addr != GEN}
+
+
+def _change(text: str, col_addr: str) -> tuple[float, NFTListing | None]:
+    ms, lot = json.loads(text)
+    return ms / 1000, deserialize_listing({**lot, "collection_address": col_addr}) if lot else None
 
 
 async def changes(redis, name: str, col_addr: str) -> tuple[dict[str, tuple[float, NFTListing | None]], bool]:
@@ -176,4 +177,6 @@ async def changes(redis, name: str, col_addr: str) -> tuple[dict[str, tuple[floa
     new, whole, at = await pipe.execute()
     if not new or not whole:
         return {}, False
-    return _parsed(new, col_addr), time.time() - int(at or 0) / 1000 < tuning.MIRROR_FRESH
+    memo = _memo.setdefault(col_addr, ParseMemo(lambda text: _change(text, col_addr), groups=1))
+    new.pop(GEN, None)
+    return memo.read(name, new), time.time() - int(at or 0) / 1000 < tuning.MIRROR_FRESH
