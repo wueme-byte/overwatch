@@ -51,6 +51,7 @@
 .st-page .bg { background: #7c3aed; }
 .st-page .watch { background: #4ade80; }
 .st-page .user { background: #fff; }
+.st-page .strike { background: #ffb547; }
 
 .st-watch { display: grid; grid-template-columns: 96px minmax(0, 1fr) 86px; align-items: center; gap: 8px; min-height: 26px; }
 .st-tool { font: 700 10.5px 'JetBrains Mono', monospace; letter-spacing: .04em; }

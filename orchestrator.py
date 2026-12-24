@@ -14,6 +14,7 @@ import net
 from jobs import start_once
 import sources
 import mirror
+import refresh
 import updates
 from fetchers import GetGemsClient
 from filters import backdrop_floors, model_floors
@@ -434,6 +435,11 @@ class NFTOrchestrator:
                 await ptfeed.remember_addresses(self.redis, collection_slug, deduped, pt_addrs)
             except Exception as e:          # не запомнили — в следующий раз; загрузку не роняет
                 log.warning(f"адреса Portals ({display_name}): {type(e).__name__}: {e!r}")
+        if settings.UPDATES_LIVE and not isinstance(gg_lots, Exception):
+            try:
+                await mirror.count_load(self.redis, int(refresh.cost(len(gg_lots))) if mirrored else 0)
+            except Exception as e:          # только счётчик для пульта
+                log.info(f"счётчик зеркала: {e!r}")
         if gen and ctx.complete and not isinstance(gg_lots, Exception):
             try:
                 await mirror.save(self.redis, collection_slug, gen, gg_lots, started)

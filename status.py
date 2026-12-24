@@ -6,6 +6,8 @@
   * watches  — включённые слежки: инструмент, коллекция, возраст полной копии (когда её
                последний раз записали) и когда слежка последний раз проверила коллекцию;
   * loading  — какие коллекции грузятся прямо сейчас и сколько секунд;
+  * mirror   — новая схема загрузки (mirror.py): отстаёт ли поток, какие коллекции на нём, сколько запросов
+               сберегли за сегодня; None — выключена;
   * events   — лента событий GetGems (events.py): отставание и итоги сверки;
   * system   — память api и watcher, память сервера, маркет Telegram;
   * parsing  — сколько раз за сегодня разобрали / не разобрали t.me, Fragment, маркет Telegram (parsehealth);
@@ -23,6 +25,7 @@ from datetime import datetime
 
 import clicks
 import events
+import mirror
 import net
 import parsehealth
 import presence
@@ -33,7 +36,8 @@ from config.settings import settings
 from fetchers import portals
 
 BEAT_KEY = "watch:beat"      # пишет watcher._heartbeat: at, rss, col:<имя>
-COPY_WARN = 10 * 60          # с — полная копия слежки старше: уведомления опаздывают
+COPY_WARN = 10 * 60          # с — полная копия слежки старше: уведомления опаздывают (если нет потока)
+COPY_STUCK = 60 * 60         # с — и с потоком копию обновляем не реже 30 мин; старше — загрузки встали
 CHECK_WARN = 60              # с — слежка не проверяла коллекцию дольше
 EVENTS_LAG_WARN = 120        # с — лента событий отстала
 PEOPLE_MIN = 100             # людям за окно должно оставаться не меньше
@@ -78,11 +82,13 @@ async def collect(redis, orchestrator) -> dict:
         pipe.get(orchestrator.ver_key(c))
     vers = dict(zip(cols, await pipe.execute(), strict=True))
     beat = await redis.hgetall(BEAT_KEY)
+    mir = await mirror.state(redis, cols) if settings.UPDATES_LIVE else None
+    live = set(mir["cols"]) if mir and mir["fresh"] else set()    # слежка видит изменения сразу (watch_lots._apply_stream)
     rows = []
     for w in sorted(running, key=lambda w: w["id"]):
         c = w["collection"]
         ver, chk = vers.get(c), beat.get(f"col:{c}")
-        rows.append({"id": w["id"], "tool": w.get("tool") or "sniper", "collection": c,
+        rows.append({"id": w["id"], "tool": w.get("tool") or "sniper", "collection": c, "live": c in live,
                      "copy_age": round(now - float(ver)) if ver else None,
                      "checked_age": round(now - float(chk)) if chk else None})
 
@@ -118,11 +124,15 @@ async def collect(redis, orchestrator) -> dict:
         warnings.append(f"Portals не пускает по ключу: {pt['denied']}")
     if pt and pt.get("feed_lag") is not None and pt["feed_lag"] > PT_FEED_LAG_WARN:
         warnings.append(f"лента Portals отстала на {pt['feed_lag']} с")
-    for r in rows:
-        if r["copy_age"] is not None and r["copy_age"] > COPY_WARN:
-            warnings.append(f"{r['tool']} · {r['collection']}: копия {r['copy_age'] // 60} мин — уведомления опаздывают")
+    if mir and not mir["fresh"]:
+        warnings.append("поток изменений GetGems " + (f"отстал на {mir['lag']} с" if mir["lag"] is not None else "молчит")
+                        + " — слежки работают по-старому")
+    for r in {r["collection"]: r for r in rows}.values():      # на коллекцию — одно, сколько бы слежек на ней ни было
+        if r["copy_age"] is not None and r["copy_age"] > (COPY_STUCK if r["live"] else COPY_WARN):
+            warnings.append(f"{r['collection']}: копия {r['copy_age'] // 60} мин — "
+                            + ("давно не обновлялась" if r["live"] else "уведомления опаздывают"))
         if r["checked_age"] is None or r["checked_age"] > CHECK_WARN:
-            warnings.append(f"{r['tool']} · {r['collection']}: слежка давно не проверяла")
+            warnings.append(f"{r['collection']}: слежка давно не проверяла")
     if e429:
         warnings.append(f"GetGems ответил 429 за час: {e429}")
     if net.GG_USER_CAP - used < PEOPLE_MIN:
@@ -139,6 +149,7 @@ async def collect(redis, orchestrator) -> dict:
                    "people_free": max(0, net.GG_USER_CAP - used), "e429_hour": e429},
         "watches": rows,
         "loading": [{"collection": c, "secs": round(t)} for c, t in sorted(orchestrator.loading().items(), key=lambda x: -x[1])],
+        "mirror": mir,
         "events": ev,
         "system": system,
         "parsing": parsing,

@@ -302,7 +302,7 @@ async def test_backup_page_catches_what_stream_missed(r, watch):
     await full(r, item("a", 10 * TON))
     watch["page"] = [item("a", 10 * TON), item("n", 7 * TON, MRKT)]
     assert await watch["look"]() == {"a": 10, "n": 7}
-    assert [k.split("|")[1] for k in r.d[watch_lots.PAGE_FIRST]] == ["n"]
+    assert [k.split("|")[1] for k in r.d[mirror.PAGE_FIRST]] == ["n"]
 
 
 @sync
@@ -327,7 +327,7 @@ async def test_cached_page_does_not_undo_stream(r, watch):
     await up.to_mirror(r, item("s"), NAMES, time.time())
     watch["page"] = [item("a", 10 * TON), item("s", 5 * TON)]
     assert await watch["look"]() == {"a": 12}
-    assert not r.d.get(watch_lots.PAGE_FIRST)
+    assert not r.d.get(mirror.PAGE_FIRST)
 
 
 @sync

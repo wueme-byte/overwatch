@@ -32,6 +32,8 @@ from models import NFTListing
 
 LOTS, NEW = "up:lots:{}", "up:new:{}"
 CAUGHT = "up:caught"        # мс, до которых поток прочитан (пишет updates.poll_once)
+DAY = "up:day:{}"           # hash счётчиков за день: mirror, full, saved (count_load)
+PAGE_FIRST = "up:pagefirst"  # hash «маркет|адрес|цена» → когда: страница опередила поток (watch_lots._backup_page)
 GEN = ""                    # поле hash с номером зеркала
 GRACE = 120                 # с — страницы GetGems бывают из кэша: изменения не старше кладём поверх загрузки
 SETTLE = 300                # с — поток иногда опаздывает на минуты: новее этого событие ленты важнее потока
@@ -89,6 +91,33 @@ async def save(redis, name: str, gen: str, lots: list[NFTListing], started: floa
             await redis.hdel(key, *old)
         await redis.expire(key, TTL)
     return True
+
+
+async def count_load(redis, saved: int) -> None:
+    """Счётчик для пульта: загрузка из зеркала сберегла `saved` запросов; 0 — качали целиком."""
+    key = DAY.format(time.strftime("%Y-%m-%d"))
+    pipe = redis.pipeline()
+    pipe.hincrby(key, "mirror" if saved else "full", 1)
+    pipe.hincrby(key, "saved", saved)
+    pipe.expire(key, 3 * 86400)
+    await pipe.execute()
+
+
+async def state(redis, cols: list[str]) -> dict:
+    """Для пульта (status.py): отставание потока, какие из `cols` на зеркале, счётчики за сегодня."""
+    pipe = redis.pipeline()
+    pipe.get(CAUGHT)
+    pipe.hgetall(DAY.format(time.strftime("%Y-%m-%d")))
+    pipe.hlen(PAGE_FIRST)
+    for c in cols:
+        pipe.exists(LOTS.format(c))
+        pipe.exists(NEW.format(c))
+    at, day, first, *have = await pipe.execute()
+    lag = round(time.time() - int(at) / 1000) if at else None
+    return {"lag": lag, "fresh": lag is not None and lag < tuning.MIRROR_FRESH,
+            "cols": [c for i, c in enumerate(cols) if have[2 * i] and have[2 * i + 1]],
+            "loads": int(day.get("mirror", 0)), "full": int(day.get("full", 0)), "saved": int(day.get("saved", 0)),
+            "page_first": int(first or 0)}
 
 
 async def caught(redis) -> float:

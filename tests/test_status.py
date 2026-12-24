@@ -5,6 +5,7 @@ import time
 import pytest
 from fastapi import HTTPException
 
+import mirror
 import net
 import status
 from routes import access, status as route
@@ -56,6 +57,10 @@ class StatusRedis(HashRedis):
         return sum(1 for t in self.z.get(k, {}).values() if t >= lo)
 
 
+    async def hlen(self, k):
+        return len(self.d.get(k) or {})
+
+
 class Orch:
     def ver_key(self, slug):
         return f"ver:{slug}"
@@ -89,6 +94,33 @@ def test_collect_counts_classes_and_warns(monkeypatch):
     assert any("429" in w for w in s["warnings"])
     assert not any("Snoop Cigars" in w for w in s["warnings"])
 
+
+
+def test_stream_replaces_copy_age_warning(monkeypatch):
+    """24.12: на потоке возраст копии не беда; поток встал — беда одна на коллекцию, не на каждую слежку."""
+    now, r = time.time(), StatusRedis()
+    monkeypatch.setattr(status.settings, "UPDATES_LIVE", True)
+    for c in ("A", "B"):
+        r.d[f"ver:{c}"] = str(now - 1200)
+    r.d[mirror.LOTS.format("A")], r.d[mirror.NEW.format("A")] = "x", {"": "1"}      # B ещё качаем целиком
+    r.d[status.BEAT_KEY] = {"at": str(now), "col:A": str(now), "col:B": str(now)}
+    monkeypatch.setattr(status.watches, "running", lambda t: [
+        {"id": i, "tool": t_, "collection": c} for i, (t_, c) in enumerate([("rares", "A"), ("model", "A"), ("rares", "B")])])
+    monkeypatch.setattr(status.watches, "overview", lambda t: {"running": 3})
+
+    async def ask():
+        await mirror.count_load(r, 130)
+        await mirror.count_load(r, 0)
+        return await status.collect(r, Orch())
+    r.d[mirror.CAUGHT] = str(int(now * 1000))
+    s = asyncio.run(ask())
+    assert [w["live"] for w in s["watches"]] == [True, True, False]
+    assert [w for w in s["warnings"] if "копия" in w] == ["B: копия 20 мин — уведомления опаздывают"]
+    assert (s["mirror"]["saved"], s["mirror"]["loads"], s["mirror"]["full"], s["mirror"]["cols"]) == (130, 1, 1, ["A"])
+    r.d[mirror.CAUGHT] = str(int((now - 200) * 1000))
+    s = asyncio.run(ask())
+    assert not any(w["live"] for w in s["watches"])
+    assert sum("копия" in w for w in s["warnings"]) == 2 and any("поток" in w and "отстал" in w for w in s["warnings"])
 
 
 def test_people_now_and_overwatches(monkeypatch, tmp_path):

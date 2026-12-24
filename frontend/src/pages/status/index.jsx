@@ -22,6 +22,7 @@ const ago = s => s == null ? '—' : s < 60 ? `${s} с` : s < 3600 ? `${Math.flo
 const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '—'
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? 'предупреждение'
   : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'предупреждения' : 'предупреждений'
+const num = n => Number(n || 0).toLocaleString('ru-RU')
 const people = n => [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'человека' : 'человек'
 const level = age => age == null ? 'bad' : age <= COPY_OK ? 'ok' : age <= COPY_WARN ? 'warn' : 'bad'
 // экран, на котором человек сейчас (presence.py): «search · Hoarse Horses» → «Search · Hoarse Horses»
@@ -93,6 +94,7 @@ function Body({ d }) {
           <i className="bg" style={{ left: 0, width: x(b.bg) }} />
           <i className="watch" style={{ left: x(b.bg), width: x(b.watch) }} />
           <i className="user" style={{ left: x(b.bg + b.watch), width: x(b.user) }} />
+          <i className="strike" style={{ left: x(b.bg + b.watch + b.user), width: x(b.strike || 0) }} />
           {Object.values(b.caps).map(c => <u key={c} style={{ left: x(c) }} />)}
         </div>
         <div className="st-ticks">{Object.values(b.caps).map(c => <span key={c} style={{ left: x(c) }}>{c}</span>)}</div>
@@ -100,8 +102,12 @@ function Body({ d }) {
           <span><i className="bg" />фон {b.bg}</span>
           <span><i className="watch" />слежка {b.watch}</span>
           <span><i className="user" />люди {b.user}</span>
+          {b.strike > 0 && <span><i className="strike" />autobuy {b.strike}</span>}
         </div>
       </section>
+
+      {/* 24.12: новая схема — коллекции правит поток изменений, а не полные перекачки (mirror.py) */}
+      {d.mirror && <Mirror m={d.mirror} total={new Set(d.watches.map(w => w.collection)).size} />}
 
       <section className="st-card">
         <div className="st-row">
@@ -111,8 +117,8 @@ function Body({ d }) {
         {d.watches.length === 0 && <div className="st-mono dim">включённых слежек нет</div>}
         {d.watches.map(w => {
           const t = TOOL[w.tool] || { name: w.tool, color: '#a78bfa' }
-          const lv = level(w.copy_age)
-          const fresh = w.copy_age == null ? 4 : Math.max(4, 100 - 100 * w.copy_age / (2 * COPY_WARN))
+          const lv = w.live ? 'ok' : level(w.copy_age)      // на потоке возраст копии не важен
+          const fresh = w.live ? 100 : w.copy_age == null ? 4 : Math.max(4, 100 - 100 * w.copy_age / (2 * COPY_WARN))
           return (
             <div className="st-watch" key={w.id}>
               <span className="st-tool" style={{ color: t.color }}>{t.name.toUpperCase()}</span>
@@ -120,7 +126,7 @@ function Body({ d }) {
                 <span>{w.collection}</span>
                 <i><i className={lv} style={{ width: `${fresh}%` }} /></i>
               </span>
-              <span className={`st-mono ${lv === 'ok' ? 'dim' : lv}`}>{ago(w.copy_age)} · {ago(w.checked_age)}</span>
+              <span className={`st-mono ${lv === 'ok' ? 'dim' : lv}`}>{w.live ? 'поток' : ago(w.copy_age)} · {ago(w.checked_age)}</span>
             </div>
           )
         })}
@@ -134,9 +140,9 @@ function Body({ d }) {
           ))}
         </section>
         <section className="st-card st-small">
-          <span className="st-label">ЛЕНТА · ПРОБА</span>
-          <span className="st-line">{ev.events} событий</span>
-          <span className="st-mono dim">отстаёт {ago(ev.lag)} · сверок {ev.loads}</span>
+          <span className="st-label">ЛЕНТА GETGEMS</span>
+          <span className="st-line">{num(ev.events)} событий</span>
+          <span className="st-mono dim">отстаёт {ago(ev.lag)}</span>
           {ev.changes ? (
             <span className="st-mono ok">полнота {pct(ev.changes_seen, ev.changes)} · точность {pct(ev.puts_confirmed, ev.puts_checked)}</span>
           ) : <span className="st-mono warn">полнота: ждём данных</span>}
@@ -148,8 +154,8 @@ function Body({ d }) {
         <section className="st-card st-small">
           <span className="st-label">PORTALS · API</span>
           <span className={`st-mono ${d.portals.denied ? 'bad' : 'ok'}`}>{d.portals.denied ? `ключ не пускает: ${d.portals.denied}` : 'ключ работает'}</span>
-          <span className={`st-mono ${d.portals.feed_lag == null || d.portals.feed_lag > 60 ? 'warn' : 'dim'}`}>лента: отстаёт {ago(d.portals.feed_lag)} · событий {Object.values(d.portals.feed || {}).reduce((a, b) => a + b, 0)}</span>
-          <span className={`st-mono ${d.portals.e429 ? 'warn' : 'dim'}`}>сегодня запросов {d.portals.requests} ({pct(d.portals.requests, d.portals.limit_day)} лимита){d.portals.e429 ? ` · 429: ${d.portals.e429}` : ''}</span>
+          <span className={`st-mono ${d.portals.feed_lag == null || d.portals.feed_lag > 60 ? 'warn' : 'dim'}`}>лента: отстаёт {ago(d.portals.feed_lag)}</span>
+          <span className={`st-mono ${d.portals.e429 > 0.02 * d.portals.requests ? 'warn' : 'dim'}`}>сегодня запросов {num(d.portals.requests)} ({pct(d.portals.requests, d.portals.limit_day)} лимита){d.portals.e429 ? ` · 429: ${d.portals.e429}` : ''}</span>
         </section>
       )}
 
@@ -185,6 +191,22 @@ function Body({ d }) {
         <span>Telegram {d.system.telegram ? '✓' : '✕'}</span>
       </div>
     </div>
+  )
+}
+
+function Mirror({ m, total }) {
+  return (
+    <section className="st-card">
+      <div className="st-row">
+        <span className="st-label">ПОТОК GETGEMS</span>
+        <span className={`st-mono ${m.fresh ? 'ok' : 'bad'}`}>{m.fresh ? 'работает' : 'отстал'} · {ago(m.lag)}</span>
+      </div>
+      <div className="st-big"><b>{num(m.saved)}</b><span>запросов</span></div>
+      <span className="st-mono dim">столько сберегли сегодня</span>
+      <span className="st-mono dim">на потоке {m.cols.length} из {total} коллекций слежек</span>
+      <span className="st-mono dim">обновлений без скачивания {num(m.loads)} · скачали целиком {num(m.full)}</span>
+      <span className={`st-mono ${m.page_first ? 'warn' : 'dim'}`}>старый способ был быстрее: {num(m.page_first)} раз</span>
+    </section>
   )
 }
 

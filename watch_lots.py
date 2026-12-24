@@ -42,7 +42,6 @@ _fp_at: dict[str, float] = {}        # коллекция → когда пер�
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 DETAILS_PER_MIN = tuning.DETAILS_PER_MIN   # новых лотов из ленты дозапрашиваем (/nft: модель, фон, картинка) в минуту
 DETAILS_MAX = 3000                   # их помним (адрес → лот без цены; цену даёт событие)
-PAGE_FIRST = "up:pagefirst"          # hash «маркет|адрес|цена» → когда: страница опередила поток
 _details_at: list[float] = []
 _details: OrderedDict[str, NFTListing | None] = OrderedDict()
 
@@ -130,8 +129,8 @@ async def _backup_page(name: str, col_addr: str, by_addr: dict[str, NFTListing],
         by_addr[lot.nft_address] = lot
         if not any(x.name == lot.name and x is not lot for x in by_addr.values()):    # не вторая карточка того же подарка
             key = f"{lot.marketplace.value}|{lot.nft_address}|{lot.price_nano}"
-            await redis.hset(PAGE_FIRST, mapping={key: f"{at:.0f}"})
-            await redis.expire(PAGE_FIRST, 7 * 86400)
+            await redis.hset(mirror.PAGE_FIRST, mapping={key: f"{at:.0f}"})
+            await redis.expire(mirror.PAGE_FIRST, 7 * 86400)
 
 
 async def _apply_stream(name: str, col_addr: str, by_addr: dict[str, NFTListing],
