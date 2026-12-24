@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 import pytest
 from fetchers.getgems import marketplace_of
 from models import Marketplace
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 TOKEN = "123456:TEST_TOKEN"
 

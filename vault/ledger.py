@@ -61,6 +61,10 @@ class Ledger:
             self.db.execute("ALTER TABLE strikes ADD COLUMN expires REAL")
         if "under_pct" not in cols:                     # правило «на N% ниже флора» (21.12)
             self.db.execute("ALTER TABLE strikes ADD COLUMN under_pct REAL")
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(accounts)")}
+        if "hold_until" not in cols:                    # пауза вывода после смены кошелька (24.12)
+            self.db.execute("ALTER TABLE accounts ADD COLUMN hold_until REAL")
+            self.db.execute("ALTER TABLE accounts ADD COLUMN safe_wallet TEXT")
 
     # ── счёт и код пополнения ──
     def account(self, uid: int) -> dict:
@@ -78,9 +82,24 @@ class Ledger:
                     return dict(row)
         return dict(self.db.execute("SELECT * FROM accounts WHERE uid=?", (uid,)).fetchone())
 
-    def set_wallet(self, uid: int, wallet: str | None) -> None:
-        self.account(uid)
-        self.db.execute("UPDATE accounts SET wallet=? WHERE uid=?", (wallet, uid))
+    def set_wallet(self, uid: int, wallet: str | None, hold_s: float = 0) -> float | None:
+        """Сменить кошелёк для вывода. Незнакомый кошелёк, когда уже был другой или на балансе есть
+        деньги, — вывод на него откроется через hold_s: успеть заметить чужого. Возврат на прежний
+        (safe_wallet) — без паузы. Возвращает, до какого времени пауза, или None."""
+        a, now = self.account(uid), time.time()
+        if a["wallet"] == wallet:
+            return a["hold_until"]
+        held = bool(a["hold_until"] and a["hold_until"] > now)
+        safe = a["safe_wallet"] if held else a["wallet"] or a["safe_wallet"]
+        new = bool(wallet) and wallet != safe and bool(safe or self.balance(uid) > 0)
+        until = now + hold_s if new and hold_s else None
+        self.db.execute("UPDATE accounts SET wallet=?, safe_wallet=?, hold_until=? WHERE uid=?", (wallet, safe, until, uid))
+        return until
+
+    def payout_wallet(self, uid: int) -> str | None:
+        """Кошелёк, на который уже можно отправлять деньги и подарки; None — не подключён или на паузе."""
+        a = self.account(uid)
+        return None if a["hold_until"] and a["hold_until"] > time.time() else a["wallet"]
 
     def uid_by_code(self, code: str) -> int | None:
         row = self.db.execute("SELECT uid FROM accounts WHERE code=?", (code.strip().upper(),)).fetchone()
@@ -124,19 +143,25 @@ class Ledger:
                     or self.db.execute("SELECT 1 FROM orphans WHERE hash=?", (tx_hash,)).fetchone())
 
     # ── вывод ──
-    def request_withdraw(self, uid: int, payout: int, fee: int, to: str) -> int:
-        """Списать выплату+комиссию сразу (pending). Не хватает — NotEnough. Возвращает id записи."""
+    def request_withdraw(self, uid: int, payout: int, fee: int, to: str, rid: str = "") -> int:
+        """Списать выплату+комиссию сразу (pending). Не хватает — NotEnough. Возвращает id записи.
+        rid — номер запроса из приложения: повтор того же запроса второй вывод не создаёт."""
         if payout <= 0 or fee < 0:
             raise ValueError("bad amount")
         cost = payout + fee
         now = time.time()
+        ref = f"wd:{uid}:{rid}" if rid else None
         self.db.execute("BEGIN IMMEDIATE")
         try:
+            old = self.db.execute("SELECT id FROM entries WHERE ref=?", (ref,)).fetchone() if ref else None
+            if old:
+                self.db.execute("COMMIT")
+                return old["id"]
             if self.balance(uid) < cost:
                 raise NotEnough()
             cur = self.db.execute(
-                "INSERT INTO entries(uid, kind, amount, status, meta, created, updated) VALUES (?,?,?,?,?,?,?)",
-                (uid, "withdraw", -cost, "pending", json.dumps({"to": to, "payout": payout, "fee": fee}), now, now))
+                "INSERT INTO entries(uid, kind, amount, status, ref, meta, created, updated) VALUES (?,?,?,?,?,?,?,?)",
+                (uid, "withdraw", -cost, "pending", ref, json.dumps({"to": to, "payout": payout, "fee": fee}), now, now))
             self.db.execute("COMMIT")
             return cur.lastrowid
         except BaseException:

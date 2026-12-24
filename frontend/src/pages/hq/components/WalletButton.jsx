@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useWalletAddress, disconnectWallet } from '../../../lib/ton'
+import { useWalletAddress, disconnectWallet, walletProof } from '../../../lib/ton'
 import { vaultWallet, gram } from '../../../api/vault'
 import WalletSheet from './WalletSheet'
 import VaultSheet from './VaultSheet'
@@ -33,7 +33,7 @@ export default function WalletButton() {
   useEffect(() => {
     if (!address) return
     let alive = true
-    vaultWallet(address).then(v => alive && setVault({ ...v, for: address })).catch(() => {})
+    vaultWallet(address, walletProof()).then(v => alive && setVault({ ...v, for: address })).catch(() => {})
     return () => { alive = false }
   }, [address])
 
@@ -59,7 +59,7 @@ export default function WalletButton() {
           <button className="hq-wallet-plus" onClick={() => setOpen('in')} aria-label="Top up Vault">+</button>
         </span>
         {open && <VaultSheet address={address} initial={vault} startMode={open === 'in' ? 'in' : null}
-          onClose={() => { setOpen(null); setSheet(false); vaultWallet(address).then(v => setVault({ ...v, for: address })).catch(() => {}) }} />}
+          onClose={() => { setOpen(null); setSheet(false); vaultWallet(address, walletProof()).then(v => setVault({ ...v, for: address })).catch(() => {}) }} />}
       </>
     )
   }

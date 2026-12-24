@@ -16,12 +16,18 @@ async function post(path, extra = {}) {
     try { err.code = (await res.json()).detail } catch { /* не JSON */ }
     throw err
   }
-  return res.json()   // { code, wallet, balance, history, treasury, payload, fee, min, max, paused }
+  return res.json()   // { code, wallet, balance, history, treasury, payload, fee, min, max, paused, hold_until }
 }
 
 export const vaultMe = () => post('/vault/me')
-export const vaultWallet = address => post('/vault/wallet', { address })
-export const vaultWithdraw = (amount, to) => post('/vault/withdraw', { amount, to })
+// строка, которую кошелёк подпишет при подключении: вывод — только на подтверждённый кошелёк
+export const vaultProof = () => post('/vault/proof').then(r => r.payload)
+// Кошелёк новый, а подписи нет или она устарела (code 'proof') — Vault открыт, но выводить можно
+// только на прежний кошелёк (v.wallet), пока человек не подключит новый заново
+export const vaultWallet = (address, proof) => post('/vault/wallet', { address, proof })
+  .catch(e => { if (e.code === 'proof') return vaultMe(); throw e })
+// rid — номер запроса: пропала связь, человек нажал ещё раз — вывод всё равно один
+export const vaultWithdraw = (amount, to, rid) => post('/vault/withdraw', { amount, to, rid })
 
 export const NANO = 1e9
 export const gram = nano => (nano / NANO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

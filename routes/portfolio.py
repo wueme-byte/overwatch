@@ -16,7 +16,7 @@ from alert_compose import APP_LINK
 from common import internal_error, orchestrator, redis
 from config import tuning
 from config.settings import settings
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 log = logging.getLogger("api")
 SHARE_TTL = 6 * 3600        # столько живёт картинка: Telegram забирает её, когда человек отправляет

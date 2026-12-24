@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 import status
 from common import internal_error, orchestrator, redis
 from config.settings import settings
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 router = APIRouter()
 

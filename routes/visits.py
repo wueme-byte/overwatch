@@ -9,7 +9,8 @@ import presence
 import watches
 from common import redis
 from config.settings import settings
-from stats import record as record_visit, verify_init_data
+from stats import record as record_visit
+from tgauth import verify_init_data
 
 log = logging.getLogger("api")
 router = APIRouter()

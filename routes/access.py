@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from config.settings import settings
 from routes.status import is_admin
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 router = APIRouter()
 

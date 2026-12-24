@@ -56,3 +56,49 @@ def test_treasury_from_ton_phrase_and_bip39():
     bip = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     a = Chain(bip).address
     assert a == Chain(bip.upper()).address and a.startswith("UQ") and a != Chain(ton).address
+
+
+def _chain(monkeypatch, answers):
+    """Chain без сети: _get отвечает по списку транзакций, как toncenter (sort, start_lt, limit)."""
+    from vault.chain import Chain
+    c = Chain.__new__(Chain)
+    c.address = "UQme"
+
+    async def get(path, **p):
+        txs = sorted(answers, key=lambda t: int(t["lt"]), reverse=p["sort"] == "desc")
+        return {"transactions": [t for t in txs if int(t["lt"]) >= p.get("start_lt", 0)][:p["limit"]]}
+    c._get = get
+    return c
+
+
+def test_incoming_pages_oldest_first(monkeypatch):
+    import asyncio
+    txs = [{**tx(), "hash": f"h{i}", "lt": str(i)} for i in range(1, 251)]
+    c = _chain(monkeypatch, txs)
+
+    async def read():
+        out, at = [], 0
+        while True:
+            page, reached = await c.incoming(at)
+            if reached is None:
+                return out
+            out, at = out + page, reached
+    got = asyncio.run(read())
+    assert [p["lt"] for p in got] == list(range(1, 251))
+    assert asyncio.run(c.latest_lt()) == 250
+
+
+def test_only_own_outgoing_moves_the_place(monkeypatch):
+    """Страница из одних наших выводов: зачислять нечего, но место сдвигается — не застреваем."""
+    import asyncio
+    c = _chain(monkeypatch, [{**tx(msg={"source": None}), "lt": "7"}])
+    assert asyncio.run(c.incoming(0)) == ([], 7)
+
+
+def test_find_outgoing_needs_exact_amount_and_address(monkeypatch):
+    import asyncio
+    a, b = "0:" + "11" * 32, "0:" + "22" * 32
+    c = _chain(monkeypatch, [{"lt": "5", "hash": "OUT", "in_msg": {}, "out_msgs": [{"value": "100", "destination": a}]}])
+    assert asyncio.run(c.find_outgoing(a, 100, 0)) == "OUT"
+    assert asyncio.run(c.find_outgoing(a, 99, 0)) is None
+    assert asyncio.run(c.find_outgoing(b, 100, 0)) is None

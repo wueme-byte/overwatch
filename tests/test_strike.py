@@ -447,3 +447,64 @@ def test_portals_finds_our_purchase():
     assert not seen(nft_id="L2")
     assert not seen(initiator_user_id=None)                          # продали мы, купил другой
     assert not seen(created_at="2026-12-23T09:00:00Z")                # покупка была раньше
+
+
+@sync
+async def test_gift_waits_while_new_wallet_is_on_hold(env):
+    """24.12: кошелёк сменили — подарок в блокчейне ждёт конца паузы, а не уходит на новый сразу."""
+    led, m, eng, said = env
+    m.onchain = True
+    fund(led, 1, 100)
+    led.set_wallet(1, "UQold")
+    led.set_wallet(1, "UQnew", 3600)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    eng.reload()
+    assert await eng.on_offer(offer("10")) == "bought"
+    await eng.resolve()
+    assert m.delivered == [] and len(said) == 1 and "changed recently" in said[0][1]
+    led.db.execute("UPDATE accounts SET hold_until=1")
+    await eng.resolve()
+    assert m.delivered == [("G-L1", 1)]
+
+
+@sync
+async def test_portals_over_http():
+    """Настоящие запросы к (поддельному) Portals: покупка, доставка, касса, комиссия, адрес довоза."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    import strike.markets.portals as mod
+    seen = []
+    now = "2099-01-01T00:00:00Z"
+    answers = {
+        ("POST", "/nfts"): {"purchase_results": [{"status": "success", "id": "G1"}], "total_spent": "9.5"},
+        ("GET", "/users/actions"): {"actions": [{"type": "purchase", "nft_id": "L1", "initiator_user_id": 5, "created_at": now},
+                                                {"type": "purchase", "nft_id": "L2", "created_at": now}]},
+        ("POST", "/nfts/withdraw"): {"withdrawals_ids": ["w1"]},
+        ("GET", "/users/wallets/"): {"balance": "12.5", "frozen_funds": "1"},
+        ("GET", "/market/config"): {"deposit_wallet": "UQp", "withdrawal_fee": "0.6"},
+        ("POST", "/deposits"): {"id": 77}}
+
+    async def handler(req):
+        seen.append((req.method, req.path, req.headers["Authorization"]))
+        a = answers.get((req.method, req.path))
+        return web.json_response(a) if a else web.json_response({"code": "NOPE"}, status=404)
+    app = web.Application()
+    app.router.add_route("*", "/{x:.*}", handler)
+    async with TestServer(app) as srv:
+        old = mod.BASE, mod.GAP
+        mod.BASE, mod.GAP = str(srv.make_url("")).rstrip("/"), 0
+        try:
+            p = mod.Portals("k")
+            fill = await p.buy("L1", "10")
+            assert fill.ok and fill.gift_id == "G1" and fill.spent == 9_500_000_000
+            assert await p.bought("L1", 0) and not await p.bought("L2", 0)     # L2 купили не мы
+            d = await p.deliver("G1", 1)
+            assert d.ok and d.ref == "w1" and not d.onchain
+            assert (await p.balance(), await p.funds()) == (12_500_000_000, 13_500_000_000)
+            assert await p.deposit_target() == ("UQp", "77") and p.delivery_fee == 600_000_000
+            with pytest.raises(PortalsError):
+                await p._call("GET", "/none")
+            assert {h for _, _, h in seen} == {"partners k"}
+            await p.close()
+        finally:
+            mod.BASE, mod.GAP = old

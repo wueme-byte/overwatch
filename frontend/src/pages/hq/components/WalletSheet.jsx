@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import useSheetDrag from '../../../hooks/useSheetDrag'
 import { TOP, walletList, connectWallet } from '../../../lib/ton'
+import { vaultProof } from '../../../api/vault'
+
+// строку для подписи ждём недолго: Vault закрыт или нет связи — подключаемся без неё, как раньше
+const PROOF_WAIT = 2500
+const proofSoon = () => Promise.race([vaultProof().catch(() => ''), new Promise(ok => setTimeout(ok, PROOF_WAIT, ''))])
 
 /* Своё окно «Connect wallet» (20.12.2026) вместо готового окна TON Connect: легче в 5 раз
    и в стиле Portfolio. Сверху — популярные кошельки (Telegram Wallet первым), остальные —
@@ -15,16 +20,18 @@ export default function WalletSheet({ onClose }) {
   const [more, setMore] = useState(false)
   const [opening, setOpening] = useState('')
   const [failed, setFailed] = useState(false)
+  const proof = useRef('')
 
   useEffect(() => {
     let alive = true
-    walletList().then(w => alive && setWallets(w)).catch(() => alive && setFailed(true))
+    Promise.all([walletList(), proofSoon()])
+      .then(([w, p]) => { if (alive) { proof.current = p; setWallets(w) } }).catch(() => alive && setFailed(true))
     return () => { alive = false }
   }, [])
 
   const top = (wallets || []).filter(w => TOP.includes(w.appName))
   const rest = (wallets || []).filter(w => !TOP.includes(w.appName))
-  const pick = w => { setOpening(w.appName); connectWallet(w) }
+  const pick = w => { setOpening(w.appName); connectWallet(w, proof.current) }
 
   const row = w => (
     <button key={w.appName} className={`hqk-row${w.appName === 'telegram-wallet' ? ' tg' : ''}`} onClick={() => pick(w)}>

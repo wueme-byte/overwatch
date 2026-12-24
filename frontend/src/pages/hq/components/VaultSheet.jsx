@@ -21,7 +21,9 @@ const ERRORS = {
   not_enough: 'not enough on balance',
   amount: 'amount out of range',
   paused: 'withdrawals paused for a moment',
-  no_wallet: 'connect your wallet first',
+  no_wallet: 'reconnect your wallet to confirm it',
+  hold: 'new wallet — withdrawals not open yet',
+  'Vault is offline': 'vault is offline — try again in a minute',
   wallet_changed: 'wallet changed — reopen vault',
 }
 
@@ -63,6 +65,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)            // { ok, text }
   const [flash, setFlash] = useState(null)        // какая быстрая кнопка сейчас вспыхнула
+  const rid = useRef(null)                        // номер текущего запроса на вывод
   const [wal, setWal] = useState(null)            // баланс подключённого кошелька (нано) — для MAX
 
   // баланс кошелька — когда открыли пополнение (для MAX)
@@ -82,7 +85,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
 
   const nano = Math.round((parseFloat(amount) || 0) * NANO)
   const out = mode === 'out'
-  const go = m => { setMode(m); setAmount(''); setMsg(null) }
+  const go = m => { rid.current = null; setMode(m); setAmount(''); setMsg(null) }
   const fmt = n => (Number.isInteger(n) ? String(n) : n.toFixed(2))
   const add = q => {
     setAmount(a => fmt(Math.round(((parseFloat(a) || 0) + q) * 100) / 100))
@@ -90,6 +93,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     setTimeout(() => setFlash(f => (f === q ? null : f)), 380)
   }
   const maxIn = wal == null ? null : Math.max(0, Math.floor((wal - GAS) / NANO * 100) / 100)
+  const target = v.wallet || address              // куда уйдёт вывод: подтверждённый кошелёк
   const maxOut = Math.max(0, v.balance - v.fee)
 
   const topUp = async () => {
@@ -108,7 +112,9 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     if (nano <= 0 || busy) return
     setBusy(true); setMsg(null)
     try {
-      setV(await vaultWithdraw(nano, address))
+      // тот же номер, пока та же сумма: нажал ещё раз после обрыва связи — второго вывода не будет
+      if (rid.current?.nano !== nano) rid.current = { nano, id: `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+      setV(await vaultWithdraw(nano, target, rid.current.id))
       go(null)
       setMsg({ ok: true, text: 'withdrawal queued — on its way to your wallet' })
     } catch (e) {
@@ -167,7 +173,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
               </div>
               <div className="hqv-sub">
                 {out
-                  ? <>&gt; to {short(address)} · fee {gram(v.fee)} · max {gram(maxOut)}</>
+                  ? <>&gt; to {short(target)} · fee {gram(v.fee)} · {v.hold_until ? `new wallet, opens ${when(v.hold_until)}` : `max ${gram(maxOut)}`}</>
                   : <>&gt; balance after: <b>{gram(v.balance + nano)}</b> · code {v.code}</>}
               </div>
             </div>
@@ -188,7 +194,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
                 <button key={k} aria-label={k === '⌫' ? 'Delete' : k} onClick={() => setAmount(a => press(a, k))}>{k}</button>
               ))}
             </div>
-            <button className="hqv-btn solid big" disabled={busy || nano <= 0} onClick={out ? withdraw : topUp}>
+            <button className="hqv-btn solid big" disabled={busy || nano <= 0 || (out && !!v.hold_until)} onClick={out ? withdraw : topUp}>
               {busy ? '[ … ]' : out ? <>[ <Down /> WITHDRAW ]</> : <>[ <Plus /> CONFIRM IN WALLET ]</>}
             </button>
             <button className="hqv-link" onClick={() => go(null)}>&lt; back</button>

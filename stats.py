@@ -16,15 +16,12 @@
 Каждое утро бот присылает владельцу сводку за вчера (day_summary → bot/daily_report.py).
 """
 import asyncio
-import hashlib
-import hmac
 import json
 import os
 import sqlite3
 import sys
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import parse_qsl
 
 DB_PATH = os.getenv("STATS_DB", "/data/stats.db")
 KYIV = timezone(timedelta(hours=2))
@@ -55,29 +52,6 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
-
-
-def verify_init_data(init_data: str, bot_token: str, max_age: int = 86400) -> dict | None:
-    """Проверка подписи Telegram WebApp initData (core.telegram.org/bots/webapps).
-    Подделать нельзя без токена бота. Возвращает user или None."""
-    if not init_data or not bot_token:
-        return None
-    try:
-        pairs = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
-        got = pairs.pop("hash", None)
-        if not got:
-            return None
-        check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
-        secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
-        want = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(want, got):
-            return None
-        if time.time() - int(pairs.get("auth_date", "0")) > max_age:
-            return None
-        user = json.loads(pairs.get("user", "null"))
-        return user if isinstance(user, dict) and isinstance(user.get("id"), int) else None
-    except Exception:
-        return None
 
 
 def _day(ts: float | None = None) -> str:

@@ -73,6 +73,15 @@ export function useWalletAddress() {
   return useSyncExternalStore(subscribe, snapshot)
 }
 
+// Подпись, которой кошелёк при подключении подтвердил, что он этого человека (проверяет кассир,
+// vault/walletproof.py); null — подключали без неё
+export function walletProof() {
+  const w = ton().wallet
+  const item = w?.connectItems?.tonProof
+  if (!item || !('proof' in item)) return null
+  return { proof: item.proof, public_key: w.account.publicKey, state_init: w.account.walletStateInit }
+}
+
 // Список кошельков (с сервера TON; SDK кэширует) — только те, что подключаются по ссылке
 export async function walletList() {
   const all = (await ton().getWallets()).filter(isWalletInfoRemote)
@@ -82,11 +91,12 @@ export async function walletList() {
 
 // Открыть кошелёк для подключения. Ссылки t.me — внутри Telegram, остальные — наружу;
 // ret=back: после подтверждения кошелёк возвращает человека обратно в Telegram.
-export function connectWallet(w) {
+// proof — строка с сервера (vaultProof): кошелёк подпишет её тем же нажатием, лишних шагов нет.
+export function connectWallet(w, proof) {
   const c = ton()
   if (c.connected) return
   waitingSince = Date.now()
-  let link = c.connect({ universalLink: w.universalLink, bridgeUrl: w.bridgeUrl })
+  let link = c.connect({ universalLink: w.universalLink, bridgeUrl: w.bridgeUrl }, proof ? { tonProof: proof } : undefined)
   const tg = window.Telegram?.WebApp
   if (isTelegramUrl(link)) {
     if (tg?.openTelegramLink) tg.openTelegramLink(link)

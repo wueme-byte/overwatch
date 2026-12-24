@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 import clicks
 import watches
 from config.settings import settings
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 log = logging.getLogger("api")
 router = APIRouter()

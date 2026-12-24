@@ -4,21 +4,23 @@
   * по одному отправляет выводы (подпись — здесь, секретная фраза — только здесь);
   * раз в 10 минут сверяет: в казне не меньше, чем мы должны людям; нет — стоп и сообщение владельцу.
 
-Наружу не смотрит: внутренний HTTP только для контейнера api (сеть docker), каждый запрос —
-с общим секретом VAULT_SECRET. Запуск: python -m vault.cashier
+Наружу не смотрит: внутренний HTTP только для контейнера api (vault/http.py); кто человек —
+кассир проверяет сам, по подписи Telegram. Запуск: python -m vault.cashier
 """
 import asyncio
-import hmac
 import json
 import logging
 import os
+import secrets
 import time
 
 import aiohttp
 from aiohttp import web
 
-from vault.chain import Chain, comment_payload, friendly, same_address, VALID_FOR
-from vault.ledger import Ledger, NotEnough, NANO
+from vault.chain import Chain, comment_payload, friendly, VALID_FOR
+from vault.http import build_app
+from vault.ledger import Ledger, NANO
+from config.settings import settings
 from strike.offer import CHANNEL, Offer
 
 log = logging.getLogger("vault.cashier")
@@ -35,14 +37,20 @@ SCAN_EVERY, PAY_EVERY, CHECK_EVERY, CONFIG_EVERY = 10, 5, 600, 3600
 FUND_MIN = NANO // 2                    # довоз на кассу площадки — от 0.5 GRAM (мелочь не гоняем)
 FUND_PAD = NANO                         # +1 GRAM сверху: следующий выстрел не ждёт довоза
 FAILS_ALARM = 3                         # сбоев подряд, после которых пишем владельцу
+WALLET_HOLD = int(float(os.getenv("VAULT_WALLET_HOLD_H", "24")) * 3600)   # пауза вывода после смены кошелька
+DUST = NANO // 20                       # 0.05 GRAM: мельче и без кода — пыль
 TRANSIT_S = 600                         # с — довоз «в пути», пока площадка не зачислит (для сверки)
 
 
 class Cashier:
+    withdraw_fee, min_withdraw, max_withdraw = WITHDRAW_FEE, MIN_WITHDRAW, MAX_WITHDRAW
+
     def __init__(self, ledger: Ledger, chain: Chain, bot_token: str = "", owner: int = 0, secret: str = "",
-                 markets: dict | None = None):
+                 markets: dict | None = None, users: frozenset = frozenset(), dev_user: int = 0):
         self.led, self.chain = ledger, chain
         self.bot_token, self.owner, self.secret = bot_token, owner, secret
+        self.users, self.dev_user = users, dev_user        # кому открыт Vault; dev_user — локально без Telegram
+        self.proof_key = secrets.token_bytes(32)  # отметка на подтверждениях кошелька (walletproof)
         self._said: dict[str, float] = {}         # о чём уже писали владельцу (не спамить)
         self.markets = markets or {}              # Strike: площадки с ключом кассы (strike/markets)
         self.engine = None
@@ -77,16 +85,26 @@ class Cashier:
             # первый запуск: всё, что было до него, не наше — начинаем с текущего места
             self.led.set_state("lt", str(await self.chain.latest_lt()))
             return
-        for p in await self.chain.incoming(int(last)):
+        while True:                     # страницами, от старых к новым: место двигаем, только когда страница зачислена
+            page, reached = await self.chain.incoming(int(last))
+            await self._credit(page)
+            if reached is None:
+                return
+            last = str(reached)
+            self.led.set_state("lt", last)
+
+    async def _credit(self, transfers: list[dict]) -> None:
+        for p in transfers:
             if not self.led.seen_deposit(p["hash"]):
                 uid = self.led.credit_deposit(p["hash"], p["comment"], p["amount"], friendly(p["sender"]))
                 g = p["amount"] / NANO
                 if uid:
                     log.info("deposit uid=%s %.4f", uid, g)
                     await self.tell(uid, f"Vault +{g:,.2f} GRAM ✓")
+                elif p["amount"] < DUST:                  # спам копейками — одно сообщение в час, а не тысячи
+                    await self.alarm("dust", "в казну сыплются мелкие переводы без кода (спам) — на балансы не влияет")
                 elif p["comment"].upper() != "RESERVE":   # RESERVE — владелец пополняет запас казны сам
                     await self.alarm(f"orphan:{p['hash']}", f"перевод {g:,.2f} GRAM без кода (комментарий «{p['comment'][:40]}»)", 0)
-            self.led.set_state("lt", str(p["lt"]))
 
     # ── выводы ──
     async def pay(self) -> None:
@@ -247,89 +265,23 @@ class Cashier:
         return {"code": a["code"], "wallet": a["wallet"], "balance": self.led.balance(uid),
                 "history": self.led.history(uid), "treasury": self.chain.address,
                 "payload": comment_payload(a["code"]), "fee": WITHDRAW_FEE,
-                "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "paused": self.halted()}
+                "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "paused": self.halted(),
+                "hold_until": None if self.led.payout_wallet(uid) else a["hold_until"]}
 
-    def app(self) -> web.Application:
-        @web.middleware
-        async def guard(req, handler):
-            if not self.secret or not hmac.compare_digest(req.headers.get("X-Vault-Secret", ""), self.secret):
-                return web.json_response({"error": "forbidden"}, status=403)
-            return await handler(req)
+    def strike_view(self, uid: int) -> dict:
+        return {"strikes": self.led.strikes(uid), "shots": self.led.last_shots(uid), "balance": self.led.balance(uid),
+                "delivery_fee": max((m.delivery_fee for m in self.markets.values()), default=0),
+                "fees": {n: m.delivery_fee for n, m in self.markets.items()},
+                "markets": list(self.markets), "paused": self.halted()}
 
-        async def account(req):
-            b = await req.json()
-            return web.json_response(self.view(int(b["uid"])))
-
-        async def wallet(req):
-            b = await req.json()
-            addr = b.get("address") or None
-            self.led.set_wallet(int(b["uid"]), friendly(addr) if addr else None)
-            return web.json_response(self.view(int(b["uid"])))
-
-        async def withdraw(req):
-            b = await req.json()
-            uid, amount = int(b["uid"]), int(b["amount"])
-            a = self.led.account(uid)
-            if self.halted():
-                return web.json_response({"error": "paused"}, status=409)
-            if not a["wallet"]:
-                return web.json_response({"error": "no_wallet"}, status=400)
-            if b.get("to") and not same_address(b["to"], a["wallet"]):
-                return web.json_response({"error": "wallet_changed"}, status=409)
-            if not MIN_WITHDRAW <= amount <= MAX_WITHDRAW:
-                return web.json_response({"error": "amount"}, status=400)
-            try:
-                self.led.request_withdraw(uid, amount, WITHDRAW_FEE, a["wallet"])
-            except NotEnough:
-                return web.json_response({"error": "not_enough"}, status=400)
-            return web.json_response(self.view(uid))
-
-        def strike_view(uid: int) -> dict:
-            return {"strikes": self.led.strikes(uid), "shots": self.led.last_shots(uid), "balance": self.led.balance(uid),
-                    "delivery_fee": max((m.delivery_fee for m in self.markets.values()), default=0),
-                    "fees": {n: m.delivery_fee for n, m in self.markets.items()},
-                    "markets": list(self.markets), "paused": self.halted()}
-
-        async def strikes(req):
-            b = await req.json()
-            return web.json_response(strike_view(int(b["uid"])))
-
-        async def strike_add(req):
-            b = await req.json()
-            uid = int(b["uid"])
-            if not self.engine:
-                return web.json_response({"error": "offline"}, status=503)
-            markets = [m for m in (b.get("markets") or list(self.markets)) if m in self.markets]
-            if not markets or not str(b.get("collection") or "").strip():
-                return web.json_response({"error": "bad"}, status=400)
-            max_price, qty = int(b["max_price"]), int(b.get("qty") or 1)
-            if not (NANO // 10 <= max_price <= 1_000_000 * NANO) or not 1 <= qty <= 100:
-                return web.json_response({"error": "amount"}, status=400)
-            if len(self.led.strikes(uid, active_only=True)) >= 10:
-                return web.json_response({"error": "limit"}, status=400)
-            hours = float(b.get("hours") or 0)                 # срок работы; 0 — пока не выключат
-            expires = time.time() + hours * 3600 if 0 < hours <= 24 * 30 else None
-            under = float(b.get("under_pct") or 0)            # «на N% ниже флора»; 0 — только max_price
-            under = under if 0 < under < 90 else None
-            sid = self.led.add_strike(uid, str(b["collection"]).strip(), max_price, qty,
-                                      b.get("models") or [], b.get("backdrops") or [], markets, expires, under)
-            self.engine.reload()
-            return web.json_response({**strike_view(uid), "id": sid})
-
-        async def strike_active(req):
-            b = await req.json()
-            uid = int(b["uid"])
-            if not self.led.set_strike_active(uid, int(b["id"]), bool(b["active"])):
-                return web.json_response({"error": "not_found"}, status=404)
-            if self.engine:
-                self.engine.reload()
-            return web.json_response(strike_view(uid))
-
-        app = web.Application(middlewares=[guard], client_max_size=16 * 1024)
-        app.add_routes([web.post("/account", account), web.post("/wallet", wallet), web.post("/withdraw", withdraw),
-                        web.post("/strikes", strikes), web.post("/strike/add", strike_add),
-                        web.post("/strike/active", strike_active)])
-        return app
+    async def change_wallet(self, uid: int, wallet: str) -> None:
+        """Новый подтверждённый кошелёк. Был другой — вывод на паузе, и человек об этом узнаёт."""
+        until = self.led.set_wallet(uid, wallet, WALLET_HOLD)
+        log.info("wallet uid=%s changed, hold=%s", uid, bool(until))
+        if until:
+            await self.tell(uid, f"🔐 Vault: your withdrawal wallet was changed to {wallet[:4]}…{wallet[-4:]}\n"
+                                 f"Withdrawals to it open in {WALLET_HOLD // 3600} h.\n"
+                                 "Wasn't you? Reconnect your old wallet in Overwatch — this cancels the change.")
 
     async def loop(self, fn, every: int) -> None:
         """21.12: разовый сетевой сбой (toncenter закрыл соединение — «Cannot write to closing
@@ -383,9 +335,9 @@ async def main() -> None:
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""),
-                markets)
+                markets, settings.VAULT_USERS, settings.HQ_DEV_USER)
     log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
-    runner = web.AppRunner(c.app())
+    runner = web.AppRunner(build_app(c))
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     jobs = [c.loop(c.scan, SCAN_EVERY), c.loop(c.pay, PAY_EVERY), c.loop(c.check, CHECK_EVERY)]

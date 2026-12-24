@@ -123,18 +123,16 @@ class Chain:
             r.raise_for_status()
             return await r.json()
 
-    async def incoming(self, after_lt: int, limit: int = 50) -> list[dict]:
-        """Входящие переводы казны новее after_lt, от старых к новым (листает, если их больше limit)."""
-        out, offset = [], 0
-        while True:
-            d = await self._get("/transactions", account=self.address, limit=limit, offset=offset, sort="desc")
-            txs = d.get("transactions") or []
-            fresh = [t for t in txs if int(t["lt"]) > after_lt]
-            out += [p for p in map(parse_incoming, fresh) if p]
-            if len(fresh) < len(txs) or len(txs) < limit or offset > 2000:
-                break
-            offset += limit
-        return sorted(out, key=lambda p: p["lt"])
+    async def incoming(self, after_lt: int, limit: int = 100) -> tuple[list[dict], int | None]:
+        """Одна страница транзакций казны сразу после after_lt, от старых к новым: (входящие переводы,
+        до какого lt дочитали). Нового нет — ([], None). 24.12.2026: раньше читали от новых к старым не
+        дальше 2000 — при потоке мелких переводов старые пополнения пропадали бы."""
+        d = await self._get("/transactions", account=self.address, limit=limit, sort="asc", start_lt=after_lt + 1)
+        txs = [t for t in d.get("transactions") or [] if int(t["lt"]) > after_lt]
+        if not txs:
+            return [], None
+        found = sorted((p for p in map(parse_incoming, txs) if p), key=lambda p: p["lt"])
+        return found, max(int(t["lt"]) for t in txs)
 
     async def latest_lt(self) -> int:
         """lt самой свежей транзакции казны (любой) — с этого места начинаем следить."""

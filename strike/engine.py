@@ -35,6 +35,7 @@ HOLDUPS = {             # чего ждёт доставка — для чело
     NOT_HERE: "On its way to your Telegram",
     TROUBLE: "On its way to your Telegram",
 }
+NEW_WALLET = "Your wallet was changed recently — we'll send the gift there when withdrawals to it open"
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
@@ -134,11 +135,13 @@ class Engine:
                        left: str = "", about: str = "", waited: str = "") -> None:
         """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку.
         waited — чего доставка ждала в прошлый раз: об одном и том же дважды не пишем."""
-        d = await m.deliver(gift_id, uid, self.led.account(uid)["wallet"], gift=gift)
+        d = await m.deliver(gift_id, uid, self.led.payout_wallet(uid), gift=gift)
         paid = f"⚡ AUTOBUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
         if d.reason in WAITING:
             self.led.mark(entry, "done", waiting=d.reason)       # delivered нет — resolve попробует ещё
             text = d.note or HOLDUPS[d.reason]
+            if d.reason == NO_WALLET and self.led.account(uid)["wallet"]:
+                text = NEW_WALLET                                # подключён, но на паузе после смены
             if d.reason != waited and text != HOLDUPS.get(waited):
                 await self.tell(uid, paid + text)
             if d.ask:
@@ -159,8 +162,8 @@ class Engine:
             lot, m = x["lot"], self.markets.get(x["market"])
             if lot in self._busy or m is None:         # покупка идёт прямо сейчас / площадка отключена
                 continue
-            if x.get("waiting") == NO_WALLET and not self.led.account(e["uid"])["wallet"]:
-                continue                               # кошелёк всё ещё не подключён
+            if x.get("waiting") == NO_WALLET and not self.led.payout_wallet(e["uid"]):
+                continue                               # кошелёк ещё не подключён или на паузе после смены
             if e["status"] == "pending":
                 ok = await m.bought(lot, e["created"])
                 if not ok and time.time() - e["created"] < m.give_up:

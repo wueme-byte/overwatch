@@ -1,9 +1,10 @@
 """Кассир: зачисление пополнений, вывод (отправка, подтверждение, возврат по сроку), сверка, стоп."""
 import asyncio
 import functools
+import json
 import time
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from strike.offer import Offer
 from vault.cashier import Cashier, WITHDRAW_FEE
 from vault.ledger import Ledger, NANO
 
@@ -20,7 +21,8 @@ class FakeChain:
         return self.lt
 
     async def incoming(self, after_lt, limit=50):
-        return [t for t in self.txs if t["lt"] > after_lt]
+        found = sorted((t for t in self.txs if t["lt"] > after_lt), key=lambda t: t["lt"])[:limit]
+        return found, found[-1]["lt"] if found else None
 
     async def balance(self):
         return self.bal
@@ -128,26 +130,6 @@ async def test_shortfall_halts(setup):
 
 
 @sync
-async def test_http_needs_secret_and_checks_wallet(setup):
-    led, _ch, c = setup
-    async with TestClient(TestServer(c.app())) as cl:
-        r = await cl.post("/account", json={"uid": 1})
-        assert r.status == 403
-        h = {"X-Vault-Secret": "s3"}
-        r = await cl.post("/account", json={"uid": 1}, headers=h)
-        v = await r.json()
-        assert v["code"].startswith("OW-") and v["balance"] == 0 and v["treasury"] == "UQtreasury"
-        r = await cl.post("/withdraw", json={"uid": 1, "amount": NANO}, headers=h)
-        assert (await r.json())["error"] == "no_wallet"
-        await cl.post("/wallet", json={"uid": 1, "address": ME}, headers=h)
-        r = await cl.post("/withdraw", json={"uid": 1, "amount": NANO}, headers=h)
-        assert (await r.json())["error"] == "not_enough"
-        led.credit_deposit("d", v["code"], 3 * NANO, ME)
-        r = await cl.post("/withdraw", json={"uid": 1, "amount": NANO, "to": ME}, headers=h)
-        assert r.status == 200 and (await r.json())["balance"] == 2 * NANO - WITHDRAW_FEE
-
-
-@sync
 async def test_whole_balance_can_leave(setup):
     """21.12: в казне ровно деньги человека (+ копейки) — вывод всего баланса проходит."""
     led, ch, c = setup
@@ -207,3 +189,128 @@ async def test_foreign_transfer_does_not_confirm_withdraw(setup):
     led.mark(wid, "sent", valid_until=time.time() - 60)
     await c.pay()
     assert led.in_flight() and said == [f"lost:{wid}"] and len(ch.sent) == 1
+
+
+@sync
+async def test_deposits_flood_loses_nothing(setup):
+    """24.12: сотни мелких чужих переводов вокруг пополнения — оно зачислено, владельцу одно сообщение."""
+    led, ch, c = setup
+    code = led.account(1)["code"]
+    said = []
+
+    async def tell(chat, text):
+        said.append(text)
+    c.tell = tell
+    await c.scan()
+    ch.txs = [dep("", 1, 100 + i) for i in range(350)] + [dep(code, 5 * NANO, 60)] + [dep("", 1, 1000 + i) for i in range(350)]
+    await c.scan()
+    assert led.balance(1) == 5 * NANO and led.get_state("lt") == "1349"
+    assert len([t for t in said if "спам" in t]) == 1
+
+
+@sync
+async def test_scan_stops_where_it_broke(setup):
+    """Сеть упала посередине: место — после зачисленной страницы, следующий проход продолжает."""
+    led, ch, c = setup
+    code = led.account(1)["code"]
+    await c.scan()
+    ch.txs = [dep(code, NANO, 60), dep(code, NANO, 70)]
+    real, calls = ch.incoming, []
+
+    async def one_then_down(after_lt, limit=50):
+        calls.append(after_lt)
+        if len(calls) == 2:
+            raise ConnectionError
+        return await real(after_lt, 1)
+    ch.incoming = one_then_down
+    with pytest.raises(ConnectionError):
+        await c.scan()
+    assert led.balance(1) == NANO and led.get_state("lt") == "60"
+    await c.scan()
+    assert led.balance(1) == 2 * NANO
+
+
+@sync
+async def test_send_error_keeps_withdraw_until_expiry(setup):
+    """Сеть не ответила на отправку: перевод мог уйти — не шлём второй раз и не возвращаем раньше срока."""
+    led, ch, c = setup
+    led.credit_deposit("d", led.account(1)["code"], 5 * NANO, ME)
+    led.request_withdraw(1, NANO, WITHDRAW_FEE, ME)
+    tries = []
+
+    async def broken(*a):
+        tries.append(a)
+        raise TimeoutError
+    ch.send = broken
+    await c.pay()
+    await c.pay()
+    assert len(tries) == 1 and led.in_flight() and led.balance(1) == 4 * NANO - WITHDRAW_FEE
+
+
+@sync
+async def test_halt_still_confirms_what_was_sent(setup):
+    """Стоп не бросает отправленный вывод на полпути, но новый не начинает."""
+    led, ch, c = setup
+    led.credit_deposit("d", led.account(1)["code"], 5 * NANO, ME)
+    led.request_withdraw(1, NANO, WITHDRAW_FEE, ME)
+    await c.pay()
+    led.request_withdraw(1, NANO, WITHDRAW_FEE, ME)
+    led.set_state("halt", "1")
+    ch.seq = 4
+    await c.pay()
+    await c.pay()
+    assert led.in_flight() is None and led.next_withdraw() and len(ch.sent) == 1
+
+
+@sync
+async def test_fund_transfer_confirms_or_expires(setup):
+    led, ch, c = setup
+    fund = {"market": "portals", "amount": NANO, "seqno": 3, "valid_until": time.time() + 60, "status": "sent"}
+    led.set_state("fund", json.dumps(fund))
+    assert c.transit() == NANO                                       # в пути — для сверки деньги не пропали
+    await c.pay()
+    assert c._fund_state()["status"] == "sent"
+    ch.seq = 4
+    await c.pay()
+    assert c._fund_state()["status"] == "done" and c.transit() == NANO
+    led.set_state("fund", json.dumps({**fund, "seqno": 4, "valid_until": time.time() - 60}))
+    await c.pay()
+    assert c._fund_state()["status"] == "failed" and c.transit() == 0
+
+
+@sync
+async def test_listen_survives_garbage_and_lost_redis(setup, monkeypatch):
+    """Битое сообщение и обрыв Redis не останавливают ленту предложений."""
+    _led, _ch, c = setup
+    got = []
+
+    class Eng:
+        async def on_offer(self, o):
+            got.append(o.lot_id)
+    c.engine = Eng()
+    good = Offer("portals", "L1", "10", "Gift #1", "Col", "M", "B", 0).dumps()
+
+    class PubSub:
+        n = 0
+
+        async def subscribe(self, _ch):
+            PubSub.n += 1
+            if PubSub.n == 1:
+                raise ConnectionError
+            if PubSub.n == 3:
+                raise asyncio.CancelledError
+
+        async def listen(self):
+            for m in ({"type": "subscribe"}, {"type": "message", "data": "{"}, {"type": "message", "data": good}):
+                yield m
+            await real_sleep(0)
+
+    class Redis:
+        def pubsub(self):
+            return PubSub()
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr("vault.cashier.asyncio.sleep", lambda s: real_sleep(0))
+    with pytest.raises(asyncio.CancelledError):
+        await c.listen(Redis())
+    await real_sleep(0)
+    assert got == ["L1"]

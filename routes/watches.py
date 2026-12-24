@@ -26,7 +26,7 @@ from common import redis
 from config.settings import settings
 from alerts_text import lang_of
 from stats import record as record_visit
-from stats import verify_init_data
+from tgauth import verify_init_data
 
 router = APIRouter()
 
