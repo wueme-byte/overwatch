@@ -383,9 +383,15 @@ async def check_once() -> int:
         await _refresh_due(by_col)
     except Exception as e:
         log.warning(f"расписание обновлений: {type(e).__name__}: {e!r}")
-    cache: dict = {}
-    sem = asyncio.Semaphore(PARALLEL)
-    # каким коллекциям пора: у каждой свой интервал (шаг 12 — быстрые инструменты)
+    due, woken = await _pick_due(by_col)
+    plans, checked = await _check_collections(due, woken, now)
+    await _heartbeat(checked)
+    return await _send_plans(plans, now)
+
+
+async def _pick_due(by_col: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], set[str]]:
+    """Каким коллекциям пора: по своему интервалу (шаг 12 — быстрые инструменты) и по сигналу ленты.
+    Возвращает (что проверить, что из этого разбудила лента)."""
     try:
         act = await events.activity(redis)
     except Exception:
@@ -410,8 +416,14 @@ async def check_once() -> int:
     for n in woken:
         _woke[n] = mono
         due[n] = by_col[n]
+    return due, woken
 
-    checked_ok: list[str] = []
+
+async def _check_collections(due: dict[str, list[dict]], woken: set[str], now: float) -> tuple[list[Plan], list[str]]:
+    """Проверить коллекции (PARALLEL сразу): что кому писать и какие коллекции удалось проверить."""
+    cache: dict = {}
+    sem = asyncio.Semaphore(PARALLEL)
+    checked: list[str] = []
 
     async def one(name: str, group: list[dict]) -> list[Plan]:
         # копии коллекции нет совсем (новая слежка; у огромных, как Lol Pops, первая загрузка —
@@ -422,16 +434,18 @@ async def check_once() -> int:
         async with sem:
             try:
                 plans = await asyncio.wait_for(_collection(name, group, cache, now, name not in woken), COLLECTION_TIMEOUT)
-                checked_ok.append(name)
+                checked.append(name)
                 return plans
             except Exception as e:
                 log.warning(f"{name}: {type(e).__name__}: {e!r}")
                 return []
 
     plans = [p for ps in await asyncio.gather(*(one(n, g) for n, g in due.items())) for p in ps]
-    await _heartbeat(checked_ok)
+    return plans, checked
 
-    # очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки
+
+async def _send_plans(plans: list[Plan], now: float) -> int:
+    """Очередь отправки: сначала слежки с одиночными лотами (они срочнее), потом сводки."""
     plans.sort(key=lambda p: (len(p.ok) > MAX_SINGLE, len(p.ok)))
     also = merge_by_user(plans)       # один лот — одно сообщение на человека (шаг 4)
     user_room: dict[int, int] = {}
@@ -439,35 +453,24 @@ async def check_once() -> int:
     sent_total = 0
     for plan in plans:
         w = plan.w
-        if w["user_id"] in blocked:
+        uid = w["user_id"]
+        if uid in blocked:
             continue
-        batches: list[list[NFTListing]] = []
-        if plan.ok:
-            uid = w["user_id"]
-            if uid not in user_room:
-                user_room[uid] = MAX_PER_USER_HOUR - (await asyncio.to_thread(watches.messages_last_hour, uid, w["id"], now))[1]
-            room = min(plan.room, user_room[uid])
-            if room <= 0:
-                plan.later += plan.ok          # потолок — подождут следующего часа
-            elif len(plan.ok) <= min(MAX_SINGLE, room):
-                batches = [[lot] for lot in plan.ok]
-            else:
-                batches = [plan.ok]            # не влезает поштучно — одна сводка
         done: list[list[NFTListing]] = []
-        for batch in batches:
+        for batch in await _batches(plan, user_room, now):
             checked = all(lot.marketplace.value in VERIFIED for lot in batch)
-            extra = also.get((w["user_id"], batch[0].nft_address), []) if len(batch) == 1 else []
+            extra = also.get((uid, batch[0].nft_address), []) if len(batch) == 1 else []
             if not await _send(w, batch, plan.idx, checked, also=extra):
-                blocked.add(w["user_id"])
-                await asyncio.to_thread(watches.block_user, w["user_id"])
-                log.info(f"слежки человека {w['user_id']}: бот не может написать — на паузе")
+                blocked.add(uid)
+                await asyncio.to_thread(watches.block_user, uid)
+                log.info(f"слежки человека {uid}: бот не может написать — на паузе")
                 break
             done.append(batch)
-            user_room[w["user_id"]] -= 1
+            user_room[uid] -= 1
             sent_total += 1
-            await asyncio.to_thread(watches.log_message, w["user_id"], w["id"], now)
+            await asyncio.to_thread(watches.log_message, uid, w["id"], now)
             await asyncio.sleep(0.05)          # Telegram: не чаще ~20 сообщений в секунду
-        if w["user_id"] in blocked:
+        if uid in blocked:
             continue
         try:
             await _finish(plan, done, now)
@@ -475,6 +478,22 @@ async def check_once() -> int:
             log.warning(f"слежка {w['id']}: память: {type(e).__name__}: {e!r}")
     return sent_total
 
+
+async def _batches(plan: Plan, user_room: dict[int, int], now: float) -> list[list[NFTListing]]:
+    """Как разложить лоты по сообщениям: поштучно или одной сводкой. Часовой потолок выбран —
+    ничего, лоты ждут следующего часа (plan.later). user_room — сколько ещё можно каждому человеку."""
+    if not plan.ok:
+        return []
+    uid = plan.w["user_id"]
+    if uid not in user_room:
+        user_room[uid] = MAX_PER_USER_HOUR - (await asyncio.to_thread(watches.messages_last_hour, uid, plan.w["id"], now))[1]
+    room = min(plan.room, user_room[uid])
+    if room <= 0:
+        plan.later += plan.ok
+        return []
+    if len(plan.ok) <= min(MAX_SINGLE, room):
+        return [[lot] for lot in plan.ok]
+    return [plan.ok]                          # не влезает поштучно — одна сводка
 
 
 async def migrate_from_redis() -> int:

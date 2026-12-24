@@ -290,5 +290,5 @@ async def events_loop(redis, get_collections) -> None:
 
 
 if __name__ == "__main__":       # итоги вручную: docker exec overwatch-api-1 python events.py
-    from common import redis as _redis
+    from store import redis as _redis
     print(asyncio.run(report(_redis)))

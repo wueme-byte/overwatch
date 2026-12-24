@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { getFilters, saveFilters, setLast } from '../../../api/savedSearch'
 import { fetchListings } from '../../../api/listings'
 import { trackVisit } from '../../../api/visit'
 import { useRarity } from '../../../hooks/useRarity'
@@ -9,48 +8,25 @@ import { makeModelIcons } from '../../../lib/modelIcons'
 import { useLiveList } from './useLiveList'
 import { setHereDetail } from '../../../lib/here'
 import ModelsSheet from './ModelsSheet'
+import Backdrop from './collection/Backdrop'
 import ModelRadar from './collection/ModelRadar'
 import CollectionHeader from './collection/CollectionHeader'
 import WatchBar from './collection/WatchBar'
 import { LoadingTerminal, LoadError, EmptyList, Pager } from './collection/ListStates'
-import { useTargetPress } from './target/useTargetPress'
+import { useFilters } from './useFilters'
+import { useTargetScreen } from './target/useTargetScreen'
 import TargetReticle from './target/TargetReticle'
 import TargetSheet from './target/TargetSheet'
 import TargetHint from './target/TargetHint'
-import { useTargetHint } from './target/useTargetHint'
 import './target/target.css'
 
 import { TARGET_ON } from '../../equipment/tools'
-import { cfgLangOf } from '../../equipment/cfgText'
-import { searchText } from '../../equipment/searchText'
-import { initialLang } from '../../equipment/toolInfo'
-import { askWriteAccess, canWatch, createWatch, listWatches } from '../../../api/watches'
-import { FAILED, notify } from '../../../lib/notify'
+import { notify } from '../../../lib/notify'
 
 // Экран коллекции: данные, фильтры, живое сгорание и добор снизу.
 // Вёрстка шапки, списков фильтров и состояний — в ./collection/ (В8).
 
 const PAGE_SIZE = 15
-
-const BG = (
-  <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden', zIndex: 0 }}>
-    <div style={{
-      position: 'absolute', top: '-10%', left: '-10%',
-      width: 320, height: 320, borderRadius: '50%',
-      background: 'radial-gradient(circle, rgba(109,40,217,0.18) 0%, transparent 70%)',
-    }}/>
-    <div style={{
-      position: 'absolute', bottom: '5%', right: '-15%',
-      width: 280, height: 280, borderRadius: '50%',
-      background: 'radial-gradient(circle, rgba(3,105,161,0.14) 0%, transparent 70%)',
-    }}/>
-    <div style={{
-      position: 'absolute', inset: 0,
-      backgroundImage: 'radial-gradient(rgba(255,255,255,0.025) 1px, transparent 1px)',
-      backgroundSize: '20px 20px',
-    }}/>
-  </div>
-)
 
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]
 
@@ -63,13 +39,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   const [page, setPage]                     = useState(1)
   const [models, setModels]                 = useState([])
   const [backdrops, setBackdrops]           = useState([])
-  // мультивыбор: массивы выбранных моделей/цветов; пустой массив = «все»
-  // выбор помнится между запусками (api/savedSearch.js)
-  // view — временный просмотр по ссылке из сообщения (14.12): свои фильтры, сохранённый поиск не трогаем,
-  // пока человек сам их не поменяет
-  const [modelFilter, setModelFilter]       = useState(() => (view ? view.models : getFilters(col.name).models))
-  const [backdropFilter, setBackdropFilter] = useState(() => (view ? view.backdrops : getFilters(col.name).backdrops))
-  const viewKey = useRef(view ? JSON.stringify([view.models, view.backdrops]) : null)
+  const { modelFilter, setModelFilter, backdropFilter, setBackdropFilter } = useFilters(col, view)
   const [radarOpen, setRadarOpen]           = useState(false)   // радар моделей (кнопка Model)
   const [backdropOpen, setBackdropOpen]     = useState(false)
   // текст в строке поиска внутри списков; стирается при закрытии списка
@@ -97,12 +67,6 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
 
   // счётчик: кто какую коллекцию открыл
   useEffect(() => { trackVisit('collection', col.name) }, [col.name])
-  useEffect(() => { if (!viewKey.current) setLast(col.name) }, [col.name])
-  useEffect(() => {
-    if (viewKey.current === JSON.stringify([modelFilter, backdropFilter])) return   // просмотр по ссылке — не сохраняем
-    viewKey.current = null                                                             // человек поменял сам — дальше как обычно
-    saveFilters(col.name, modelFilter, backdropFilter)
-  }, [col.name, modelFilter, backdropFilter])
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
@@ -151,69 +115,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   }, [focus, items, loading])
 
   // TARGET: долгое нажатие на карточку → прицел → шторка «что ловить» (components/target)
-  const [targetItem, setTargetItem] = useState(null)
-  const [maxWatches, setMaxWatches] = useState(5)                 // мест для слежек: 5, у владельца 10
-  const [myWatches, setMyWatches] = useState([])                 // слежки человека: цели этой коллекции — в уголках
-  const [fresh, setFresh] = useState(null)                       // только что захваченный подарок — вспышка
-  useEffect(() => {
-    if (!TARGET_ON || !canWatch()) return
-    let alive = true
-    listWatches().then(r => { if (alive) { setMyWatches(r.items); setMaxWatches(r.max || 5) } }).catch(() => {})
-    return () => { alive = false }
-  }, [])
-  const targeted = useMemo(() => new Set(myWatches.filter(w => w.tool === 'target' && w.collection === col.name)
-    .map(w => w.params?.name)), [myWatches, col.name])
-
-  async function lockTarget(item, { events, under }) {
-    const allowed = await askWriteAccess()             // как «Overwatch this search»: без разрешения бот не напишет
-    try {
-      const w = await createWatch({
-        tool: 'target', collection: col.name,
-        models: item.model ? [item.model] : [], backdrops: item.attributes?.Backdrop ? [item.attributes.Backdrop] : [],
-        params: { name: item.name, addr: item.nft_address, events, under },
-      })
-      setMyWatches(prev => [...prev.filter(x => x.id !== w.id), w])
-      setTargetItem(null)
-      setFresh(item.name)
-      setTimeout(() => setFresh(f => (f === item.name ? null : f)), 700)
-      hint.close()
-      if (!allowed) notify(searchText(cfgLangOf(initialLang())).muted)
-    } catch (e) {
-      notify(e.status === 409 ? searchText(cfgLangOf(initialLang())).full(maxWatches)
-        : e.status === 429 ? 'Too many new watches this hour — try again later' : FAILED)
-    }
-  }
-  const { press, handlers: targetHandlers } = useTargetPress({
-    enabled: TARGET_ON,
-    onLock: addr => { const it = (items || []).find(x => x.nft_address === addr); if (it) setTargetItem(it) },
-  })
-  // подсказка «зажми лот» (14.12, решение владельца): пришёл из Equipment ради TARGET — всегда;
-  // иначе один раз, с третьего открытия коллекции (TargetHint.useTargetHint)
-  const hint = useTargetHint({ enabled: TARGET_ON, intro: targetIntro })
-  // из Equipment — один раз «показываем пальцем» на первой обычной карточке: прицел сходится сам
-  const [demoEl, setDemoEl] = useState(null)
-  const demoDone = useRef(false)
-  useEffect(() => {
-    if (!TARGET_ON || !targetIntro || demoDone.current || !items?.length || loading) return
-    demoDone.current = true
-    const t1 = setTimeout(() => setDemoEl(scrollRef.current?.querySelectorAll('[data-addr]')[1] || null), 900)
-    const t2 = setTimeout(() => setDemoEl(null), 900 + 1400)
-    return () => { clearTimeout(t1); clearTimeout(t2) }
-  }, [targetIntro, items, loading])
-
-  useEffect(() => {
-    const el = press?.el
-    if (!el) return
-    el.classList.add('tg-pressing')
-    return () => el.classList.remove('tg-pressing')
-  }, [press])
-  const listHandlers = {
-    ...targetHandlers,
-    onPointerDown: e => { pointer.onPointerDown(e); targetHandlers.onPointerDown(e) },
-    onPointerUp: e => { pointer.onPointerUp(e); targetHandlers.onPointerUp(e) },
-    onPointerCancel: e => { pointer.onPointerCancel(e); targetHandlers.onPointerCancel(e) },
-    onScroll: e => { pointer.onScroll(e); targetHandlers.onScroll(e) },
-  }
+  const target = useTargetScreen({ col, items, loading, scrollRef, pointer, targetIntro })
 
   // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
   const openModel = open => setRadarOpen(open)
@@ -259,7 +161,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
 
   return (
     <div style={{ background: '#080808', height: '100svh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
-      {BG}
+      <Backdrop />
 
       {radarOpen && (
         <ModelRadar
@@ -311,18 +213,18 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
       <div
         ref={scrollRef}
         // палец на экране / прокрутка — переезды карточек ждут (MoveQueue); долгое нажатие — TARGET
-        {...listHandlers}
+        {...target.handlers}
         className="tg-cards"
         style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 32px', position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
       >
         {loading && <LoadingTerminal />}
-        {TARGET_ON && (press?.el || demoEl) && <TargetReticle el={press?.el || demoEl} />}
+        {TARGET_ON && target.reticle && <TargetReticle el={target.reticle} />}
 
         {error && <LoadError onRetry={retry} />}
 
         {items && !loading && (
           <>
-            {hint.show && items.length > 1 && <TargetHint strong={targetIntro} onClose={hint.close} />}
+            {target.hint.show && items.length > 1 && <TargetHint strong={targetIntro} onClose={target.hint.close} />}
             {items.length === 0 ? <EmptyList /> : (
               items.map((item, i) => (
                 <ListingCard
@@ -336,7 +238,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}
                   onFateDone={onFateDone}
-                  targeted={targeted.has(item.name) ? (fresh === item.name ? 'fresh' : 'on') : null}
+                  targeted={target.markOf(item.name)}
                 />
               ))
             )}
@@ -350,9 +252,9 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
       <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon}
         hidden={!items || loading || !!error} />
 
-      {targetItem && (
-        <TargetSheet item={targetItem} count={myWatches.length} max={maxWatches} onClose={() => setTargetItem(null)}
-          onLock={opts => lockTarget(targetItem, opts)} />
+      {target.targetItem && (
+        <TargetSheet item={target.targetItem} count={target.count} max={target.maxWatches} onClose={() => target.setTargetItem(null)}
+          onLock={opts => target.lockTarget(target.targetItem, opts)} />
       )}
 
       <style>{`

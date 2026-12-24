@@ -3,6 +3,7 @@ import time
 import asyncio
 import json
 from collections import OrderedDict
+from dataclasses import dataclass, field
 import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
@@ -71,6 +72,29 @@ async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal | None:
 def usd_sort_key(listing: NFTListing, ton_price: Decimal) -> Decimal:
     """Приводит цену к USD для единой сортировки TON и USDT лотов."""
     return listing.price.usd(ton_price)
+
+
+@dataclass
+class Load:
+    """Одна полная загрузка коллекции: что про неё знают все шаги (_do_fetch_now)."""
+    slug: str
+    title: str                     # имя для логов
+    col_addr: str
+    ctx: sources.FetchCtx
+    started: float                 # time.time() — для сверки с лентой событий (events.on_store)
+    clock: float                   # time.monotonic() — сколько длилась
+    mirrored: tuple | None = None  # (лоты, на какой момент) из зеркала; None — качали
+    gen: str | None = None         # поколение, под которым сохранить новое зеркало
+    asked: set[str] = field(default_factory=set)
+    took: dict[str, float] = field(default_factory=dict)
+
+
+async def _quietly(what: str, job) -> None:
+    """Дождаться дела, от которого загрузка не зависит: сбой — только в лог."""
+    try:
+        await job
+    except Exception as e:
+        log.warning(f"{what}: {type(e).__name__}: {e!r}")
 
 
 class NFTOrchestrator:
@@ -336,129 +360,135 @@ class NFTOrchestrator:
             return await self._do_fetch_now(collection_slug)
 
     async def _do_fetch_now(self, collection_slug: str) -> list[NFTListing]:
-        started = time.time()      # для сверки с лентой событий (events.on_store)
-        t_start = time.monotonic()
-        session = net.session()
-        gg = GetGemsClient(session, api_key=settings.GETGEMS_API_KEY)
-        col_addr, col_name = await self._resolve(gg, collection_slug)
-        display_name = col_name or col_addr[:10] + "..."
+        """Полная загрузка по шагам: что уже есть → спросить остальных → свести ответы → сохранить → сверки."""
+        load = await self._start_load(collection_slug)
+        ready = await self._ready_answers(load)
+        got = await self._ask_sources(load, ready)
+        ton_price = got["ton"] if isinstance(got["ton"], Decimal) else self.ton_price
+        log.debug(f"Курс TON: ${ton_price}")
+        results = await self._keep_last_answers(load, ready, got)
+        gg_lots = results[sources.PRIMARY.name]      # сырой ответ — для сверки с лентой (_after_store)
+        pt_addrs = await self._merge_answers(load, results)
 
-        # источники — из реестра (sources.py, 13.12.2026): каждый маркет — свой источник;
-        # загружаются параллельно, ответ каждого — по его имени
-        ctx = sources.FetchCtx(gg, col_addr, col_name or "", display_name, collection_slug)
-        active = [s for s in sources.SOURCES if s.enabled(ctx)]
-        recent = {s.name: lots for s in active if (lots := await self._recent_answer(s, collection_slug)) is not None}
+        all_listings: list[NFTListing] = []
+        for name, result in results.items():
+            if isinstance(result, Exception):
+                log.warning(f"Fetcher error [{name}] ({load.title}): {type(result).__name__}: {result!r}")
+            else:
+                all_listings.extend(result)
+        deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
+        await self._store(collection_slug, deduped)
+        # 21.12.2026: замер «копия упала по таймауту» — сколько ждали очередь и сколько грузился каждый маркет
+        log.info("load %s: %squeue %.0fs, total %.0fs, %s, lots %d, bg=%s", load.title,
+                 "mirror, " if load.mirrored else "", self._queued.pop(collection_slug, 0.0),
+                 time.monotonic() - load.clock, " ".join(f"{k}={v:.0f}s" for k, v in sorted(load.took.items())),
+                 len(deduped), bool(net.gg_background.get()))
+        await self._after_store(load, gg_lots, deduped, pt_addrs)
+        return deduped
+
+    async def _start_load(self, collection_slug: str) -> "Load":
+        gg = GetGemsClient(net.session(), api_key=settings.GETGEMS_API_KEY)
+        started, clock = time.time(), time.monotonic()
+        col_addr, col_name = await self._resolve(gg, collection_slug)
+        title = col_name or col_addr[:10] + "..."
+        ctx = sources.FetchCtx(gg, col_addr, col_name or "", title, collection_slug)
+        return Load(collection_slug, title, col_addr, ctx, started, clock)
+
+    async def _ready_answers(self, load: "Load") -> dict[str, list[NFTListing]]:
+        """Кого спрашивать не нужно: свежий прошлый ответ маркета или зеркало GetGems."""
+        slug = load.slug
+        ready = {s.name: lots for s in sources.SOURCES if s.enabled(load.ctx)
+                 if (lots := await self._recent_answer(s, slug)) is not None}
         # зеркало (mirror.py, 24.12.2026): лоты GetGems уже есть у нас и поправлены потоком — не качаем
-        mirrored = gen = None
         if settings.UPDATES_LIVE:
             try:
-                mirrored = await mirror.read(self.redis, collection_slug, col_addr)
+                load.mirrored = await mirror.read(self.redis, slug, load.col_addr)
             except Exception as e:          # зеркало не прочиталось — обычная полная загрузка
-                log.warning(f"зеркало ({display_name}): {type(e).__name__}: {e!r}")
-            if mirrored:
-                recent[sources.PRIMARY.name] = mirrored[0]
+                log.warning(f"зеркало ({load.title}): {type(e).__name__}: {e!r}")
+            if load.mirrored:
+                ready[sources.PRIMARY.name] = load.mirrored[0]
             else:
-                gen = await mirror.begin(self.redis, collection_slug)
-        active = [s for s in active if s.name not in recent]
-        took: dict[str, float] = {}
+                load.gen = await mirror.begin(self.redis, slug)
+        return ready
 
+    async def _ask_sources(self, load: "Load", ready: dict) -> dict:
+        """Источники — из реестра (sources.py, 13.12.2026): каждый маркет — свой источник; загружаются
+        параллельно вместе с курсом. {имя: ответ или исключение, "ton": курс}."""
         async def timed(name, coro):
             t = time.monotonic()
             try:
                 return await coro
             finally:
-                took[name] = time.monotonic() - t
-        jobs = {s.name: timed(s.name, s.run(ctx)) for s in active}
-        jobs["ton"] = self._current_ton_price(session)
-        got = dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True), strict=True))
+                load.took[name] = time.monotonic() - t
+        jobs = {s.name: timed(s.name, s.run(load.ctx)) for s in sources.SOURCES
+                if s.enabled(load.ctx) and s.name not in ready}
+        load.asked = set(jobs)
+        jobs["ton"] = self._current_ton_price(net.session())
+        return dict(zip(jobs, await asyncio.gather(*jobs.values(), return_exceptions=True), strict=True))
 
-        ton_price = got["ton"] if isinstance(got["ton"], Decimal) else self.ton_price
-        log.debug(f"Курс TON: ${ton_price}")
-
-        # В2: последний удачный ответ источника с keep_last_good (Fragment, Telegram) храним
-        # отдельно. Не ответил (таймаут, прокси, FLOOD_WAIT) — берём его прошлый ответ, иначе его
-        # лоты пропадали из выдачи до следующего обновления. Проданные из этой копии всё равно
-        # уберёт живой опрос. Источник, который не спрашивали, — пустой список.
+    async def _keep_last_answers(self, load: "Load", ready: dict, got: dict) -> dict[str, list[NFTListing] | Exception]:
+        """В2: последний удачный ответ источника с keep_last_good (Fragment, Telegram) храним
+        отдельно. Не ответил (таймаут, прокси, FLOOD_WAIT) — берём его прошлый ответ, иначе его
+        лоты пропадали из выдачи до следующего обновления. Проданные из этой копии всё равно
+        уберёт живой опрос. Источник, который не спрашивали, — пустой список."""
         results: dict[str, list[NFTListing] | Exception] = {}
         for s in sources.SOURCES:
-            asked = s.name in jobs
-            res = got[s.name] if asked else recent.get(s.name, [])
-            if asked and s.keep_last_good:          # п.13: ответил ли маркет (Fragment, Telegram)
-                await parsehealth.note(s.name, not isinstance(res, Exception), self.redis)
+            asked = s.name in load.asked
+            res = got[s.name] if asked else ready.get(s.name, [])
             if s.keep_last_good:
-                res = await self._with_last_good(s.keep_last_good, s.name, collection_slug, display_name,
-                                                 res, asked)
+                if asked:                           # п.13: ответил ли маркет (Fragment, Telegram)
+                    await parsehealth.note(s.name, not isinstance(res, Exception), self.redis)
+                res = await self._with_last_good(s.keep_last_good, s.name, load.slug, load.title, res, asked)
                 if asked and s.min_every and not isinstance(got[s.name], Exception):
-                    await self.redis.setex(f"nft:{s.keep_last_good}:at:{collection_slug}", s.min_every, "1")
+                    await self.redis.setex(f"nft:{s.keep_last_good}:at:{load.slug}", s.min_every, "1")
             results[s.name] = res
-        gg_lots = results[sources.PRIMARY.name]      # сырой ответ — для сверки с лентой ниже
-        if isinstance(gg_lots, Exception) and (old := await self._last_primary(collection_slug)):
-            log.warning(f"GetGems не ответил ({type(gg_lots).__name__}) — {len(old)} прошлых лотов для {display_name}")
-            results[sources.PRIMARY.name] = old
-        base, frag = results[sources.PRIMARY.name], results.get("Fragment")
+        return results
+
+    async def _merge_answers(self, load: "Load", results: dict) -> dict | None:
+        """Свести ответы маркетов в results. Возвращает постоянные адреса лотов Portals (ptfeed.py),
+        если Portals ответил сам."""
+        main = sources.PRIMARY.name
+        if isinstance(gg := results[main], Exception) and (old := await self._last_primary(load.slug)):
+            log.warning(f"GetGems не ответил ({type(gg).__name__}) — {len(old)} прошлых лотов для {load.title}")
+            results[main] = old
+        base, frag = results[main], results.get("Fragment")
         if frag is not None and not isinstance(base, Exception) and not isinstance(frag, Exception):
             results["Fragment"] = _enrich_fragment(base, frag)
         # свой источник маркета, который GetGems показывает зеркалом (Portals, 15.12.2026): ответил —
         # его лоты вместо зеркальных; не спрашивали или ошибка — зеркало как есть
-        pt_addrs = None                 # постоянные адреса лотов Portals (ptfeed.py) — если Portals ответил
+        pt_addrs = None
         for s in sources.SOURCES[1:]:
             own = results.get(s.name)
-            if (s.name in jobs and set(s.markets) <= set(sources.PRIMARY.markets)
-                    and not isinstance(own, Exception) and not isinstance(results[sources.PRIMARY.name], Exception)):
-                for market in s.markets:
-                    mine = own if len(s.markets) == 1 else [x for x in own if x.marketplace is market]
-                    addrs = None
-                    if market is Marketplace.PORTALS:
-                        pt_addrs = addrs = await ptfeed.known_addresses(self.redis, collection_slug)
-                    results[sources.PRIMARY.name] = sources.replace_mirror(results[sources.PRIMARY.name], mine,
-                                                                           market, addrs)
-                results[s.name] = []
+            if (s.name not in load.asked or not set(s.markets) <= set(sources.PRIMARY.markets)
+                    or isinstance(own, Exception) or isinstance(results[main], Exception)):
+                continue
+            for market in s.markets:
+                mine = own if len(s.markets) == 1 else [x for x in own if x.marketplace is market]
+                addrs = None
+                if market is Marketplace.PORTALS:
+                    pt_addrs = addrs = await ptfeed.known_addresses(self.redis, load.slug)
+                results[main] = sources.replace_mirror(results[main], mine, market, addrs)
+            results[s.name] = []
+        return pt_addrs
 
-        all_listings: list[NFTListing] = []
-        for name, result in results.items():
-            if isinstance(result, Exception):
-                log.warning(f"Fetcher error [{name}] ({display_name}): "
-                            f"{type(result).__name__}: {result!r}")
-            else:
-                all_listings.extend(result)
-
-        deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
-        await self._store(collection_slug, deduped)
-        # 21.12.2026: замер «копия упала по таймауту» — сколько ждали очередь и сколько грузился каждый маркет
-        log.info("load %s: %squeue %.0fs, total %.0fs, %s, lots %d, bg=%s", display_name,
-                 "mirror, " if mirrored else "",
-                 self._queued.pop(collection_slug, 0.0),
-                 time.monotonic() - t_start, " ".join(f"{k}={v:.0f}s" for k, v in sorted(took.items())),
-                 len(deduped), bool(net.gg_background.get()))
-        if pt_addrs is not None:
-            try:
-                await ptfeed.remember_addresses(self.redis, collection_slug, deduped, pt_addrs)
-            except Exception as e:          # не запомнили — в следующий раз; загрузку не роняет
-                log.warning(f"адреса Portals ({display_name}): {type(e).__name__}: {e!r}")
-        if settings.UPDATES_LIVE and not isinstance(gg_lots, Exception):
-            try:
-                await mirror.count_load(self.redis, int(refresh.cost(len(gg_lots))) if mirrored else 0)
-            except Exception as e:          # только счётчик для пульта
-                log.info(f"счётчик зеркала: {e!r}")
-        if gen and ctx.complete and not isinstance(gg_lots, Exception):
-            try:
-                await mirror.save(self.redis, collection_slug, gen, gg_lots, started)
-            except Exception as e:          # не сохранили — следующая загрузка снова полная
-                log.warning(f"зеркало ({display_name}): {type(e).__name__}: {e!r}")
-        if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
-            try:
-                # сверяем с СЫРЫМ ответом GetGems: в deduped у подарка одна карточка (самая
-                # дешёвая по маркетам), и лот GetGems «пропадал», когда тот же подарок дешевле на MRKT
-                await events.on_store(self.redis, collection_slug, gg_lots, mirrored[1] if mirrored else started,
-                                      judge=not mirrored)
-            except Exception as e:      # сверка — только статистика, загрузку не роняет
-                log.warning(f"сверка с лентой ({display_name}): {type(e).__name__}: {e!r}")
-        if settings.UPDATES_SHADOW and not mirrored and not isinstance(gg_lots, Exception):
-            try:
-                await updates.on_store(self.redis, collection_slug, gg_lots, started)
-            except Exception as e:
-                log.warning(f"сверка с updates ({display_name}): {type(e).__name__}: {e!r}")
-        return deduped
+    async def _after_store(self, load: "Load", gg_lots, deduped: list[NFTListing], pt_addrs: dict | None) -> None:
+        """После сохранения: память, счётчики, сверки с лентами. Ни один сбой здесь загрузку не роняет."""
+        r, slug, mirrored = self.redis, load.slug, load.mirrored
+        if pt_addrs is not None:             # не запомнили — в следующий раз
+            await _quietly(f"адреса Portals ({load.title})", ptfeed.remember_addresses(r, slug, deduped, pt_addrs))
+        if isinstance(gg_lots, Exception):
+            return
+        if settings.UPDATES_LIVE:            # только счётчик для пульта
+            await _quietly("счётчик зеркала", mirror.count_load(r, int(refresh.cost(len(gg_lots))) if mirrored else 0))
+        if load.gen and load.ctx.complete:   # не сохранили — следующая загрузка снова полная
+            await _quietly(f"зеркало ({load.title})", mirror.save(r, slug, load.gen, gg_lots, load.started))
+        if settings.EVENTS_SHADOW:
+            # сверяем с СЫРЫМ ответом GetGems: в deduped у подарка одна карточка (самая
+            # дешёвая по маркетам), и лот GetGems «пропадал», когда тот же подарок дешевле на MRKT
+            await _quietly(f"сверка с лентой ({load.title})", events.on_store(
+                r, slug, gg_lots, mirrored[1] if mirrored else load.started, judge=not mirrored))
+        if settings.UPDATES_SHADOW and not mirrored:
+            await _quietly(f"сверка с updates ({load.title})", updates.on_store(r, slug, gg_lots, load.started))
 
     async def _store(self, collection_slug: str, deduped: list[NFTListing]) -> None:
         """Свежая выдача — в кэш (CACHE_TTL), в запасную копию (STALE_TTL) и в память процесса."""

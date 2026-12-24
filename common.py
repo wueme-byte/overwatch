@@ -1,4 +1,4 @@
-"""Общее для всех эндпоинтов API: одно подключение к Redis и один orchestrator на процесс,
+"""Общее для всех эндпоинтов API: одно подключение к Redis (store.py) и один orchestrator на процесс,
 вид лота в ответе и ответ 500 без подробностей.
 
 Процесс API ОДИН (docker-compose.yml): лимиты GetGems/t.me и память коллекций живут в нём.
@@ -7,15 +7,11 @@
 import logging
 
 from fastapi import HTTPException
-from redis.asyncio import from_url
 
-from config.settings import settings
 from orchestrator import NFTOrchestrator
+from store import redis
 
 log = logging.getLogger("api")
-
-
-redis = from_url(settings.REDIS_URL, decode_responses=True)
 
 
 orchestrator = NFTOrchestrator(redis)

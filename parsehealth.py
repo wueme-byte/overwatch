@@ -14,6 +14,8 @@ Redis: hash parse:<день UTC> поля «<вид>:ok» / «<вид>:bad», ж
 import logging
 import time
 
+import store
+
 log = logging.getLogger("Parse")
 WARN_MIN = 5          # неудач за день — меньше не тревожим
 WARN_SHARE = 0.3      # …и доля неудач не меньше
@@ -26,8 +28,7 @@ def _key(now: float | None = None) -> str:
 
 async def note(kind: str, ok: bool, redis=None) -> None:
     try:
-        if redis is None:
-            from common import redis       # здесь: common тянет orchestrator, а он — этот модуль
+        redis = redis or store.redis
         key = _key()
         pipe = redis.pipeline()
         pipe.hincrby(key, f"{kind}:{'ok' if ok else 'bad'}", 1)

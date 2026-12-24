@@ -119,22 +119,56 @@ def _rot_text(img: Image.Image, text: str, font, color, angle: float, at: tuple[
     img.paste(r, (round(at[0] - r.width / 2), round(at[1] - r.height / 2)), r)
 
 
+@dataclass(frozen=True)
+class Ring:
+    """Размеры кольца Portfolio (как в приложении: рисунок 360×360, K — во сколько раз крупнее)."""
+    cx: int
+    cy: int
+    K: float
+    R: float                   # радиус середины кольца
+    W: float                   # толщина
+
+    @property
+    def C(self) -> float:
+        return 2 * math.pi * self.R
+
+    def at(self, radius: float, rad: float) -> tuple[float, float]:
+        return self.cx + radius * math.cos(rad), self.cy + radius * math.sin(rad)
+
+    def line(self, thick: float = 1) -> int:
+        return max(1, round(thick * self.K))
+
+
 def _app_ring(img: Image.Image, cx: int, cy: int, S: float, slices: list[Slice], usd: float | None) -> float:
     """Кольцо Portfolio. Возвращает радиус внутреннего тёмного круга (центр — туда)."""
     K = S / 360
-    R, W = S / 2 - 54 * K, 16 * K
-    C = 2 * math.pi * R
-    segs, min_l = segments(slices, C, usd)
+    ring = Ring(cx, cy, K, S / 2 - 54 * K, 16 * K)
+    segs, min_l = segments(slices, ring.C, usd)
     gap = 3 * K if len(segs) > 1 else 0
-    n = len(segs)
-    A = (56 if n <= 2 else 50 if n <= 4 else 44 if n <= 8 else 34) * K
+    _ring_arcs(img, ring, segs, gap)
     d = ImageDraw.Draw(img, "RGBA")
-    # пунктир снаружи, дорожка
-    ro = R + W / 2 + 10 * K
+    inner = _ring_scale(d, ring)
+    n = len(segs)
+    pic = (56 if n <= 2 else 50 if n <= 4 else 44 if n <= 8 else 34) * K
+    # картинки: все на куске или все на орбите (как в приложении)
+    orbit = any(sg["s"].image is not None and min(pic, sg["len"] - gap - 2) < ON_RING * K for sg in segs)
+    _ring_images(img, d, ring, segs, gap, min_l, pic, orbit)
+    # подписи $: снаружи, если коллекций мало и всё помещается; иначе — по радиусу внутри кольца
+    r_out = ring.R + ring.W / 2 + pic / 2 + 14 * K
+    if n <= OUTSIDE_MAX and all(sg["len"] == 0 or sg["len"] * r_out / ring.R >= (len(sg["label"]) * 6.6 + 16) * K + 4 for sg in segs):
+        _labels_outside(d, ring, segs, 0 if orbit else pic)
+    else:
+        _labels_inside(img, d, ring, segs)
+    return inner
+
+
+def _ring_arcs(img: Image.Image, ring: Ring, segs: list[dict], gap: float) -> None:
+    """Пунктир снаружи, дорожка и куски: сначала размытая копия (свечение), потом чёткие.
+    Записывает в каждый кусок mid — угол его середины (0 — вверху, по часовой)."""
+    K, R, W = ring.K, ring.R, ring.W
+    d = ImageDraw.Draw(img, "RGBA")
     for i in range(0, 360, 2):
-        a = math.radians(i)
-        d.point((cx + ro * math.cos(a), cy + ro * math.sin(a)), fill=(52, 224, 122, 70))
-    # куски: сначала размытая копия (свечение), потом чёткие
+        d.point(ring.at(R + W / 2 + 10 * K, math.radians(i)), fill=(52, 224, 122, 70))
     SS = 2
     size = int((R + W) * 2 * SS + 40)
     layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -145,41 +179,47 @@ def _app_ring(img: Image.Image, cx: int, cy: int, S: float, slices: list[Slice],
     at = 0.0
     for sg in segs:
         if sg["len"] > gap:
-            a0 = -90 + (at + gap / 2) / C * 360
-            a1 = -90 + (at + sg["len"] - gap / 2) / C * 360
+            a0 = -90 + (at + gap / 2) / ring.C * 360
+            a1 = -90 + (at + sg["len"] - gap / 2) / ring.C * 360
             ld.arc(box, a0, a1, fill=(*sg["col"], 255), width=int(W * SS))
-        sg["mid"] = (at + sg["len"] / 2) / C * 360          # 0 — вверху, по часовой
+        sg["mid"] = (at + sg["len"] / 2) / ring.C * 360
         at += sg["len"]
     layer = layer.resize((size // SS, size // SS), Image.LANCZOS)
     glow = layer.filter(ImageFilter.GaussianBlur(6 * K))
     glow.putalpha(glow.getchannel("A").point(lambda v: int(v * 0.55)))
-    ox, oy = round(cx - layer.width / 2), round(cy - layer.height / 2)
-    img.paste(glow, (ox, oy), glow)
-    img.paste(layer, (ox, oy), layer)
-    d = ImageDraw.Draw(img, "RGBA")
-    # шкала по краю: 72 деления, каждое шестое длиннее
+    corner = round(ring.cx - layer.width / 2), round(ring.cy - layer.height / 2)
+    img.paste(glow, corner, glow)
+    img.paste(layer, corner, layer)
+
+
+def _ring_scale(d: ImageDraw.ImageDraw, ring: Ring) -> float:
+    """Шкала по краю (72 деления, каждое шестое длиннее), тёмный круг внутри и прицел. → радиус круга."""
+    K, R, W, cx, cy = ring.K, ring.R, ring.W, ring.cx, ring.cy
     r1 = R + W / 2 + 24 * K
     for i in range(72):
-        a = i / 72 * 2 * math.pi
-        r2 = r1 + (9 if i % 6 == 0 else 4) * K
-        d.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a), cx + r2 * math.cos(a), cy + r2 * math.sin(a)),
-               fill=(52, 224, 122, 150 if i % 6 == 0 else 64), width=max(1, round(K)))
-    # внутренний тёмный круг и прицел
+        a, big = i / 72 * 2 * math.pi, i % 6 == 0
+        d.line((*ring.at(r1, a), *ring.at(r1 + (9 if big else 4) * K, a)),
+               fill=(52, 224, 122, 150 if big else 64), width=ring.line())
     ri = R - W / 2 - 8 * K
-    d.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=(8, 10, 14, 230), outline=(52, 224, 122, 64), width=max(1, round(K)))
+    d.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=(8, 10, 14, 230), outline=(52, 224, 122, 64), width=ring.line())
     e, L = R - W / 2 - 6 * K, 14 * K
     for x0, y0, x1, y1 in ((cx, cy - e, cx, cy - e + L), (cx, cy + e, cx, cy + e - L),
                            (cx - e, cy, cx - e + L, cy), (cx + e, cy, cx + e - L, cy)):
-        d.line((x0, y0, x1, y1), fill=(52, 224, 122, 150), width=max(1, round(1.5 * K)))
-    # картинки: все на куске или все на орбите (как в приложении)
-    all_orbit = any(sg["s"].image is not None and min(A, sg["len"] - gap - 2) < ON_RING * K for sg in segs)
+        d.line((x0, y0, x1, y1), fill=(52, 224, 122, 150), width=ring.line(1.5))
+    return ri
+
+
+def _ring_images(img: Image.Image, d: ImageDraw.ImageDraw, ring: Ring, segs: list[dict], gap: float, min_l: float,
+                 pic: float, orbit: bool) -> None:
+    """Картинки подарков: на куске кольца или (orbit) на двух рядах снаружи, с линией к своему куску."""
+    K, R, W = ring.K, ring.R, ring.W
     row_i = 0
     for sg in segs:
         if sg["len"] <= 0:
             continue
         rad = math.radians(sg["mid"] - 90)
-        fit = min(A, sg["len"] - gap - 2)
-        on_ring = not all_orbit and fit >= ON_RING * K
+        fit = min(pic, sg["len"] - gap - 2)
+        on_ring = not orbit and fit >= ON_RING * K
         if on_ring:
             o, r_img = fit, R
         else:
@@ -189,46 +229,45 @@ def _app_ring(img: Image.Image, cx: int, cy: int, S: float, slices: list[Slice],
             o = max(0, min(ORBIT_BIG * K, (sg["len"] + min_l) * r_img / R - 3 * K, (ORBIT_BIG if row else 24) * K))
         if o < 11 * K or sg["s"].image is None:
             continue
-        x, y = cx + r_img * math.cos(rad), cy + r_img * math.sin(rad)
-        if not on_ring:                                   # линия от кольца к картинке
-            ra, rb = R + W / 2, r_img - o / 2
-            d.line((cx + ra * math.cos(rad), cy + ra * math.sin(rad), cx + rb * math.cos(rad), cy + rb * math.sin(rad)),
-                   fill=(*sg["col"], 140), width=max(1, round(K)))
+        if not on_ring:
+            d.line((*ring.at(R + W / 2, rad), *ring.at(r_img - o / 2, rad)), fill=(*sg["col"], 140), width=ring.line())
+        x, y = ring.at(r_img, rad)
         t = max(4, round(o))
         g = sg["s"].image.convert("RGB").resize((t, t), Image.LANCZOS)
         m = Image.new("L", (t, t), 0)
         ImageDraw.Draw(m).ellipse((0, 0, t - 1, t - 1), fill=255)
-        bw = max(1, round(1.5 * K))
-        d.ellipse((x - t / 2 - bw, y - t / 2 - bw, x + t / 2 + bw, y + t / 2 + bw), fill=(*sg["col"], 255))
+        r = t / 2 + ring.line(1.5)
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(*sg["col"], 255))
         img.paste(g, (round(x - t / 2), round(y - t / 2)), m)
-    # подписи $: снаружи, если коллекций мало и всё помещается; иначе — по радиусу внутри кольца
-    outside = n <= OUTSIDE_MAX and all(sg["len"] == 0 or sg["len"] * (R + W / 2 + A / 2 + 14 * K) / R >= (len(sg["label"]) * 6.6 + 16) * K + 4 for sg in segs)
-    r_lab = R - W / 2 - 5 * K
+
+
+def _labels_outside(d: ImageDraw.ImageDraw, ring: Ring, segs: list[dict], pic: float) -> None:
+    K = ring.K
+    rc = ring.R + ring.W / 2 + max(pic, 14 * K) / 2 + 30 * K
+    f = mono(round(11 * K), 700)
     for sg in segs:
         if sg["len"] <= 0:
             continue
-        rad = math.radians(sg["mid"] - 90)
-        if outside:
-            rc = R + W / 2 + max(A if not all_orbit else 0, 14 * K) / 2 + 30 * K
-            f = mono(round(11 * K), 700)
-            x, y = cx + rc * math.cos(rad), cy + rc * math.sin(rad)
-            tw = d.textlength(sg["label"], font=f)
-            d.rounded_rectangle((x - tw / 2 - 8 * K, y - 9 * K, x + tw / 2 + 8 * K, y + 9 * K), 9 * K,
-                                fill=(8, 10, 14, 230), outline=(*sg["col"], 140), width=max(1, round(K)))
-            d.text((x, y), sg["label"], font=f, fill=(*sg["col"], 255), anchor="mm")
+        x, y = ring.at(rc, math.radians(sg["mid"] - 90))
+        tw = d.textlength(sg["label"], font=f)
+        d.rounded_rectangle((x - tw / 2 - 8 * K, y - 9 * K, x + tw / 2 + 8 * K, y + 9 * K), 9 * K,
+                            fill=(8, 10, 14, 230), outline=(*sg["col"], 140), width=ring.line())
+        d.text((x, y), sg["label"], font=f, fill=(*sg["col"], 255), anchor="mm")
+
+
+def _labels_inside(img: Image.Image, d: ImageDraw.ImageDraw, ring: Ring, segs: list[dict]) -> None:
+    """Строка по радиусу: от внутреннего края кольца к центру; на левой половине развёрнута."""
+    K = ring.K
+    r_lab = ring.R - ring.W / 2 - 5 * K
+    for sg in segs:
+        room = sg["len"] * r_lab / ring.R
+        if sg["len"] <= 0 or room < 7.5 * K:
             continue
-        room = sg["len"] * r_lab / R
-        fs = max(7, min(10.5, room / K - 1.5)) * K
-        if room < 7.5 * K:
-            continue
+        font = mono(round(max(7, min(10.5, room / K - 1.5)) * K), 700)
         deg = sg["mid"]
-        left = deg > 180
-        # строка по радиусу: от внутреннего края кольца к центру; на левой половине развёрнута
-        mid_r = r_lab - d.textlength(sg["label"], font=mono(round(fs), 700)) / 2 - 2 * K
-        x, y = cx + mid_r * math.cos(rad), cy + mid_r * math.sin(rad)
-        ang = -(deg - 90) + (180 if left else 0)
-        _rot_text(img, sg["label"], mono(round(fs), 700), (*sg["col"], 255), ang, (x, y))
-    return ri
+        mid_r = r_lab - d.textlength(sg["label"], font=font) / 2 - 2 * K
+        turn = -(deg - 90) + (180 if deg > 180 else 0)
+        _rot_text(img, sg["label"], font, (*sg["col"], 255), turn, ring.at(mid_r, math.radians(deg - 90)))
 
 
 def _fmt_ton(v: float) -> str:

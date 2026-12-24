@@ -1,0 +1,95 @@
+import { gram } from '../../../api/vault'
+import Bolt from './Bolt'
+
+// Части настройки Autobuy: где покупать, сколько платить, итог
+
+// Площадки: работающие приходят с сервера (live), остальные — «скоро»
+const ALL_MARKETS = [['portals', 'Portals'], ['getgems', 'GetGems'], ['mrkt', 'MRKT'], ['telegram', 'Telegram']]
+
+const pct = (a, b) => (b ? ((a - b) / b) * 100 : null)
+
+export function MarketPick({ live: liveMarkets, all: allMarkets, setAll: setAllMarkets, value: markets, onChange: setMarkets }) {
+  return (
+    <div className="stk-card">
+      <div className="stk-row"><span className="stk-label">WHERE TO BUY</span><span className="stk-mono" style={{ color: '#34e07a' }}>WHEREVER IT SHOWS UP FIRST</span></div>
+      <button className={`stk-all${allMarkets ? ' on' : ''}`} onClick={() => setAllMarkets(a => !a)}>
+        <Bolt /><b>All markets</b><i>{allMarkets ? '✓' : ''}</i>
+      </button>
+      <div className="stk-chips">
+        {ALL_MARKETS.map(([id, name]) => {
+          const live = liveMarkets.includes(id)
+          const on = live && (allMarkets || markets.includes(id))
+          return (
+            <button key={id} className={`stk-chip${on ? ' on' : ''}`} disabled={!live || allMarkets}
+              onClick={() => setMarkets(x => x.includes(id) ? x.filter(y => y !== id) : [...x, id])}>
+              {live && <i className="stk-live" />}{name}{!live && <em>SOON</em>}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function VsFloor({ value, of }) {
+  if (value == null) return null
+  return <span className={`stk-hint${value > 0 ? ' bad' : ''}`}>{value > 0 ? '+' : ''}{value.toFixed(1)}% vs {of}</span>
+}
+
+export function PayRule({ rule, setRule, price, setPrice, under, setUnder, qty, setQty, maxTon, floors }) {
+  return (
+    <div className="stk-card strong">
+      <span className="stk-label">HOW MUCH TO PAY</span>
+      <div className="stk-seg">
+        <button className={rule === 'max' ? 'on' : ''} onClick={() => setRule('max')}>UP TO A PRICE</button>
+        <button className={rule === 'floor' ? 'on' : ''} onClick={() => setRule('floor')}>% UNDER CHEAPEST</button>
+      </div>
+      {rule === 'max' ? (
+        <label className="stk-amt"><span>Pay at most</span>
+          <input inputMode="decimal" placeholder="0.00" value={price} onChange={e => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} />
+          <em>GRAM</em></label>
+      ) : (
+        <label className="stk-amt"><span>Under the cheapest by</span>
+          <input inputMode="decimal" value={under} onChange={e => setUnder(e.target.value.replace(/[^\d.]/g, '').slice(0, 4))} />
+          <em>%</em></label>
+      )}
+      {maxTon > 0 && (
+        <div className="stk-chips">
+          {rule === 'floor' && <span className="stk-hint">now ≤ {maxTon.toFixed(2)} · follows the floor</span>}
+          <VsFloor value={pct(maxTon, floors.model)} of="model floor" />
+          {rule === 'max' && <VsFloor value={pct(maxTon, floors.col)} of="floor" />}
+        </div>
+      )}
+      <div className="stk-row">
+        <b style={{ fontSize: 13 }}>How many</b>
+        <span className="stk-step">
+          <button aria-label="Fewer" onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>
+          <b>{qty}</b>
+          <button aria-label="More" onClick={() => setQty(q => Math.min(100, q + 1))}>+</button>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// хватает ли Vault на все покупки
+function Enough({ set, covers, qty }) {
+  if (!set) return 'set a price'
+  if (covers < qty) return <>enough for <b className="a">{covers}</b> of {qty} — top up Vault</>
+  return <>enough for <b className="g">{qty} {qty === 1 ? 'strike' : 'strikes'}</b></>
+}
+
+export function StrikeTotal({ qty, maxNano, fee, balance }) {
+  const total = (maxNano + fee) * qty
+  const covers = maxNano > 0 ? Math.floor(balance / (maxNano + fee)) : 0
+  return (
+    <div className="stk-sum">
+      <div><span>{qty} × ({maxNano ? gram(maxNano) : '—'} + {gram(fee)} delivery)</span><span>{maxNano ? gram(total) : '—'}</span></div>
+      <div className="strong"><span>You pay at most</span><span>{maxNano ? `${gram(total)} GRAM` : '—'}</span></div>
+      <div className={`stk-ammo${covers >= qty ? ' ok' : ''}`}>
+        <Bolt size={14} color={covers >= qty ? '#34e07a' : '#ffb547'} />
+        <span>Vault <b>{gram(balance)}</b> — <Enough set={maxNano > 0} covers={covers} qty={qty} /></span>
+      </div>
+    </div>
+  )
+}

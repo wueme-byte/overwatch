@@ -30,6 +30,7 @@ import asyncio
 import json
 import logging
 import time
+from collections import Counter
 from decimal import Decimal
 
 import aiohttp
@@ -203,56 +204,71 @@ async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> 
     if int(await redis.get(CAUGHT) or 0) < started * 1000:
         await redis.hincrby(STATS, "skipped", 1)     # поток отстал — судить рано, снимок оставляем прежний
         return
-    base_k, chg_k, miss_k = BASE.format(name), CHG.format(name), MISS.format(name)
+    keys = BASE.format(name), CHG.format(name), MISS.format(name)
     pipe = redis.pipeline()
-    for k in (base_k, chg_k, miss_k):
+    for k in keys:
         pipe.hgetall(k)
     base, chg_raw, miss = await pipe.execute()
     chg = {a: _split(v) for a, v in chg_raw.items()}
     real = {lot.nft_address: state_of_lot(lot) for lot in lots}
     edge = started * 1000 - GRACE_MS
+    late = {a: w for a, v in miss.items() if now - (w := json.loads(v))["at"] > LATE_S}
+    stats, pend = _judge(base, real, chg, edge, now)
+    stats["loads"] = 1
+    for w in late.values():
+        stats[f"{w['key']}:missed"] += 1
+    stale = [a for a, (_, ms) in chg.items() if ms < edge]
+    await _write_verdict(redis, name, keys, stats=stats, late=late, pend=pend, stale=stale, real=real)
 
-    st: dict[str, int] = {"loads": 1}
-    pend: dict[str, str] = {}
 
-    def add(k: str) -> None:
-        st[k] = st.get(k, 0) + 1
+def _judge(base: dict, real: dict, chg: dict, edge: float, now: float) -> tuple[Counter, dict[str, str]]:
+    """Сравнить: что было (base), что на самом деле (real) и что сказал поток (chg). Возвращает счётчики
+    и то, о чём поток промолчал, — ждём его ещё LATE_S. Изменения моложе edge судить рано."""
+    st, pend = Counter(), {}
+    if not base:
+        return st, pend
+    for addr in base.keys() | real.keys() | chg.keys():
+        told = chg.get(addr)
+        if told and told[1] >= edge:
+            continue
+        was, is_ = base.get(addr, GONE), real.get(addr, GONE)
+        said = told[0] if told else was
+        if was == is_ == said:
+            continue
+        market = next(x for x in (is_, was, said) if x != GONE).split("|")[0]
+        if was == is_:
+            st[f"{market}:false"] += 1
+            continue
+        key = f"{market}:{_kind(was, is_)}"
+        if said == is_:
+            st[f"{key}:seen"] += 1
+        elif told and said != was:
+            st[f"{key}:wrong"] += 1
+        else:
+            pend[addr] = json.dumps({"state": is_, "key": key, "at": now})
+    return st, pend
 
-    old = {a: w for a, v in miss.items() if now - (w := json.loads(v))["at"] > LATE_S}
-    for w in old.values():
-        add(f"{w['key']}:missed")
-    if base:
-        for addr in base.keys() | real.keys() | chg.keys():
-            told = chg.get(addr)
-            if told and told[1] >= edge:
-                continue
-            was, is_ = base.get(addr, GONE), real.get(addr, GONE)
-            said = told[0] if told else was
-            if was == is_ == said:
-                continue
-            market = (is_ if is_ != GONE else was if was != GONE else said).split("|")[0]
-            if was == is_:
-                add(f"{market}:false")
-                continue
-            key = f"{market}:{'new' if was == GONE else 'gone' if is_ == GONE else 'price'}"
-            if said == is_:
-                add(f"{key}:seen")
-            elif told and said != was:
-                add(f"{key}:wrong")
-            else:
-                pend[addr] = json.dumps({"state": is_, "key": key, "at": now})
 
+def _kind(was: str, is_: str) -> str:
+    if was == GONE:
+        return "new"
+    return "gone" if is_ == GONE else "price"
+
+
+async def _write_verdict(redis, name: str, keys: tuple[str, str, str], *, stats: Counter, late: dict, pend: dict,
+                         stale: list[str], real: dict) -> None:
+    base_k, chg_k, miss_k = keys
     pipe = redis.pipeline()
-    for k, v in st.items():
+    for k, v in stats.items():
         pipe.hincrby(STATS, k, v)
-    if old:
-        pipe.hdel(miss_k, *old)
-        pipe.lpush(MISSED, *(json.dumps({"collection": name, "nft": a, **w}) for a, w in old.items()))
+    if late:
+        pipe.hdel(miss_k, *late)
+        pipe.lpush(MISSED, *(json.dumps({"collection": name, "nft": a, **w}) for a, w in late.items()))
         pipe.ltrim(MISSED, 0, 49)
     if pend:
         pipe.hset(miss_k, mapping=pend)
         pipe.expire(miss_k, TTL)
-    if stale := [a for a, (_, ms) in chg.items() if ms < edge]:
+    if stale:
         pipe.hdel(chg_k, *stale)
     pipe.delete(base_k)
     if real:
@@ -331,5 +347,5 @@ async def updates_loop(redis) -> None:
 
 
 if __name__ == "__main__":
-    from common import redis as _redis
+    from store import redis as _redis
     print(asyncio.run(report(_redis)).replace(" | ", "\n"))
