@@ -10,6 +10,9 @@ import Pick from './Pick'
 import Result from './Result'
 import Rules from './Rules'
 import './screen.css'
+import useBackButton from '../../../hooks/useBackButton'
+import { INNER } from '../../../lib/backStack'
+import { isAppActive } from '../../../lib/appActive'
 
 /* Number Sniper (23.12.2026, макет «Снайпер номеров Overwatch»): человек ловит красивый номер,
    улучшая свои подарки. Какой экран показать, решают данные, а не история нажатий:
@@ -48,6 +51,7 @@ export default function NumberSniper({ initial, onData, onClose }) {
     let alive = true, timer
     const ask = async () => {
       let again = !data.can_view
+      if (!isAppActive()) { timer = setTimeout(ask, POLL_MS); return }     // свёрнуто — ждём следующий ход
       try {
         const d = await numberSniperMe()
         if (!alive) return
@@ -65,6 +69,7 @@ export default function NumberSniper({ initial, onData, onClose }) {
     if (!hunting) return
     let alive = true, timer
     const ask = async () => {
+      if (!isAppActive()) { timer = setTimeout(ask, HUNT_MS); return }
       try {
         const r = await currentHunt()
         if (!alive) return
@@ -89,6 +94,7 @@ export default function NumberSniper({ initial, onData, onClose }) {
     if (view === 'rules' && rulesSeen) return setRulesOpen(false)
     onData(data); onClose()
   }
+  useBackButton(back, INNER)
 
   return createPortal(
     <div className="ns" role="dialog" aria-label="Number Sniper">

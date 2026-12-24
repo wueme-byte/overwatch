@@ -18,11 +18,13 @@ MAX_HQ: при каждой загрузке считается флор по ф
   свежее. Старое удаляется. Раньше был общий set, который только рос, и 15 по алфавиту.
 """
 import asyncio
+import json
 import logging
 import time
 
 import net
 from config import tuning   # «ручки» — в одном месте (п.10)
+from strike.fair import WANTED_KEY
 log = logging.getLogger("Warm")
 
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]
@@ -67,11 +69,22 @@ async def _hq_collections(redis) -> list[str]:
     return [n for n in rank_hq(entries) if n not in WARM_COLLECTIONS][:MAX_HQ]
 
 
+async def _autobuy_collections(redis) -> list[str]:
+    """Коллекции с включённым Autobuy: по их лотам он сверяет цену перед покупкой (strike/fair.py)."""
+    try:
+        return json.loads(await redis.get(WANTED_KEY) or "[]")
+    except Exception as e:
+        log.warning(f"autobuy collections: {type(e).__name__}: {e!r}")
+        return []
+
+
 async def warm_loop(orchestrator):
     net.gg_background.set(True)   # фон: уступает лимит GetGems людям (net.gg_slot)
     await asyncio.sleep(15)  # дать API подняться
     while True:
-        for name in WARM_COLLECTIONS + await _hq_collections(orchestrator.redis):
+        r = orchestrator.redis
+        # dict.fromkeys — без повторов, порядок тот же
+        for name in dict.fromkeys(WARM_COLLECTIONS + await _autobuy_collections(r) + await _hq_collections(r)):
             try:
                 if await orchestrator.is_fresh(name):
                     continue                      # копию уже обновили слежка или человек

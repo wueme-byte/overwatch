@@ -3,6 +3,16 @@ import { PURPLE, tierColor, tint } from './look'
 
 // Низ радара: подписи групп, лоток выбранных моделей и галочки чёрных фонов
 
+// c — цвет уровня крафтовых (у обычных null), on — группа подсвечена
+function groupColors(c, on) {
+  if (c) return { color: c, background: tint(c, on ? 0.3 : 0.1), border: `1px solid ${tint(c, on ? 1 : 0.4)}` }
+  return {
+    color: PURPLE,
+    background: on ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.05)',
+    border: `1px solid ${on ? '#a78bfa' : 'rgba(255,255,255,0.1)'}`,
+  }
+}
+
 // группы: тап — подсветить только эту. У крафтовых кнопка в цвете своего уровня; числа моделей
 // не пишем (сколько выбрано — в лотке ниже)
 export function RadarLegend({ legend, focus, setFocus, crafted, short }) {
@@ -18,9 +28,7 @@ export function RadarLegend({ legend, focus, setFocus, crafted, short }) {
           <button key={g.label + g.g} onClick={() => setFocus(on ? null : g.g)} aria-pressed={on} style={{
             padding: short ? '5px 10px' : '6px 11px', borderRadius: 999, cursor: 'pointer', fontSize: short ? 11 : 11.5, fontWeight: 700,
             flexShrink: 0, whiteSpace: 'nowrap',
-            color: c || PURPLE,
-            background: c ? tint(c, on ? 0.3 : 0.1) : on ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.05)',
-            border: `1px solid ${c ? tint(c, on ? 1 : 0.4) : on ? '#a78bfa' : 'rgba(255,255,255,0.1)'}`,
+            ...groupColors(c, on),
           }}>{g.label}</button>
         )
       })}

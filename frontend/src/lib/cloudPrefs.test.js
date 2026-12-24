@@ -1,5 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { loadPref, savePref, syncPrefsFromCloud } from './cloudPrefs'
+
+vi.mock('../api/visit', () => ({ trackVisit: vi.fn() }))
+import { trackVisit } from '../api/visit'
 
 function memStorage() {
   const m = new Map()
@@ -24,6 +27,14 @@ describe('cloudPrefs', () => {
     savePref('ow:eq:cfg', { model: { under: '20%' } })
     expect(loadPref('ow:eq:cfg', {})).toEqual({ model: { under: '20%' } })
     expect(JSON.parse(cloudData.get('ow_eq_cfg')).v).toEqual({ model: { under: '20%' } })
+  })
+
+  it('не влезло в облако — остаётся здесь, а сервер узнаёт (один раз)', () => {
+    savePref('ow:eq:cfg', 'x'.repeat(5000))
+    savePref('ow:eq:cfg', 'y'.repeat(5000))
+    expect(cloudData.size).toBe(0)
+    expect(loadPref('ow:eq:cfg', '')).toHaveLength(5000)
+    expect(trackVisit.mock.calls).toEqual([['trouble', 'cloud_full']])
   })
 
   it('облачная копия новее — переезжает на это устройство', () => {

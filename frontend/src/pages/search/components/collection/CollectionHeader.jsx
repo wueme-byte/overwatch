@@ -35,6 +35,11 @@ function CollectionAvatar({ col }) {
   )
 }
 
+function modelText(picked) {
+  if (!picked.length) return 'Model'
+  return picked.length === 1 ? picked[0] : `Models · ${picked.length}`
+}
+
 export default function CollectionHeader({
   col, total, onBack,
   models, backdrops,
@@ -192,11 +197,7 @@ export default function CollectionHeader({
                     <line x1="8" y1="12" x2="16" y2="12"/>
                     <line x1="11" y1="18" x2="13" y2="18"/>
                   </svg>
-                  <span>{
-                    modelFilter.length === 0 ? 'Model'
-                      : modelFilter.length === 1 ? modelFilter[0]
-                      : `Models · ${modelFilter.length}`
-                  }</span>
+                  <span>{modelText(modelFilter)}</span>
                   <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
                     <polyline points={radarOpen ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}/>
                   </svg>

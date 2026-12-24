@@ -10,7 +10,7 @@ PT_FEED_EVERY секунд (процесс api) — это ~половина б�
   * purchase / lucky_buy_win — продан (sold): цена сделки — в «последние продажи» (sales.py);
   * delist — снят (gone).
 Последнее событие подарка лежит в Redis (FEED_KEY, подарок → JSON) час, и коллекция
-попадает в watch:wake — слежка проверяет её сразу (watch_lots._apply_portals), а живой опрос
+попадает в watch:wake — слежка проверяет её сразу (watch_lots._apply_feeds), а живой опрос
 экрана Search видит продажу, снятие и новую цену (live.py, pt_events).
 
 Адрес лота Portals у нас постоянный (ADDR_KEY, подарок → адрес): по адресу слежка помнит, о чём
@@ -127,7 +127,7 @@ async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | Non
     price = _dec(ev.get("amount"))
     # ev — что именно было (listing — новый лот, price_update — новая цена: экран Search показывает
     # падение «нового лота» только для listing); got — когда узнали мы (на значке «NEW · 4 с»)
-    entry: dict = {"k": kind, "ev": ev.get("type"), "ts": ts, "got": time.time(), "price": str(price) if price else None}
+    entry: dict = {"k": kind, "m": Marketplace.PORTALS.value, "ev": ev.get("type"), "ts": ts, "got": time.time(), "price": str(price) if price else None}
     if kind == "put":
         lot = portals.to_listing({**nft, "price": str(price) if price else None, "status": "listed"}, name, col_addr)
         if lot is None:

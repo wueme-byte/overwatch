@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TOOLS } from './tools'
 import '@fontsource/chakra-petch/latin-700.css'
@@ -8,20 +8,22 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import ToolPicker, { ToolTile } from './ToolPicker'
 import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
-import { MARKETS, canWatch, createWatch, deleteWatch, listWatches, setToolActive, updateWatch } from '../../api/watches'
+import { createWatch, deleteWatch, setToolActive, updateWatch } from '../../api/watches'
 import { Fingerprint } from '../home/components/HqEntry'
+import { MARKETS } from '../../lib/markets'
 import useLockPage from '../../hooks/useLockPage'
 import EmptyConsole from './EmptyConsole'
 import StrikeEntry from './StrikeEntry'
 import NumberSniperEntry from './number-sniper/Entry'
 import RecentHits from './RecentHits'
 import Watches from './Watches'
-import QuietHours from './QuietHours'
+import { AddTool, Backdrop, Intro, TopBar } from './ScreenParts'
 import { FAILED, notify } from '../../lib/notify'
 import { loadPref, savePref } from '../../lib/cloudPrefs'
 import { trackVisit } from '../../api/visit'
-import { strikeList } from '../../api/strike'
-import { numberSniperMe } from '../../api/numberSniper'
+import useEquipmentData from './useEquipmentData'
+import useBackButton from '../../hooks/useBackButton'
+import { SCREEN } from '../../lib/backStack'
 // Strike (21.12): экран грузится отдельным куском, только когда его открыли
 const StrikeScreen = lazy(() => import('./StrikeScreen'))
 const NumberSniperScreen = lazy(() => import('./number-sniper'))
@@ -31,7 +33,6 @@ const NumberSniperScreen = lazy(() => import('./number-sniper'))
 // Плашки — как в макете «5 · Список»; переключатель — глаз (Eye). Какие глаза открыты, пока
 // помним только в браузере (ow:eq:on): когда инструменты заработают, их можно взять как выбор человека.
 // Дальше здесь: «+» → выбор инструмента → его настройки → плашка в списке (макет «Equipment»).
-const AMBER = '#ffb547'
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const STORE = 'ow:eq:on'
 
@@ -62,24 +63,9 @@ export default function Equipment() {
   const [selected, setSelected] = useState(null)
   const [configuring, setConfiguring] = useState(null)
   const [toast, setToast] = useState('')
-  // Strike — только тем, кому открыт Vault (сервер отвечает 403 остальным): null — не знаем/закрыт
-  const [strike, setStrike] = useState(null)
+  const { strike, loadStrike, numbers, setNumbers, watchItems, setWatchItems, watchMax, reloadWatches } = useEquipmentData()
   const [strikeOpen, setStrikeOpen] = useState(false)
-  const loadStrike = () => strikeList().then(d => {
-    const now = Date.now()
-    setStrike({ ...d, armed: d.strikes.filter(x => x.active && x.bought < x.qty && !(x.expires && x.expires * 1000 < now)).length })
-  })
-  useEffect(() => { loadStrike().catch(() => setStrike(null)) }, [])
-  // Number Sniper (23.12): null — закрыт для этого человека или Telegram не ответил, плашки нет
-  const [numbers, setNumbers] = useState(null)
   const [numbersOpen, setNumbersOpen] = useState(false)
-  useEffect(() => { numberSniperMe().then(setNumbers).catch(() => setNumbers(null)) }, [])
-  // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
-  // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
-  const [watchItems, setWatchItems] = useState(null)
-  const [watchMax, setWatchMax] = useState(5)              // мест для слежек: 5, у владельца 10 (сервер)
-  const reloadWatches = () => listWatches().then(r => { setWatchItems(r.items); setWatchMax(r.max || 5) }).catch(() => setWatchItems(w => w || []))
-  useEffect(() => { if (canWatch()) reloadWatches() }, [])
   // 15.12.2026: «включён» в браузере (ow:eq:on) — только у инструментов без сервера. Друг владельца
   // включил Arbitrage ещё 11.12, когда инструменты были «скоро» и жили только в приложении; плитка
   // так и горела, а слежки на сервере не было — человек думал, что Arbitrage работает
@@ -142,6 +128,7 @@ export default function Equipment() {
     setExiting(true)
     setTimeout(() => navigate(-1), 300)
   }
+  useBackButton(goBack, SCREEN)
 
   return (
     // страница прибита к экрану (fixed, 12.12): раньше была 100svh, и в Telegram на iPhone листался
@@ -150,74 +137,18 @@ export default function Equipment() {
       position: 'fixed', inset: 0, background: '#0a0703',
       overflow: 'hidden', display: 'flex', flexDirection: 'column',
     }}>
-      <div style={{
-        position: 'absolute', top: '-20%', left: '-25%', width: 480, height: 480, borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(200,120,20,0.22) 0%, transparent 65%)', filter: 'blur(60px)',
-        pointerEvents: 'none',
-      }} />
-      <div style={{
-        position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: 'repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px)',
-      }} />
-
-      {/* 13.12: полоса со стрелкой — список листается ПОД ней, а не над стрелкой и под кнопками
-          Telegram (стрелка казалась съехавшей в середину списка) */}
-      <div style={{
-        position: 'relative', zIndex: 30, flex: 'none', height: 'calc(var(--tg-top) + 56px)',
-        background: 'linear-gradient(180deg, #0a0703 70%, rgba(10,7,3,0.85))',
-        borderBottom: '1px solid rgba(255,181,71,0.08)',
-      }}>
-        <button
-          onClick={goBack}
-          className="back-btn"
-          aria-label="Back"
-          style={{
-            // фон плотнее (12.12) — стрелка читается поверх плашек, которые проезжают под ней
-            position: 'absolute', bottom: 12, left: 16,
-            width: 32, height: 32, borderRadius: '50%',
-            background: 'rgba(24,14,40,0.85)', border: '1px solid rgba(139,92,246,0.35)',
-            color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        {/* тихие часы — маленький значок справа (14.12) */}
-        <QuietHours />
-      </div>
+      <Backdrop />
+      <TopBar onBack={goBack} />
 
       <div style={{
         position: 'relative', zIndex: 10, flex: 1, overflowY: 'auto', overscrollBehavior: 'contain',
         padding: '8px 20px calc(28px + env(safe-area-inset-bottom))',
         display: 'flex', flexDirection: 'column', gap: 18,
       }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: AMBER }}>OW://EQUIPMENT</span>
-          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', letterSpacing: '-0.5px' }}>Equipment</h1>
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.55)' }}>
-            Tools that watch every market around the clock and ping you in Telegram when there is a deal.
-          </p>
-        </div>
+        <Intro />
 
         {empty ? <EmptyConsole onPick={() => openPicker()} /> : (
-          // 13.12: светится и «дышит» — с этой кнопки начинают (глаза не разбегаются)
-          <button onClick={() => openPicker()} className="eq-cta" style={{
-            borderRadius: 18, border: '1.5px solid rgba(255,181,71,0.55)', background: 'rgba(255,181,71,0.07)',
-            padding: '18px 16px', display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', textAlign: 'left',
-            fontFamily: 'inherit', color: 'inherit',
-          }}>
-            <span aria-hidden="true" className="eq-cta-plus" style={{
-              width: 48, height: 48, borderRadius: 14, flex: 'none', border: '1px solid rgba(255,181,71,0.6)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: AMBER,
-            }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            </span>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <b style={{ fontSize: 15, color: '#fff' }}>Up to {watchMax} tools at once</b>
-              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Pick a tool, set it up, and it works 24/7</span>
-            </span>
-          </button>
+          <AddTool max={watchMax} onClick={() => openPicker()} />
         )}
 
         {/* Strike — автовыкуп с баланса Vault (21.12): главный инструмент, крупнее остальных */}

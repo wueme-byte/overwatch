@@ -1,15 +1,4 @@
-import { useEffect, useRef } from 'react'
-
 export default function HomeCard({ card, position, dragOffset, isTouching, onClick }) {
-  const cardRef = useRef(null)
-
-  useEffect(() => {
-    const svgs = cardRef.current?.querySelectorAll('svg')
-    svgs?.forEach(svg => {
-      if (position === 'active') svg.unpauseAnimations?.()
-      else svg.pauseAnimations?.()
-    })
-  }, [position])
   const dragging = dragOffset !== 0
   const pressing = isTouching && !dragging
 
@@ -30,15 +19,11 @@ export default function HomeCard({ card, position, dragOffset, isTouching, onCli
 
   const isActive = position === 'active'
 
-  const boxShadow = isActive
-    ? pressing
-      ? `0 0 80px ${card.glow}, 0 0 30px ${card.border}, 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07)`
-      : `0 0 60px ${card.glow}, 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07)`
-    : 'none'
+  const glow = pressing ? `0 0 80px ${card.glow}, 0 0 30px ${card.border}` : `0 0 60px ${card.glow}`
+  const boxShadow = isActive ? `${glow}, 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07)` : 'none'
 
   return (
     <div
-      ref={cardRef}
       className={`carousel-card ${position}`}
       onClick={onClick}
       style={{

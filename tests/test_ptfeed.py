@@ -174,7 +174,7 @@ def test_watch_sees_new_lot_and_new_price(make_listing, feed_lots):
     by_addr = {"EQm1": have}
     feed_lots({"Myth Mask #1": _put(make_listing, "Myth Mask #1", "9", addr="pt:other"),   # подешевел
                "Myth Mask #2": _put(make_listing, "Myth Mask #2", "8", addr="pt:MythMask-2")})   # новый
-    asyncio.run(watch_lots._apply_portals("Myth Masks", by_addr))
+    asyncio.run(watch_lots._apply_feeds("Myth Masks", by_addr))
     assert set(by_addr) == {"EQm1", "pt:MythMask-2"}            # адрес прежний — повторного сообщения не будет
     assert by_addr["EQm1"].price_ton == Decimal("9") and by_addr["pt:MythMask-2"].price_ton == Decimal("8")
 
@@ -184,7 +184,7 @@ def test_watch_drops_sold_portals_lot_only(make_listing, feed_lots):
     gg = make_listing(uid="getgems:g2", nft_address="g2", name="Myth Mask #2", price_ton=Decimal("9"))
     by_addr = {"EQm1": pt, "g2": gg}
     feed_lots({"Myth Mask #1": {"k": "sold", "ts": time.time()}, "Myth Mask #2": {"k": "gone", "ts": time.time()}})
-    asyncio.run(watch_lots._apply_portals("Myth Masks", by_addr))
+    asyncio.run(watch_lots._apply_feeds("Myth Masks", by_addr))
     assert set(by_addr) == {"g2"}            # снят с Portals — карточку GetGems того же подарка не трогаем
 
 
@@ -192,7 +192,7 @@ def test_watch_keeps_cheaper_card_elsewhere(make_listing, feed_lots):
     gg = make_listing(uid="getgems:g1", nft_address="g1", name="Myth Mask #1", price_ton=Decimal("7"))
     by_addr = {"g1": gg}
     feed_lots({"Myth Mask #1": _put(make_listing, "Myth Mask #1", "9")})
-    asyncio.run(watch_lots._apply_portals("Myth Masks", by_addr))
+    asyncio.run(watch_lots._apply_feeds("Myth Masks", by_addr))
     assert set(by_addr) == {"g1"}            # одна карточка на подарок — самая дешёвая
 
 
@@ -286,6 +286,7 @@ def _listing_ev(make_listing, gift, price, ev="listing", ago=3, model="Pink Crus
 
 def _pick(models=None, backdrops=None):
     from functools import partial
+
     from filters import apply_filters
     return partial(apply_filters, model=models, backdrop=backdrops, exact_model=True)
 
@@ -322,6 +323,7 @@ def test_feed_remembers_what_happened_and_when_we_saw_it():
 def test_event_survives_redis_failure_and_bad_event_is_skipped(monkeypatch):
     """Сбой Redis: событие прочтём снова; неразбираемое событие ленту не останавливает."""
     from collections import deque
+
     from redis.exceptions import ConnectionError as RedisDown
     evs = [{"nft": {"id": i}, "type": "listing", "created_at": "t"} for i in ("bad", "a", "b")]
     done, down = [], [True]

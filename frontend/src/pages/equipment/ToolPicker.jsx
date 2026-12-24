@@ -6,6 +6,8 @@ import Flags from './Flags'
 import { LANGS, TOOL_INFO, initialLang, saveLang } from './toolInfo'
 import { UI, cardText } from './toolText'
 import ToolScene from './ToolScene'
+import useBackButton from '../../hooks/useBackButton'
+import { INNER } from '../../lib/backStack'
 
 // «+ Добавить инструмент» (11.12.2026, смесь макетов A и B):
 //   * весь экран темнеет, светятся только инструменты (как в A);
@@ -89,10 +91,17 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] })
   )
 }
 
+// ничего не выбрано — все обычные; выбран один — он ярче, остальные гаснут
+function tileState(id, selected) {
+  if (!selected) return ''
+  return id === selected ? 'hot' : 'dim'
+}
+
 export default function ToolPicker({ tools, on, selected, onSelect, onClose, onConfigure, onTurnOff, watches = [] }) {
   const t = tools.find(x => x.id === selected)
   const [lang, setLangState] = useState(initialLang)
   const setLang = id => { setLangState(id); saveLang(id) }
+  useBackButton(onClose, INNER)
   return (
     <div className="eq-picker" role="dialog" aria-label="Pick a tool">
       <button className="eq-picker-bg" aria-label="Close" onClick={onClose} />
@@ -107,7 +116,7 @@ export default function ToolPicker({ tools, on, selected, onSelect, onClose, onC
         <div className="eq-tiles">
           {tools.map((x, i) => (
             <ToolTile key={x.id} t={x} i={i}
-              state={!selected ? '' : x.id === selected ? 'hot' : 'dim'}
+              state={tileState(x.id, selected)}
               onClick={() => onSelect(x.id === selected ? null : x.id)} />
           ))}
         </div>

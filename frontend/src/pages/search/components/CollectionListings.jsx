@@ -22,6 +22,8 @@ import './target/target.css'
 
 import { TARGET_ON } from '../../equipment/tools'
 import { notify } from '../../../lib/notify'
+import useBackButton from '../../../hooks/useBackButton'
+import { INNER, SHEET } from '../../../lib/backStack'
 
 // Экран коллекции: данные, фильтры, живое сгорание и добор снизу.
 // Вёрстка шапки, списков фильтров и состояний — в ./collection/ (В8).
@@ -47,6 +49,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   const [sheetModel, setSheetModel]         = useState(null)   // открыта шторка моделей (для этой модели)
   const scrollRef                           = useRef(null)
   const rarity = useRarity(col.name, models)
+  useBackButton(onBack, INNER)
 
   // какой запрос списка завершился последним (ключ параметров) и с какой ошибкой.
   // «Идёт загрузка» = последний завершённый запрос не совпадает с текущими параметрами.
@@ -120,6 +123,8 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   // открыть/закрыть радар моделей и список цветов (при закрытии списка стираем набранный в нём поиск)
   const openModel = open => setRadarOpen(open)
   const openColor = open => { setBackdropOpen(open); if (!open) setBackdropQuery('') }
+
+  useBackButton(() => openColor(false), SHEET, backdropOpen)
 
   // радар: выбор применяется разом кнопкой внизу. blackPick — галочки Black / Onyx Black у радара:
   // какие чёрные фоны отмечены ([] — ни одного), undefined — галочки не трогали, фоны не меняем

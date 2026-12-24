@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import Emblem from './Emblem'
+import useBackButton from '../../hooks/useBackButton'
+import { POPUP } from '../../lib/backStack'
 
 // Подтверждение «удалить слежку?» (12.12.2026, по красному крестику в строке слежки) — в стиле
 // Overwatch: срезанные углы, фирменный фиолетовый, Chakra Petch капсом, консольная строка
@@ -14,6 +16,7 @@ export default function ConfirmDelete({ tool, collection, onConfirm, onCancel })
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [onCancel])
+  useBackButton(onCancel, POPUP)
 
   return createPortal(
     <div className="ow-confirm" role="dialog" aria-modal="true" aria-labelledby="ow-confirm-t" style={{ '--c': tool.color }}>

@@ -106,6 +106,21 @@ def _floors_by(listings: list[NFTListing], key) -> dict[str, float]:
     return out
 
 
+def norm_name(s: str | None) -> str:
+    return (s or "").strip().lower()
+
+
+def cheapest_peers(listings: list[NFTListing], keep: int = 3) -> dict[str, list[tuple[str, str]]]:
+    """Самые дешёвые лоты каждой модели («m|Zorro») и каждого фона («b|Black»): [(подарок, цена TON)].
+    Несколько, а не один: Autobuy сравнивает лот с другими такими же, а не с ним самим (strike/fair.py)."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for lot in sorted((x for x in listings if x.ton), key=lambda x: x.ton):
+        for key in (f"m|{lot.model}" if lot.model else "", f"b|{b}" if (b := lot.attributes.get("Backdrop")) else ""):
+            if key and len(best := out.setdefault(key, [])) < keep:
+                best.append((lot.name, str(lot.ton)))
+    return out
+
+
 def backdrop_floors(listings: list[NFTListing]) -> dict[str, float]:
     """Флор по каждому фону: {"Black": 37.0, ...}. Нужно штабу (hq.py): редкий фон стоит
     дороже флора коллекции (09.12.2026)."""

@@ -3,8 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchCollections, fetchTrends } from '../../api/collections'
 import { getLast, setLast } from '../../api/savedSearch'
 import AnimatedSearch from './components/AnimatedSearch'
-import CollectionCard from './components/CollectionCard'
 import CollectionListings from './components/CollectionListings'
+import CollectionsGrid from './components/CollectionsGrid'
+import useBackButton from '../../hooks/useBackButton'
+import { SCREEN } from '../../lib/backStack'
 
 const BG = (
   <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden', zIndex: 0 }}>
@@ -70,6 +72,8 @@ export default function Search() {
   const [lastName, setLastName]       = useState(getLast)
 
   useEffect(() => { loadCollections(setCollections, setColsError, setLoadingCols) }, [])
+  const goBack = () => { setExiting(true); setTimeout(() => navigate(-1), 300) }
+  useBackButton(goBack, SCREEN)
 
   // линии флора за неделю — отдельным лёгким запросом, не задерживают список коллекций
   useEffect(() => {
@@ -129,7 +133,7 @@ export default function Search() {
             Поиск раскрывается на всю строку поверх заголовка. */}
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, height: 38 }}>
           <button
-            onClick={() => { setExiting(true); setTimeout(() => navigate(-1), 300) }}
+            onClick={goBack}
             className="back-btn"
             style={{
               width: 32, height: 32, borderRadius: '50%',
@@ -187,49 +191,8 @@ export default function Search() {
       {/* грид коллекций */}
 
       <div data-lazy-root className="flex-1 overflow-y-auto relative z-10" style={{ paddingTop: 10, paddingLeft: 16, paddingRight: 16, paddingBottom: 32 }}>
-        {loadingCols ? (
-          <div className="flex items-center justify-center py-20 gap-3 text-sm" style={{ color: 'rgba(167,139,250,0.5)' }}>
-            <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
-            </svg>
-            Loading collections...
-          </div>
-        ) : colsError ? (
-          // тот же вид, что у ошибки загрузки лотов в коллекции
-          <div style={{
-            background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)',
-            borderRadius: 14, padding: '16px', color: '#f87171', fontSize: 13, marginTop: 12,
-            display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', textAlign: 'center',
-          }}>
-            <span>Failed to load collections. Please try again.</span>
-            <button
-              onClick={retryCollections}
-              style={{
-                padding: '7px 20px', borderRadius: 999, fontSize: 12, fontWeight: 600,
-                background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)',
-                color: '#f87171', cursor: 'pointer',
-              }}
-            >Try again</button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-4 gap-2">
-            {filtered.map((col) => (
-              <CollectionCard
-                key={col.address || col.name}
-                col={col}
-                isNew={isNewCollection(col)}
-                trend={trends[col.name]}
-                onClick={() => setSelected(col)}
-              />
-            ))}
-
-            {filtered.length === 0 && (
-              <div className="col-span-4 flex justify-center py-16">
-                <p className="text-gray-600 text-sm">Nothing found</p>
-              </div>
-            )}
-          </div>
-        )}
+        <CollectionsGrid loading={loadingCols} failed={colsError} items={filtered} trends={trends}
+          onRetry={retryCollections} onPick={setSelected} />
       </div>
     </div>
   )

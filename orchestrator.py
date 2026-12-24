@@ -8,6 +8,7 @@ import aiohttp
 from decimal import Decimal
 from redis.asyncio import Redis
 import badgifts
+import markets
 import parsehealth
 import events
 import ptfeed
@@ -18,12 +19,14 @@ import mirror
 import refresh
 import updates
 from fetchers import GetGemsClient
-from filters import backdrop_floors, model_floors
+from filters import backdrop_floors, cheapest_peers, model_floors
 from lotcodec import copy_text, deserialize_listing, pack_copy
-from models import NFTListing, Marketplace
+from models import NFTListing
+from strike.fair import PEERS_KEY
 from config.settings import settings
 import logging
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
+
 log = logging.getLogger("Orchestrator")
 
 if settings.FRAGMENT_PROXY:
@@ -34,6 +37,7 @@ TON_PRICE_FALLBACK = Decimal("3.0")
 COLLECTIONS_CACHE_KEY = "nft:collections"
 # флор по фонам коллекции: hash {фон: цена TON}; пишется при каждой загрузке (_store), живёт
 # как запасная копия лотов. Читает штаб (hq.py) — без ожидания загрузки
+PEERS_TTL = 3600                   # старше часа Autobuy не верит: лучше пропустить, чем переплатить
 BACKDROP_FLOOR_KEY = "nft:bdfloor:{}"
 MODEL_FLOOR_KEY = "nft:mfloor:{}"     # то же по моделям (на любом фоне): {модель: цена TON}
 # Запасная копия листингов: когда свежий кэш (CACHE_TTL) истёк, отдаём её сразу,
@@ -465,7 +469,7 @@ class NFTOrchestrator:
             for market in s.markets:
                 mine = own if len(s.markets) == 1 else [x for x in own if x.marketplace is market]
                 addrs = None
-                if market is Marketplace.PORTALS:
+                if markets.has_feed(market):
                     pt_addrs = addrs = await ptfeed.known_addresses(self.redis, load.slug)
                 results[main] = sources.replace_mirror(results[main], mine, market, addrs)
             results[s.name] = []
@@ -507,6 +511,11 @@ class NFTOrchestrator:
             if fl:
                 pipe.hset(k, mapping={m: str(v) for m, v in fl.items()})
                 pipe.expire(k, STALE_TTL)
+        k, peers = PEERS_KEY.format(collection_slug), cheapest_peers(deduped)
+        pipe.delete(k)
+        if peers:
+            pipe.hset(k, mapping={key: json.dumps(lots, ensure_ascii=False) for key, lots in peers.items()})
+            pipe.expire(k, PEERS_TTL)
         await pipe.execute()
         # в памяти — копия «как из Redis» (Decimal/Enum те же), чтобы ответы не отличались.
         # Только если коллекция там уже есть (её смотрят): фоновый подогрев качает 15+

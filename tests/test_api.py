@@ -89,10 +89,20 @@ def test_listings_models_have_count_and_floor(monkeypatch, make_listing):
     monkeypatch.setattr(lst, "hidden_set", fake_hidden)
     monkeypatch.setattr(lst.telegram_market, "enabled", False, raising=False)
     res = asyncio.run(lst.get_listings(collection="Myth Masks", model=None, backdrop=None,
-                                       min_ton=None, max_ton=None, page=1, page_size=20))
+                                       min_ton=None, max_ton=None, page=1, page_size=20, after=None))
     models = {m["name"]: m for m in res["models"]}
     assert models["Alpha"]["count"] == 3 and models["Alpha"]["floor"] == 5.5
     assert models["Beta"]["count"] == 1 and models["Beta"]["floor"] == 9.0
+
+    # добор снизу (24.12.2026): только лоты после карточки, без списков моделей; карточки нет — rest None
+    def after(addr, size=2):
+        return asyncio.run(lst.get_listings(collection="Myth Masks", model=None, backdrop=None, min_ton=None,
+                                            max_ton=None, page=1, page_size=size, after=addr))
+    res = after("a1")
+    assert [x["nft_address"] for x in res["items"]] == ["a2", "a3"]
+    assert res["rest"] == 3 and res["total"] == 4 and "models" not in res
+    assert after("a4")["items"] == [] and after("a4")["rest"] == 0
+    assert after("нет такой")["rest"] is None
 
 
 def test_visible_lots_cached_per_data_and_hidden(make_listing):

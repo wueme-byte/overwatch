@@ -35,6 +35,7 @@ from decimal import Decimal
 
 import aiohttp
 
+import markets
 import mirror
 import net
 import ptfeed
@@ -102,7 +103,7 @@ async def record(redis, item: dict, names: dict[str, str], now: float) -> bool:
             pipe.hincrby(STATS, f"{want['key']}:late", 1)
             pipe.hdel(MISS.format(name), addr)
     await pipe.execute()
-    if state.startswith(Marketplace.PORTALS.value + "|"):
+    if state != GONE and markets.has_feed(state.split("|")[0]):
         await _lag(redis, name, item, now)
     return True
 
@@ -124,7 +125,7 @@ async def to_mirror(redis, item: dict, names: dict[str, str], now: float) -> Non
     name, state = names.get(item.get("collectionAddress") or ""), state_of(item)
     if not name or not item.get("address") or not await mirror.record(redis, name, item, now):
         return
-    if state != GONE and not state.startswith(Marketplace.PORTALS.value + "|"):
+    if state != GONE and not markets.has_feed(state.split("|")[0]):
         await redis.sadd(WAKE_KEY, name)
         await redis.expire(WAKE_KEY, 600)
 

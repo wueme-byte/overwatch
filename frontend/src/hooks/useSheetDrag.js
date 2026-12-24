@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import useBackButton from './useBackButton'
+import { SHEET } from '../lib/backStack'
 
 // Шторку снизу можно смахнуть пальцем вниз — за любое место, не только за полоску сверху
 // (11.12.2026, просьба по шторке «Следить»).
@@ -17,6 +19,7 @@ const OUT_MS = 220
 export default function useSheetDrag(sheetRef, onClose, backdropRef) {
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
+  useBackButton(onClose, SHEET)
 
   useEffect(() => {
     const el = sheetRef.current

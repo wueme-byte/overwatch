@@ -1,13 +1,14 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useMatch, Outlet } from 'react-router-dom'
-import HomeCard from './components/HomeCard'
+import Backdrop from './components/Backdrop'
+import Carousel from './components/Carousel'
+import Hero from './components/Hero'
 import NetworkLines from './components/NetworkLines'
-import ShimmerTitle from './components/ShimmerTitle'
 import HqEntry from './components/HqEntry'
-import Radar from './components/Radar'
 import { SearchVisual, ThemesVisual } from './components/CardVisuals'
 import EquipmentVisual from './components/EquipmentVisual'
 import { SearchIcon, TerminalIcon, ThemeIcon } from './components/HomeIcons'
+import useCarousel from './useCarousel'
 import { fetchHq } from '../../api/hq'
 import { isAdmin } from '../../api/access'
 
@@ -75,14 +76,7 @@ function cardLight(active, dragOffset) {
 /* ── component ──────────────────────────────────────────── */
 export default function Home() {
   const navigate = useNavigate()
-  const [active, setActive] = useState(0)
-  const [dragOffset, setDragOffset] = useState(0)
-  const [isTouching, setIsTouching] = useState(false)
-  const touchStartX = useRef(null)
-  const touchStartY = useRef(null)
-  const isDragging = useRef(false)
-  const gesture = useRef(null)      // направление жеста, решается один раз: 'x' — карусель, 'y' — страница
-  const carouselRef = useRef(null)
+  const { active, setActive, dragOffset, isTouching, boxRef, touch } = useCarousel(cards.length)
   // Невысокий экран (iPhone 7/SE в Telegram ≈ 640px): компактная главная — радар меньше,
   // карточка ниже, отступы плотнее, чтобы плашка Portfolio была видна без прокрутки (09.12.2026)
   const [short, setShort] = useState(() => window.matchMedia(SHORT_SCREEN).matches)
@@ -117,67 +111,6 @@ export default function Home() {
     return () => { clearTimeout(t); setHidden(false) }
   }, [inHq])
 
-  // Палец по карточке вверх-вниз листает страницу (на маленьких экранах она не влезает),
-  // вбок — переключает карточки. Раньше карусель гасила любое движение, и страницу
-  // можно было листать только мимо карточек (07.12.2026, iPhone 7).
-  // Отменяем прокрутку, только когда жест уже признан горизонтальным.
-  useEffect(() => {
-    const el = carouselRef.current
-    if (!el) return
-    const handler = e => {
-      if (gesture.current === 'x') e.preventDefault()
-    }
-    el.addEventListener('touchmove', handler, { passive: false })
-    return () => el.removeEventListener('touchmove', handler)
-  }, [])
-
-  const next = () => setActive(i => (i + 1) % cards.length)
-  const prev = () => setActive(i => (i - 1 + cards.length) % cards.length)
-
-  const onTouchStart = e => {
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
-    isDragging.current = false
-    gesture.current = null
-    setIsTouching(true)
-  }
-  const onTouchMove = e => {
-    if (touchStartX.current === null) return
-    const dx = e.touches[0].clientX - touchStartX.current
-    const dy = e.touches[0].clientY - touchStartY.current
-    if (!gesture.current && Math.hypot(dx, dy) > 8) gesture.current = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
-    if (gesture.current === 'x') {
-      isDragging.current = true
-      setDragOffset(dx)
-    }
-  }
-  const onTouchEnd = e => {
-    setIsTouching(false)
-    setDragOffset(0)
-    if (!isDragging.current) return
-    const diff = touchStartX.current - e.changedTouches[0].clientX
-    if (diff > 40) next()
-    else if (diff < -40) prev()
-    touchStartX.current = null
-    isDragging.current = false
-    gesture.current = null
-  }
-
-  // касание прервал сам браузер (например, забрал жест под прокрутку) — просто всё сбросить
-  const onTouchCancel = () => {
-    setIsTouching(false)
-    setDragOffset(0)
-    touchStartX.current = null
-    isDragging.current = false
-    gesture.current = null
-  }
-
-  const getPos = (i) => {
-    if (i === active) return 'active'
-    if (i === (active + 1) % cards.length) return 'next'
-    return 'prev'
-  }
-
   return (
     <>
     <div style={{ background: '#080808', minHeight: 'var(--tg-viewport-stable-height, 100vh)', display: 'flex', flexDirection: 'column', position: 'relative', overflowX: 'hidden', visibility: hidden ? 'hidden' : undefined }}>
@@ -196,102 +129,15 @@ export default function Home() {
           </button>
         )}
 
-        {/* ── ambient orbs ── */}
-        <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
-          <div className="orb-a" style={{
-            position: 'absolute', top: '-10%', left: '-10%',
-            width: 320, height: 320, borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(109,40,217,0.18) 0%, transparent 70%)',
-          }}/>
-          <div className="orb-b" style={{
-            position: 'absolute', bottom: '5%', right: '-15%',
-            width: 280, height: 280, borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(3,105,161,0.14) 0%, transparent 70%)',
-          }}/>
-        </div>
+        <Backdrop />
 
-        {/* ── dot grid ── */}
-        <div style={{
-          position: 'absolute', inset: 0, pointerEvents: 'none',
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.025) 1px, transparent 1px)',
-          backgroundSize: '20px 20px',
-        }}/>
-
-        {/* ── hero ── */}
-        <div style={{ padding: `${L.heroTop}px 24px 0`, display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 1 }}>
-
-          {/* радар рисуется в 180px; на невысоком экране — уменьшенная копия */}
-          <div style={{ width: 180 * L.radar, height: 160 * L.radar }}>
-            <div style={{ transform: `scale(${L.radar})`, transformOrigin: 'top left' }}><Radar/></div>
-          </div>
-
-          <ShimmerTitle style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', margin: 0, lineHeight: 1 }}>
-            Overwatch
-          </ShimmerTitle>
-          <p style={{ fontSize: 11, color: '#3f3f46', marginTop: 8, letterSpacing: '0.14em', fontWeight: 500 }}>
-            TELEGRAM GIFT LISTINGS
-          </p>
-
-          {/* live badge */}
-          <div style={{
-            marginTop: L.live, display: 'flex', alignItems: 'center', gap: 6,
-            background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)',
-            borderRadius: 100, padding: '5px 12px',
-          }}>
-            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#4ade80', boxShadow: '0 0 6px #4ade80' }}/>
-            <span style={{ fontSize: 11, color: '#52525b', letterSpacing: '0.05em' }}>LIVE</span>
-          </div>
-        </div>
+        <Hero size={L} />
 
         {/* ── divider ── */}
         <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent)', margin: `${L.divider}px 24px` }}/>
 
-        {/* ── 3D carousel + dots ── */}
-        <div style={{ position: 'relative', zIndex: 1, height: L.dots + L.card, '--card-h': `${L.card}px`, '--card-visual': L.visual }}>
-          {/* Окно карусели обрезает свечение карточки (overflow: hidden). Чтобы сверху
-              не было ровной линии среза: окно на 40px выше (карточка на прежнем месте),
-              а края окна растворяются маской — свечение гаснет плавно, как внизу. */}
-          <div ref={carouselRef} style={{
-            position: 'absolute', top: -70, left: 0, right: 0, height: 110 + L.card, paddingTop: 50,
-            perspective: '1000px', perspectiveOrigin: '50% 50%',
-            overflow: 'hidden', touchAction: 'pan-y',
-            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%)',
-          }}
-            onTouchStart={onTouchStart}
-            onTouchMove={onTouchMove}
-            onTouchEnd={onTouchEnd}
-            onTouchCancel={onTouchCancel}
-          >
-            {cards.map((card, i) => (
-              <HomeCard
-                key={card.id}
-                card={card}
-                position={getPos(i)}
-                dragOffset={dragOffset}
-                isTouching={isTouching}
-                onClick={() => {
-                  if (getPos(i) === 'active') navigate(card.path)
-                  else if (getPos(i) === 'next') next()
-                  else prev()
-                }}
-              />
-            ))}
-          </div>
-
-          {/* dots */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, position: 'absolute', bottom: 0, left: 0, right: 0 }}>
-            {cards.map((_, i) => (
-              <div key={i} onClick={() => setActive(i)} style={{
-                width: i === active ? 20 : 6, height: 6,
-                borderRadius: 3,
-                background: i === active ? cards[active].color2 : 'rgba(255,255,255,0.15)',
-                transition: 'all 0.4s cubic-bezier(0.34,1.56,0.64,1)',
-                cursor: 'pointer',
-              }}/>
-            ))}
-          </div>
-        </div>
+        <Carousel cards={cards} size={L} active={active} setActive={setActive} dragOffset={dragOffset}
+          isTouching={isTouching} boxRef={boxRef} touch={touch} />
 
         {/* ── вход в Portfolio: сразу под каруселью; ширина — как у карточки Search (100vw − 48px) ── */}
         {hqOpen && (

@@ -88,6 +88,7 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
     <button key={label} onClick={onClick} aria-pressed={active} className="eq-chip"
       style={active ? { background: `${c}29`, borderColor: `${c}99`, color: '#fff' } : undefined}>{label}</button>
   )
+  const idleText = editing ? tx.ui.save : tx.ui.start
   const steps = fields.filter(f => f.key !== 'markets')
 
   return (
@@ -143,7 +144,7 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
         {/* ошибка — над кнопкой: под ней её не видно, когда шторка длинная */}
         {error && <span role="alert" className="eq-err">{error}</span>}
         <button disabled={!ready || busy} onClick={deploy} className="eq-deploy"
-          style={ready ? { background: c } : undefined}>{busy ? tx.ui.saving : editing ? tx.ui.save : tx.ui.start}</button>
+          style={ready ? { background: c } : undefined}>{busy ? tx.ui.saving : idleText}</button>
         {editing && (
           <button onClick={() => setAsking(true)} className="eq-sheet-del">{tx.ui.del}</button>
         )}

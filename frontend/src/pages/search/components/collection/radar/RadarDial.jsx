@@ -48,6 +48,8 @@ export default function RadarDial({ box, L, grp, labels, crafted, icons, picked,
         const on = picked.has(p.name)
         const dim = focus !== null && p.g !== focus
         const big = pressed === p.name
+        const layer = on ? 2 : 1
+        const shown = available(p.name) ? 1 : 0.35
         return (
           <span
             key={p.name}
@@ -55,8 +57,8 @@ export default function RadarDial({ box, L, grp, labels, crafted, icons, picked,
             style={{
               position: 'absolute', left: p.x - L.size / 2, top: p.y - L.size / 2, width: L.size, height: L.size,
               borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
-              transform: `scale(${big ? p.base * PRESS_SCALE : p.base})`, zIndex: big ? 30 : on ? 2 : 1,
-              opacity: dim ? 0.15 : available(p.name) ? 1 : 0.35,
+              transform: `scale(${big ? p.base * PRESS_SCALE : p.base})`, zIndex: big ? 30 : layer,
+              opacity: dim ? 0.15 : shown,
               background: on ? 'rgba(139,92,246,0.45)' : 'transparent',
               boxShadow: on ? `0 0 0 1.5px ${PURPLE}, 0 0 12px rgba(139,92,246,0.9)` : 'none',
             }}

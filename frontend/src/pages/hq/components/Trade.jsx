@@ -5,6 +5,8 @@ import { SELL_MARKETS } from '../../../lib/sellMarkets'
 import { trackVisit } from '../../../api/visit'
 import { colKey } from '../fmt'
 import MarketArt from './MarketArt'
+import useBackButton from '../../../hooks/useBackButton'
+import { SHEET } from '../../../lib/backStack'
 
 /* BUY / SELL под кольцом (14.12.2026): появляются, когда выбран подарок (кусок кольца).
    BUY  — «найти такой же»: подтверждение и Search с этой коллекцией и моделью.
@@ -21,6 +23,7 @@ const haptic = kind => { try { window.Telegram?.WebApp?.HapticFeedback?.impactOc
 export default function Trade({ slice, gifts }) {
   const navigate = useNavigate()
   const [ask, setAsk] = useState(null)          // 'buy' | 'sell'
+  useBackButton(() => setAsk(null), SHEET, !!ask)
   if (!slice?.top?.collection) return null
   const models = modelsOf(slice, gifts)
   const what = models.length ? `${slice.name} · ${models[0]}` : slice.name

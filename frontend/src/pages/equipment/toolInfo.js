@@ -13,7 +13,8 @@
 //             Тексты выверены с тем, что инструменты реально делают (без «мгновенно»,
 //             «раньше всех» и т. п.)
 
-const MARKETS = ['GetGems', 'MRKT', 'Portals', 'Fragment', 'Telegram']
+import { MARKETS } from '../../lib/markets'
+
 const markets = { key: 'markets', type: 'multi', options: MARKETS, value: MARKETS }
 
 export const TOOL_INFO = {

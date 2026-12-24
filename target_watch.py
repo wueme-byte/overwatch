@@ -20,6 +20,7 @@ from decimal import Decimal
 import alert_send
 import alertcard
 import events
+import markets
 import sources
 import watch_lots
 import watches
@@ -40,7 +41,6 @@ log = logging.getLogger("Watch")
 # сообщением), не больше FAST_PER_MIN таких запросов в минуту на всех. Целей много — каждая реже.
 FAST_EVERY = 150
 FAST_PER_MIN = 10
-GG_SIDE = {"GetGems", "MRKT", "Portals"}
 _fast_at: dict[int, float] = {}         # слежка → когда проверяли её лот напрямую
 _fast_slots: list[float] = []
 
@@ -163,7 +163,7 @@ _OFF = object()     # прямая проверка: лота нет в прод
 async def _look(w: dict, gift: str, prev: Seen | None, lot: NFTListing | None, now: float):
     """Прямая проверка лота цели (шаг 6). → (лот с ценой прямо сейчас | _OFF | None — не проверяли,
     снят ли он точно). Только у целей на GetGems / MRKT / Portals в TON, раз в FAST_EVERY."""
-    if not (prev and prev.on and prev.addr and prev.cur == "TON" and prev.market in GG_SIDE):
+    if not (prev and prev.on and prev.addr and prev.cur == "TON" and prev.market in markets.MIRRORED_NAMES):
         return None, False
     base = lot if lot is not None and lot.nft_address == prev.addr else None
     if lot is not None and base is None:

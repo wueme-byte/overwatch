@@ -1,12 +1,13 @@
 import { BASE, apiFetch } from './base'
 
-export async function fetchListings({ collection, model, backdrop, minTon, maxTon, page = 1, pageSize = 20 }) {
+export async function fetchListings({ collection, model, backdrop, minTon, maxTon, page = 1, pageSize = 20, after = null }) {
   const params = new URLSearchParams({ collection, page, page_size: pageSize })
   // model/backdrop: строка или массив (мультивыбор) → ?model=A&model=B
   for (const m of [].concat(model ?? []))    params.append('model', m)
   for (const b of [].concat(backdrop ?? [])) params.append('backdrop', b)
   if (minTon)   params.append('min_ton', minTon)
   if (maxTon)   params.append('max_ton', maxTon)
+  if (after)    params.append('after', after)      // только лоты после этой карточки: { total, items, rest }
 
   const res = await apiFetch(`/listings?${params}`)
   if (!res.ok) {

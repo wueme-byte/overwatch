@@ -92,3 +92,19 @@ def test_old_base_gets_request_numbers(tmp_path):
     db.close()
     led = Ledger(p)
     assert len(led.strikes(1)) == 1 and led.add_strike(1, "A", NANO, rid="x") == led.add_strike(1, "A", NANO, rid="x")
+
+
+def test_totals_match_balance_over_whole_history(led):
+    """Итоги Vault (24.12.2026): за всё время, с покупками; неудачные вывод и покупка не считаются."""
+    for i in range(40):                                                   # больше, чем показывает история
+        led.credit_deposit(f"d{i}", led.account(1)["code"], NANO, "UQ")
+    led.request_withdraw(1, 3 * NANO, NANO // 100, "UQme")
+    sid = led.add_strike(1, "Hoarse Horses", 9 * NANO, qty=3)
+    ok = led.reserve_buy(sid, 1, price=5 * NANO, fee=NANO // 2, gift="A #1", lot_id="L1", market="portals")
+    led.settle_buy(ok, True, gift_id="G1")
+    bad = led.reserve_buy(sid, 1, price=6 * NANO, fee=NANO // 2, gift="A #2", lot_id="L2", market="portals")
+    led.settle_buy(bad, False, reason="taken")
+    t = led.totals(1)
+    assert t == {"in": 40 * NANO, "out": 3 * NANO, "fees": NANO // 100 + NANO // 2, "bought": 5 * NANO}
+    assert t["in"] - t["out"] - t["fees"] - t["bought"] == led.balance(1)
+    assert led.totals(2) == {"in": 0, "out": 0, "fees": 0, "bought": 0}

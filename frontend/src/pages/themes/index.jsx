@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import useBackButton from '../../hooks/useBackButton'
+import { SCREEN } from '../../lib/backStack'
 
 export default function Themes() {
   const navigate = useNavigate()
@@ -9,6 +11,7 @@ export default function Themes() {
     setExiting(true)
     setTimeout(() => navigate(-1), 300)
   }
+  useBackButton(goBack, SCREEN)
 
   return (
     <div className={exiting ? 'page-exit' : 'page-enter'} style={{
@@ -88,8 +91,13 @@ export default function Themes() {
           background: 'linear-gradient(150deg, #ffffff 0%, #bae6fd 40%, #38bdf8 75%, #0284c7 100%)',
           WebkitBackgroundClip: 'text',
           WebkitTextFillColor: 'transparent',
-          animation: 'fadeUp 0.5s 0s both, glow 5s ease-in-out infinite',
+          animation: 'fadeUp 0.5s 0s both',
         }}>
+          {/* свечение — та же надпись, видна только её тень; мигает прозрачность, без перерисовки */}
+          <span aria-hidden="true" style={{
+            position: 'absolute', inset: 0, zIndex: -1, WebkitTextFillColor: 'transparent',
+            textShadow: '0 0 60px rgba(56,189,248,0.7)', animation: 'glow 5s ease-in-out infinite',
+          }}>Themes</span>
           Themes
         </h1>
 
@@ -128,8 +136,8 @@ export default function Themes() {
           100% { transform: scale(2.8); opacity: 0; }
         }
         @keyframes glow {
-          0%, 100% { filter: drop-shadow(0 0 35px rgba(56,189,248,0.4)); }
-          50%       { filter: drop-shadow(0 0 65px rgba(56,189,248,0.7)); }
+          0%, 100% { opacity: 0.5; }
+          50%       { opacity: 1; }
         }
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(20px); }

@@ -124,6 +124,20 @@ class Ledger:
             (uid, limit)).fetchall()
         return [{**dict(r), "meta": json.loads(r["meta"] or "{}")} for r in rows]
 
+    def totals(self, uid: int) -> dict[str, int]:
+        """Итоги за всё время, нано: пришло, ушло, комиссии, потрачено на подарки. Вместе сходятся с балансом:
+        balance = in − out − fees − bought (неудавшееся не считается, отложенное — уже считается)."""
+        t = {"in": 0, "out": 0, "fees": 0, "bought": 0}
+        for r in self.db.execute(
+                "SELECT kind, COALESCE(SUM(amount),0) s, COALESCE(SUM(json_extract(meta, '$.fee')),0) fee "
+                "FROM entries WHERE uid=? AND status!='failed' GROUP BY kind", (uid,)):
+            if r["kind"] == "deposit":
+                t["in"] = int(r["s"])
+                continue
+            t["fees"] += int(r["fee"])
+            t["out" if r["kind"] == "withdraw" else "bought"] += -int(r["s"]) - int(r["fee"])
+        return t
+
     # ── пополнение ──
     def credit_deposit(self, tx_hash: str, comment: str, amount: int, sender: str) -> int | None:
         """Зачислить перевод в казну. Возвращает uid или None (сирота). Повтор того же хеша — без эффекта."""

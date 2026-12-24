@@ -266,7 +266,7 @@ class Cashier:
     def view(self, uid: int) -> dict:
         a = self.led.account(uid)
         return {"code": a["code"], "wallet": a["wallet"], "balance": self.led.balance(uid),
-                "history": self.led.history(uid), "treasury": self.chain.address,
+                "history": self.led.history(uid), "totals": self.led.totals(uid), "treasury": self.chain.address,
                 "payload": comment_payload(a["code"]), "fee": WITHDRAW_FEE,
                 "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "paused": self.halted(),
                 "hold_until": None if self.led.payout_wallet(uid) else a["hold_until"]}

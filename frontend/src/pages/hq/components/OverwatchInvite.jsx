@@ -21,7 +21,7 @@ export default function OverwatchInvite({ onOpen }) {
         <b><Dec text="YOUR TOOLS ARE IDLE" delay={1500} /></b>
         <span>Pick one in Equipment — it watches the markets 24/7 and pings you when a deal shows up.</span>
       </span>
-      <span className="hqw-cta">OPEN EQUIPMENT <span aria-hidden="true">›</span></span>
+      <span className="hqw-glow"><span className="hqw-cta">OPEN EQUIPMENT <span aria-hidden="true">›</span></span></span>
     </button>
   )
 }

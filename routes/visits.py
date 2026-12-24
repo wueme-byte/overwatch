@@ -19,10 +19,12 @@ router = APIRouter()
 DETAILS = {"page": {"portfolio", "equipment", "themes", "alert"},
            "tool": set(watches.TOOLS),
            "trade": {"buy", "sell"}}
+# 24.12.2026: что не вышло у приложения (lib/cloudPrefs.js) — только в журнал, не в статистику
+TROUBLES = {"cloud_full", "cloud_failed"}
 
 
 class Visit(BaseModel):
-    event: str = Field(..., pattern="^(open|collection|page|tool|trade)$")
+    event: str = Field(..., pattern="^(open|collection|page|tool|trade|trouble)$")
     collection: str | None = Field(None, max_length=100)
     # Telegram.WebApp.initData — строка, подписанная Telegram ключом нашего бота
     init_data: str | None = Field(None, max_length=4096)
@@ -34,6 +36,10 @@ async def visit(body: Visit, request: Request):
     К4: кто зашёл, берём только из initData с верной подписью Telegram; без неё — гость по IP."""
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
     user = verify_init_data(body.init_data, settings.BOT_TOKEN) if body.init_data else None
+    if body.event == "trouble":
+        if body.collection in TROUBLES:
+            log.warning(f"приложение: настройки не сохранились в облако Telegram ({body.collection})")
+        return {"ok": True}
     collection = None
     if body.event in DETAILS:
         if body.collection not in DETAILS[body.event]:

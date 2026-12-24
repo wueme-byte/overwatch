@@ -18,6 +18,8 @@
 - файлы на диске сервера (SPRITES_DIR, в контейнере /data/sprites) — переживают
   пересборку контейнера; браузер кэширует их навсегда (имя меняется при изменении).
 
+Картинка самой коллекции (build_covers) — для карточек Search, лежит в /data/sprites/covers.
+
 Крупная картинка одной модели (model_image) — для карточки «под пальцем» в радаре:
 96 px из общей картинки на большом экране телефона мутные. Берём оригинал с
 cdn.changes.tg (PNG ~300 КБ), уменьшаем до LARGE px (~20 КБ), храним в /data/sprites/large.
@@ -44,6 +46,7 @@ from jobs import start_once
 from rarity import KEY as RARITY_KEY, DONE_MARK, apply_changes
 import logging
 from logsetup import rarely
+
 log = logging.getLogger("Sprites")
 
 DIR = Path(os.getenv("SPRITES_DIR", "/data/sprites"))
@@ -56,6 +59,7 @@ RETRY_AFTER = 600    # сборка не удалась — не чаще раз
 MAX_IMAGE = 5 * 1024 * 1024
 LOOP_START_DELAY = 60      # фон начинает через минуту после старта API
 LOOP_PAUSE = 3             # между коллекциями — сервер и источники не нагружаем
+COVER_PAUSE = 0.5          # между картинками коллекций
 LOOP_REFRESH = 6 * 3600    # потом раз в 6 часов: новые модели и коллекции
 FILE_RE = re.compile(r"^[a-z0-9-]+-[0-9a-f]{12}\.webp$")
 LARGE = 256          # px крупной картинки модели
@@ -63,6 +67,10 @@ _large_jobs: dict[str, asyncio.Task] = {}
 
 GETGEMS_ICON = "https://ddejfvww7sqtk.cloudfront.net/images/attrs/{address}/{b64}.webp"
 CHANGES_PNG = "https://cdn.changes.tg/gifts/models/{gift}/png/{model}.png"
+
+COVER = 256          # px картинки коллекции: карточка Search 82 px, на экране телефона ×3
+COVER_RE = re.compile(r"^[a-z0-9-]+-[0-9a-f]{12}\.webp$")
+_covers: dict[str, str] | None = None       # коллекция → имя файла картинки (COVERS_INDEX)
 
 _building: dict[str, asyncio.Task] = {}
 _failed_at: dict[str, float] = {}
@@ -152,13 +160,66 @@ async def sprites_loop(redis: Redis, get_collections) -> None:
     while True:
         try:
             cols = await get_collections()
+            covers = await build_covers(cols)
             n = await prebuild_all(redis, cols)
-            log.info(f"prebuilt {n}, collections {len(cols)}")
+            log.info(f"prebuilt {n}, covers {covers}, collections {len(cols)}")
         except asyncio.CancelledError:
             raise
         except Exception as e:
             log.warning(f"loop error: {type(e).__name__}: {e!r}")
         await asyncio.sleep(LOOP_REFRESH)
+
+
+def _covers_index() -> dict[str, dict]:
+    try:
+        return json.loads((DIR / "covers" / "index.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def cover_url(collection: str) -> str | None:
+    """Лёгкая картинка коллекции (webp ~10 КБ вместо PNG 60–100 КБ); ещё не собрана — None."""
+    global _covers
+    if _covers is None:
+        _covers = {name: c["file"] for name, c in _covers_index().items()}
+    name = _covers.get(collection)
+    return f"/collections/image/{name}" if name else None
+
+
+def cover_path(name: str) -> Path | None:
+    p = DIR / "covers" / name
+    return p if COVER_RE.match(name) and p.is_file() else None
+
+
+async def build_covers(collections: list[dict]) -> int:
+    """Собрать картинки коллекций, которых нет или у которых сменился источник, по одной с паузой.
+    В имени файла — отпечаток картинки: телефон хранит её сколько угодно, новая придёт под новым именем.
+    Прежний файл остаётся: список коллекций со старой ссылкой ещё может быть открыт у человека."""
+    global _covers
+    folder, index, built = DIR / "covers", _covers_index(), 0
+    for col in collections:
+        name, src = col.get("name"), col.get("image")
+        old = index.get(name) or {}
+        if not name or not src or (old.get("src") == src and (folder / old["file"]).is_file()):
+            continue
+        data = await _download(net.session(), src)
+        try:
+            out = await asyncio.to_thread(_shrink, data, COVER) if data else None
+        except Exception as e:
+            log.warning(f"{name}: cover: {type(e).__name__}: {e}")
+            out = None
+        if out:
+            file = f"{_slug(name)}-{hashlib.sha1(out).hexdigest()[:12]}.webp"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / file).write_bytes(out)
+            index[name] = {"src": src, "file": file}
+            tmp = folder / "index.tmp"
+            tmp.write_text(json.dumps(index, ensure_ascii=False))
+            tmp.replace(folder / "index.json")
+            _covers = {n: c["file"] for n, c in index.items()}
+            built += 1
+        await asyncio.sleep(COVER_PAUSE)
+    return built
 
 
 async def _download(session: aiohttp.ClientSession, url: str) -> bytes | None:
@@ -288,10 +349,10 @@ async def _build_large(path: Path, address: str, gift: str, model: str) -> Path 
     return path
 
 
-def _shrink(data: bytes) -> bytes:
+def _shrink(data: bytes, size: int = LARGE) -> bytes:
     with Image.open(io.BytesIO(data)) as im:
         im = im.convert("RGBA")
-        im.thumbnail((LARGE, LARGE), Image.LANCZOS)
+        im.thumbnail((size, size), Image.LANCZOS)
         out = io.BytesIO()
         im.save(out, "WEBP", quality=85, alpha_quality=80, method=6)
         return out.getvalue()

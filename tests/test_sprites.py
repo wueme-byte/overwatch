@@ -118,3 +118,30 @@ def test_model_image_downloads_once_and_shrinks(tmp_path, monkeypatch):
     assert len(calls) == 1                                   # одна загрузка на всех
     im = Image.open(a)
     assert im.format == "WEBP" and max(im.size) == sprites.LARGE
+
+
+def test_covers_built_once_and_renamed_on_change(tmp_path, monkeypatch):
+    """Лёгкие картинки коллекций: собираются один раз; сменился источник — новое имя, старый файл живёт."""
+    monkeypatch.setattr(sprites, "DIR", tmp_path)
+    monkeypatch.setattr(sprites, "_covers", None)
+    monkeypatch.setattr(sprites, "COVER_PAUSE", 0)
+    calls = []
+
+    async def fake_download(session, url):
+        calls.append(url)
+        return None if "broken" in url else _png("red" if "old" in url else "blue", (352, 352))
+    monkeypatch.setattr(sprites, "_download", fake_download)
+    monkeypatch.setattr(sprites.net, "session", lambda: None)
+    cols = [{"name": "Myth Masks", "image": "https://x/old"}, {"name": "Bad", "image": "https://x/broken"}, {"name": "No"}]
+    assert sprites.cover_url("Myth Masks") is None
+    assert asyncio.run(sprites.build_covers(cols)) == 1
+    first = sprites.cover_url("Myth Masks")
+    path = sprites.cover_path(first.rsplit("/", 1)[1])
+    with Image.open(path) as im:
+        assert im.size == (sprites.COVER, sprites.COVER) and im.format == "WEBP"
+    assert sprites.cover_url("Bad") is None and sprites.cover_path("../index.json") is None
+    calls.clear()
+    assert asyncio.run(sprites.build_covers(cols[:1])) == 0 and calls == []          # второй раз не качаем
+    cols[0]["image"] = "https://x/new"
+    assert asyncio.run(sprites.build_covers(cols[:1])) == 1
+    assert sprites.cover_url("Myth Masks") != first and path.is_file()

@@ -198,6 +198,7 @@ def feed(env, tmp_path, monkeypatch):
     async def say(*a, **k):
         return None
     eng = Engine(led, {"getgems": m}, say, say, lambda: False)
+    eng.fair.similar = lambda o, floor: o.price_nano      # цены такие же — здесь проверяем не их
     st["events"], st["read"] = [], []
 
     async def history(**p):

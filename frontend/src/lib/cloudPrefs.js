@@ -4,6 +4,8 @@
 // При запуске (main.jsx) облачная копия, если она новее, переписывается в localStorage.
 // Первое использование — Equipment: какие инструменты включены и их настройки.
 
+import { trackVisit } from '../api/visit'
+
 const CLOUD_MAX = 4000      // предел значения в CloudStorage — 4096 символов
 
 const cloud = () => {
@@ -28,8 +30,16 @@ export function savePref(key, value) {
     localStorage.setItem(stampKey(key), String(t))
   } catch { /* приватный режим */ }
   const text = JSON.stringify({ t, v: value })
-  if (text.length > CLOUD_MAX) return            // не влезает — останется только на этом устройстве
-  try { cloud()?.setItem(cloudKey(key), text) } catch { /* старый Telegram */ }
+  if (text.length > CLOUD_MAX) return trouble('cloud_full')      // не влезает — останется только на этом устройстве
+  try { cloud()?.setItem(cloudKey(key), text, err => { if (err) trouble('cloud_failed') }) } catch { /* старый Telegram */ }
+}
+
+// настройки не сохранились в облако — говорим серверу, в журнал (routes/visits.py); раз за запуск
+const told = new Set()
+function trouble(what) {
+  if (told.has(what)) return
+  told.add(what)
+  trackVisit('trouble', what)
 }
 
 /** При запуске: облачные копии новее — берём их (настройки с другого устройства). */

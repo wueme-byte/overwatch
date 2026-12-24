@@ -33,6 +33,7 @@ from config import tuning
 from config.settings import get_fragment_cookies
 from fetchers import FragmentClient, GetGemsClient, portals
 from fetchers.telegram import telegram_market
+from markets import MIRRORED
 from models import Marketplace, NFTListing
 
 log = logging.getLogger("Sources")
@@ -78,7 +79,7 @@ class GetGemsSource(ListingSource):
     """GetGems: свои лоты и чужие (ExternalSale — MRKT и Portals), плюс коллекции-двойники.
     Без него загрузка не имеет смысла: его сбой пробрасывается (orchestrator)."""
     name = "GetGems"
-    markets = (Marketplace.GETGEMS, Marketplace.MRKT, Marketplace.PORTALS)
+    markets = MIRRORED
     checks = markets
 
     async def fetch(self, ctx: FetchCtx) -> list[NFTListing]:

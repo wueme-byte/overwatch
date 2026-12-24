@@ -35,6 +35,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from filters import apply_filters
+import markets
 from models import NFTListing
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
@@ -47,8 +48,7 @@ TOP_N = 300           # у слежки смотрим столько самых
 # подарков нет), маркет Telegram — 10% (скрин пользователя; Дуров 26.11 объявлял 2% для
 # торговли в блокчейне — увидим 2% в приложении, поменять здесь). Fragment — не место продажи:
 # подарки там в основном лежат на кошельках, флор слишком тонкий; покупать там можно.
-SELL_NET = {"GetGems": tuning.FEE_GETGEMS, "MRKT": tuning.FEE_MRKT,
-            "Portals": tuning.FEE_PORTALS, "Telegram": tuning.FEE_TELEGRAM}
+SELL_NET = {m.market.value: m.sell_net for m in markets.MARKETS if m.sell_net is not None}
 RARE_MAX_PCT = tuning.RARE_MAX_PCT   # Rares: «редкая» модель — реже 3 % (решение владельца 13.12; было 1 %) (у Plush Pepes «две редчайшие категории» — 1 % и 2 %,
                       # 36 моделей из 50; у Intelligence Cups — 16.7 % и 33.3 %)
 RARE_UNDER = tuning.RARE_UNDER   # Rares: дешевле других лотов своей модели хотя бы на 20 %

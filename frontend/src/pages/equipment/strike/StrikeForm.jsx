@@ -1,10 +1,10 @@
 import { gram } from '../../../api/vault'
+import { AUTOBUY_MARKETS } from '../../../lib/markets'
 import Bolt from './Bolt'
 
 // Части настройки Autobuy: где покупать, сколько платить, итог
 
 // Площадки: работающие приходят с сервера (live), остальные — «скоро»
-const ALL_MARKETS = [['portals', 'Portals'], ['getgems', 'GetGems'], ['mrkt', 'MRKT'], ['telegram', 'Telegram']]
 
 const pct = (a, b) => (b ? ((a - b) / b) * 100 : null)
 
@@ -16,7 +16,7 @@ export function MarketPick({ live: liveMarkets, all: allMarkets, setAll: setAllM
         <Bolt /><b>All markets</b><i>{allMarkets ? '✓' : ''}</i>
       </button>
       <div className="stk-chips">
-        {ALL_MARKETS.map(([id, name]) => {
+        {AUTOBUY_MARKETS.map(([id, name]) => {
           const live = liveMarkets.includes(id)
           const on = live && (allMarkets || markets.includes(id))
           return (

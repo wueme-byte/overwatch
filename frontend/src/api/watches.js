@@ -5,8 +5,6 @@ import { saveFilters, setLast } from './savedSearch'
 // Telegram, поэтому всё POST: initData идёт в теле. Ошибка несёт status (401 — не из Telegram,
 // 409 — уже 5 слежек).
 
-export const MARKETS = ['GetGems', 'MRKT', 'Portals', 'Fragment', 'Telegram']
-
 const initData = () => window.Telegram?.WebApp?.initData || null
 
 /** Слежки можно ставить: открыто из Telegram (или локальная разработка). */

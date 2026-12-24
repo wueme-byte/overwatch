@@ -51,8 +51,9 @@ def test_collection_name_matches_singular_gift_title():
 def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redis, monkeypatch):
     """Лот маркета Telegram, который GetGems видит как свой, показывается один раз — как Telegram."""
     import asyncio
-    import orchestrator
     from decimal import Decimal as D
+
+    import orchestrator
     gg = make_listing(name="Myth Mask #43880", nft_address="EQonchain", price_ton=D("10.35"))
     tg = make_listing(name="Myth Mask #43880", nft_address="tg:MythMask-43880", price_ton=D("10.35"),
                       marketplace=Marketplace.TELEGRAM, uid="telegram:MythMask-43880")
@@ -77,10 +78,11 @@ def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redi
 def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
     """Фильтр по модели: дорогие лоты Telegram (не вошедшие в общую выдачу) встают на место по цене."""
     import asyncio
+    from decimal import Decimal as D
+
     import catalog
     import common
     from routes import listings as lst
-    from decimal import Decimal as D
     gg_cheap = make_listing(name="Myth Mask #1", nft_address="EQ1", price_ton=D("100"), model="Red Eye")
     gg_dup = make_listing(name="Myth Mask #2", nft_address="EQ2", price_ton=D("300"), model="Red Eye")
     tg_mid = make_listing(name="Myth Mask #3", nft_address="tg:MythMask-3", price_ton=D("200"), model="Red Eye",
@@ -107,7 +109,7 @@ def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
             return P()
     monkeypatch.setattr(lst, "redis", R())
     out = asyncio.run(lst.get_listings(collection="Myth Masks", model=["Red Eye"], backdrop=None,
-                                       min_ton=None, max_ton=None, page=1, page_size=20))
+                                       min_ton=None, max_ton=None, page=1, page_size=20, after=None))
     got = [(i["name"], i["marketplace"]) for i in out["items"]]
     assert got == [("Myth Mask #1", "GetGems"), ("Myth Mask #3", "Telegram"), ("Myth Mask #2", "Telegram")]
     assert out["total"] == 3
@@ -116,6 +118,7 @@ def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
 def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
     """Лот Telegram, показанный по фильтру, отсутствует в общей выдаче — это не «продан»."""
     import asyncio
+
     import live
 
     class R:
@@ -134,6 +137,7 @@ def test_floor_skips_permanently_hidden_lot(monkeypatch):
     """10.12: «некупимый» Myth Mask #2825 скрыт навсегда — флор Telegram берёт следующий лот."""
     import asyncio
     from types import SimpleNamespace
+
     from fetchers.telegram import telegram_market
 
     class StarsTonAmount:

@@ -10,6 +10,8 @@ import { TOOLS } from '../equipment/tools'
 import useLockPage from '../../hooks/useLockPage'
 import './status.css'
 import { isAppActive } from '../../lib/appActive'
+import useBackButton from '../../hooks/useBackButton'
+import { SCREEN as BACK } from '../../lib/backStack'
 
 // Экран состояния сервера — «Пульт» (макет 13.12.2026). Видит только владелец: кнопка «i»
 // на главной есть только у него, а сервер (routes/status.py) проверяет подпись Telegram.
@@ -41,6 +43,7 @@ const screenRu = w => { const [s, ...rest] = String(w || 'app').split(' · '); r
 export default function Status() {
   useLockPage()
   const navigate = useNavigate()
+  useBackButton(() => navigate('/'), BACK)
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
 
@@ -71,6 +74,18 @@ export default function Status() {
       {data && <Body d={data} />}
     </div>
   )
+}
+
+// насколько полоска копии заполнена, %: на потоке — всегда полная
+function freshness(w) {
+  if (w.live) return 100
+  if (w.copy_age == null) return 4
+  return Math.max(4, 100 - 100 * w.copy_age / (2 * COPY_WARN))
+}
+
+function personName(u) {
+  if (u.me) return 'ты'
+  return u.username ? `@${u.username}` : u.name || 'без имени'
 }
 
 function Body({ d }) {
@@ -127,7 +142,7 @@ function Body({ d }) {
         {d.watches.map(w => {
           const t = TOOL[w.tool] || { name: w.tool, color: '#a78bfa' }
           const lv = w.live ? 'ok' : level(w.copy_age)      // на потоке возраст копии не важен
-          const fresh = w.live ? 100 : w.copy_age == null ? 4 : Math.max(4, 100 - 100 * w.copy_age / (2 * COPY_WARN))
+          const fresh = freshness(w)
           return (
             <div className="st-watch" key={w.id}>
               <span className="st-tool" style={{ color: t.color }}>{t.name.toUpperCase()}</span>
@@ -242,7 +257,7 @@ function People({ p }) {
       <div className="st-big"><b>{p.now}</b><span>{people(p.now)}</span></div>
       {p.tg.map((u, i) => (
         <div className="st-person" key={i}>
-          <span>{u.me ? 'ты' : u.username ? `@${u.username}` : u.name || 'без имени'}</span>
+          <span>{personName(u)}</span>
           <span className="st-mono dim">{screenRu(u.where)} · {ago(u.ago)}</span>
         </div>
       ))}

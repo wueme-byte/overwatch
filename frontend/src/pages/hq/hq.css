@@ -440,16 +440,21 @@
 .hqw-txt b { font: 700 15px 'Chakra Petch', sans-serif; letter-spacing: .14em; color: #ffb547; text-shadow: 0 0 14px rgba(255,181,71,.45); }
 .hqw-txt > span { max-width: 300px; font: 500 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; color: #b5a58c; }
 .hqw-cta {
-  position: relative; overflow: hidden; width: 100%; padding: 13px 0; border-radius: 8px;
+  position: relative; display: block; overflow: hidden; width: 100%; padding: 13px 0; border-radius: 8px;
   font: 700 14px 'Chakra Petch', sans-serif; letter-spacing: .16em; color: #1a0f00;
   background: linear-gradient(180deg, #ffd08a, #ffb547 45%, #e8901a); box-shadow: 0 0 24px rgba(255,181,71,.35), inset 0 -3px 0 rgba(0,0,0,.2);
-  animation: hqw-pulse 2.4s ease-in-out infinite;
+}
+/* свечение вокруг — отдельным слоем позади: у самой кнопки overflow hidden (блик) */
+.hqw-glow { position: relative; width: 100%; }
+.hqw-glow::before {
+  content: ''; position: absolute; inset: 0; border-radius: 8px; opacity: 0;
+  box-shadow: 0 0 36px rgba(255,181,71,.6); animation: hqw-pulse 2.4s ease-in-out infinite;
 }
 .hqw-cta::after {
   content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%);
   transform: translateX(-100%); animation: hqw-shine 3.6s ease-in-out infinite;
 }
-@keyframes hqw-pulse { 50% { box-shadow: 0 0 36px rgba(255,181,71,.6), inset 0 -3px 0 rgba(0,0,0,.2); } }
+@keyframes hqw-pulse { 50% { opacity: 1; } }
 @keyframes hqw-shine { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
 
 /* веер карт инструментов — раскрывается при появлении, потом карты по очереди «вздыхают» */

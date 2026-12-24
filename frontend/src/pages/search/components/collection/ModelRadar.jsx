@@ -7,6 +7,8 @@ import { BlackChecks, PickedTray, RadarLegend } from './radar/RadarTray'
 import { preloadSharp } from './radar/sharpImages'
 import { useRadarPress } from './radar/useRadarPress'
 import { useRadarSize } from './radar/useRadarSize'
+import useBackButton from '../../../../hooks/useBackButton'
+import { SHEET } from '../../../../lib/backStack'
 
 // Радар моделей — окно выбора по кнопке Model. Все модели коллекции сразу на одном круге:
 // в центре самые редкие (самый редкий процент Telegram), вокруг секторы по процентам Telegram;
@@ -73,6 +75,7 @@ export default function ModelRadar({ title, models, rarity, selected, icons, col
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  useBackButton(onClose, SHEET)
 
   const switchMode = m => { setMode(m); press.reset() }
 

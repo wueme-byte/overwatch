@@ -28,6 +28,8 @@ import sqlite3
 import time
 from contextlib import suppress
 
+import markets
+
 DB_PATH = os.getenv("WATCHES_DB", "/data/watches.db")
 MAX_PER_USER = 5      # слежек на человека (13.12.2026: меньше, но каждая — быстро и точно)
 OWNER_MAX = 10        # 19.12.2026: владельцу (ADMIN_CHAT_ID) — 10 мест, остальным MAX_PER_USER
@@ -36,7 +38,7 @@ FLOOR_KEEP = 86400    # историю флора храним сутки (са�
 DEDUP_SECONDS = 120   # одинаковая слежка в течение 2 минут — повтор нажатия, а не новая
 MODES = ("cheaper", "price", "any", "tool")   # tool — Model floor / Black hunter: условие в params
 TOOLS = ("sniper", "model", "black", "rares", "numbers", "dip", "arb", "target")   # target — 14.12, один подарок (target.py)
-MARKETS = ("GetGems", "MRKT", "Portals", "Fragment", "Telegram")
+MARKETS = markets.NAMES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS watches (

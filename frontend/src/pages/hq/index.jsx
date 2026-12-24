@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import '@fontsource/chakra-petch/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
@@ -6,17 +6,17 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import { fetchHq, tgAgent } from '../../api/hq'
 import useLockPage from '../../hooks/useLockPage'
 import { isAppActive } from '../../lib/appActive'
-import AssetRing from './components/AssetRing'
 import Dec from './components/Dec'
 import GiftList from './components/GiftList'
+import InfoSheet from './components/InfoSheet'
 import Intel from './components/Intel'
+import Inventory from './components/Inventory'
 import Overwatches from './components/Overwatches'
-import ShareButton from './components/ShareButton'
-import Trade from './components/Trade'
+import Waiting from './components/Waiting'
 import { collectionSlices, giftColor } from './fmt'
 import './hq.css'
-// кошелёк (TON Connect ≈600 КБ) догружается отдельно — кольцо показывается, не дожидаясь его
-const WalletButton = lazy(() => import('./components/WalletButton'))
+import useBackButton from '../../hooks/useBackButton'
+import { SCREEN, SHEET } from '../../lib/backStack'
 
 /* Штаб (бета) — досье агента, вариант «Прицел и слоты» (утверждён 09.12.2026).
    Вход — тап по отпечатку на главной (pages/home/components/HqEntry): штаб раскрывается
@@ -28,22 +28,6 @@ const WalletButton = lazy(() => import('./components/WalletButton'))
 const REVEAL_MS = 1000
 const CLOSE_MS = 450
 const RETRY_MS = 4000
-const BOT_START = 'https://t.me/Overwatch_Gifts_bot?start=portfolio'
-
-// чат с ботом: Telegram покажет там кнопку Start (бот ответит «Готово» и кнопкой обратно в Portfolio)
-function openBotStart() {
-  const tg = window.Telegram?.WebApp
-  try {
-    if (tg?.openTelegramLink) { tg.openTelegramLink(BOT_START); return }
-  } catch { /* старый Telegram — откроем ссылкой */ }
-  window.open(BOT_START, '_blank')
-}
-
-// стрелка на плашках ALL GIFTS LIST и STATS: на них можно нажать (12.12)
-const Chevron = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-)
 
 // фон — линии отпечатка, разросшиеся на весь экран из точки входа
 function Contours({ x, y }) {
@@ -70,7 +54,6 @@ export default function Hq() {
   const [needStart, setNeedStart] = useState(false)
   const [picked, setPicked] = useState(null)      // выбранная коллекция на кольце
   const [sheet, setSheet] = useState(null)        // 'list' | 'info' — лист поверх штаба
-  const [mode, setMode] = useState('value')       // кольцо по стоимости или по количеству
   const agent = tgAgent()
   const { showHome } = useOutletContext() || {}
   const closing = useRef(false)
@@ -136,6 +119,8 @@ export default function Hq() {
     })
     setTimeout(leave, CLOSE_MS)
   }
+  useBackButton(back, SCREEN)
+  useBackButton(() => setSheet(null), SHEET, !!sheet)
 
   // в Equipment и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу
   const openEquipment = () => (location.state?.from === 'equipment'
@@ -163,55 +148,10 @@ export default function Hq() {
           <span className="hq-un">{agent.username}</span>
         </div>
 
-        {data ? (
-          <>
-            {/* переключатель-«капсула»: подложка переезжает под выбранное слово */}
-            {/* 20.12: VALUE/COUNT — слева под PORTFOLIO, кошелёк — справа под логином */}
-            <div className="hq-mode-wrap">
-              <div className="hq-mode" role="group" aria-label="Ring by" data-mode={mode}>
-                <i className="hq-mode-thumb" aria-hidden="true" />
-                {['value', 'count'].map(m => (
-                  <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{m.toUpperCase()}</button>
-                ))}
-              </div>
-              <Suspense fallback={<span className="hq-wallet" aria-hidden="true">CONNECT WALLET</span>}><WalletButton /></Suspense>
-            </div>
-            <div className="hq-ringwrap">
-              <AssetRing size={ringSize} slices={slices} colors={colors} mode={mode} tonUsd={data.ton_usd} regular={data.regular} total={data.total_ton}
-                change={data.change} count={data.gifts.length} series={data.series}
-                selected={picked} onSelect={setPicked} />
-              {/* «поделиться» — в свободном правом нижнем углу у кольца (место выбрал владелец 14.12) */}
-              {data.gifts.length > 0 && <ShareButton />}
-            </div>
-            {/* выбран подарок — BUY / SELL (14.12) */}
-            <Trade slice={slices.find(s => s.key === picked)} gifts={data.gifts} />
-            {data.gifts.length > 0 && (
-              <div className="hq-plates">
-                <button className="hq-plate" onClick={() => setSheet('list')}>
-                  <b><Dec text="ALL GIFTS LIST" delay={1300} /><Chevron /></b><small><Dec text={`${data.gifts.length} NFT · ${slices.length} COLLECTIONS`} delay={1400} /></small>
-                </button>
-                <button className="hq-plate" onClick={() => setSheet('info')}>
-                  <b><Dec text="STATS" delay={1350} /><Chevron /></b><small><Dec text="TOP · AVERAGE · WEEK" delay={1450} /></small>
-                </button>
-              </div>
-            )}
-            {data.gifts.length === 0 && (
-              <p className="hq-empty">Only gifts shown on your Telegram profile are visible here.</p>
-            )}
-          </>
-        ) : (
-          needStart ? (
-            <div className="hq-load hq-start" style={{ height: ringSize }}>
-              <span className="hq-lb">ONE STEP LEFT</span>
-              <p>Telegram shows your gifts to Overwatch only after you tap <b>Start</b> in the bot. Do it once — then come back.</p>
-              <button className="hq-start-btn" onClick={openBotStart}>OPEN BOT · START</button>
-            </div>
-          ) : (
-            <div className="hq-load" style={{ height: ringSize }}>
-              <span className="hq-lb">{failed ? 'CONNECTION LOST · TRY AGAIN LATER' : 'DECRYPTING…'}</span>
-            </div>
-          )
-        )}
+        {data
+          ? <Inventory data={data} slices={slices} colors={colors} ringSize={ringSize}
+              picked={picked} onPick={setPicked} onOpen={setSheet} />
+          : <Waiting height={ringSize} needStart={needStart} failed={failed} />}
 
         {/* твои оверватчи (11.12); вход в Equipment — их кнопка OPEN */}
         <Overwatches onOpenEquipment={openEquipment} onOpenSearch={() => navigate('/search')} />
@@ -219,22 +159,12 @@ export default function Hq() {
 
       {/* листы поверх штаба: весь список (тап — закрыть и показать на кольце) и сводка */}
       {data && (
-        <div className={`hqs${sheet ? ' on' : ''}`} aria-hidden={!sheet}>
-          <div className="hqs-top">
-            <span className="hq-lb">{sheet === 'info' ? 'STATS' : `ALL GIFTS · ${data.gifts.length} NFT`}</span>
-            <button className="hq-back" onClick={() => setSheet(null)} aria-label="Close">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-          <div className="hqs-list">
-            {sheet === 'info'
-              ? <Intel data={data} />
-              : <GiftList slices={slices} gifts={priced} colors={colors} total={data.total_ton} regular={data.regular} selected={picked}
-                  onSelect={k => { setPicked(k); setSheet(null); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
-          </div>
-        </div>
+        <InfoSheet open={sheet} data={data} onClose={() => setSheet(null)}>
+          {sheet === 'info'
+            ? <Intel data={data} />
+            : <GiftList slices={slices} gifts={priced} colors={colors} total={data.total_ton} regular={data.regular} selected={picked}
+                onSelect={k => { setPicked(k); setSheet(null); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
+        </InfoSheet>
       )}
     </div>
   )

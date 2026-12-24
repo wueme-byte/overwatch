@@ -13,6 +13,7 @@ import { MOVED } from './fate'
 import { placeNew } from './reorder'
 import { placeByPrice, nextLots, snapshot, flip, MoveQueue } from './reorder'
 import { HEAL_MS, BAM_MS, priceColor } from './priceFx'
+import { starsPrice } from '../../../lib/markets'
 import { isAppActive } from '../../../lib/appActive'
 
 // как часто спрашиваем сервер, не сгорели/не продались ли карточки на экране
@@ -20,11 +21,10 @@ const LIVE_POLL_MS = 3000   // 15.12: 6 → 3 с — лента Portals знае
 const LIVE_FIRST_MS = 3000
 // сколько лотов брать сверх текущей страницы, чтобы найти следующие за последней карточкой
 const AHEAD_EXTRA = 30
+// добор после последней карточки (24.12): часть этих лотов может уже быть на экране, поэтому с запасом
+const AFTER_SIZE = 20
 // новые лоты падают по одному: несколько сразу — землетрясение вместо новости
 const DROP_GAP_MS = 900
-
-// лот маркета Telegram за звёзды: на карточке цена в звёздах, смену цены в TON не показываем
-const paysInStars = x => x.marketplace === 'Telegram' && !x.attributes?.tg_ton_only && x.attributes?.tg_stars
 
 /**
  * list: { col, page, pageSize, total, setTotal, items, setItems, modelFilter, backdropFilter,
@@ -83,7 +83,7 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     const changed = {}
     for (const x of itemsRef.current || []) {
       const np = prices[x.nft_address]
-      if (np == null || status[x.nft_address] || fatesRef.current[x.nft_address] || paysInStars(x)) continue
+      if (np == null || status[x.nft_address] || fatesRef.current[x.nft_address] || starsPrice(x)) continue      // цена в звёздах — смену цены в TON не показываем
       const was = Number(x.price_ton), next = Number(np)
       if (was === next) continue
       const dir = next < was ? 'down' : 'up'
@@ -138,6 +138,22 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
   // следом за последней карточкой на экране (добор снизу, переезд после смены цены).
   const aheadParams = () => ({ collection: col.name, page: 1, pageSize: Math.min(500, page * PAGE_SIZE + AHEAD_EXTRA), model: modelFilter, backdrop: backdropFilter })
 
+  // Лоты, из которых берём следующие `count` после живых карточек list: { pool, total, start }.
+  // Обычно хватает короткого ответа «после последней карточки». Её уже нет на сервере или цены там
+  // старее экрана и лотов не набралось — берём выдачу целиком, как раньше.
+  async function lotsAhead(list, isLiving, count) {
+    const last = list.filter(isLiving).at(-1)
+    if (last?.nft_address) {
+      const data = await fetchListingsShared({ collection: col.name, pageSize: AFTER_SIZE, after: last.nft_address, model: modelFilter, backdrop: backdropFilter })
+      const whole = data.rest != null && data.rest <= data.items.length      // дальше лотов нет
+      if (data.rest != null && (whole || nextLots(data.items, list, isLiving, count).length >= count)) {
+        return { pool: data.items, total: data.total, start: 0 }
+      }
+    }
+    const data = await fetchListingsShared(aheadParams())
+    return { pool: data.items, total: data.total, start: (page - 1) * PAGE_SIZE }
+  }
+
   async function moveOne(addr) {
     const key = paramsRef.current
     const isLiving = x => !fatesRef.current[x.nft_address]
@@ -149,11 +165,12 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     let nextPrice = null
     const last = list.filter(x => x !== card && isLiving(x)).at(-1)
     if (last && Number(card.price_ton) > Number(last.price_ton) && page * PAGE_SIZE < total) {
-      const data = await fetchListingsShared(aheadParams())
+      const other = x => isLiving(x) && x.nft_address !== addr
+      const { pool } = await lotsAhead(list.filter(x => x !== card), other, 1)
       if (key !== paramsRef.current) return
       list = itemsRef.current || []
       // следующий лот — по цене после последней карточки, кроме самой переезжающей
-      const [nxt] = nextLots(data.items, list.filter(x => x !== card), x => isLiving(x) && x.nft_address !== addr, 1)
+      const [nxt] = nextLots(pool, list.filter(x => x !== card), other, 1)
       nextPrice = nxt ? Number(nxt.price_ton) : null
     }
     const res = placeByPrice(list, addr, isLiving, { hasPrev: page > 1, nextPrice })
@@ -212,16 +229,17 @@ export function useLiveList({ col, page, pageSize: PAGE_SIZE, total, setTotal, i
     clearTimeout(refillTimer.current)
     refillTimer.current = setTimeout(() => {
       const key = paramsRef.current
-      fetchListingsShared(aheadParams())
+      const isLiving = x => !fatesRef.current[x.nft_address]
+      const now = itemsRef.current || []
+      lotsAhead(now, isLiving, PAGE_SIZE - now.filter(isLiving).length)
         .then(data => {
           if (key !== paramsRef.current) return   // пользователь уже ушёл на другую страницу/фильтр
           setItems(cur => {
             // карточки на экране остаются на своих местах (и те, что ещё доигрывают анимацию)
             const kept = cur || []
-            const isLiving = x => !fatesRef.current[x.nft_address]
             const room = PAGE_SIZE - kept.filter(isLiving).length
             if (room <= 0) return kept
-            const add = nextLots(data.items, kept, isLiving, room, (page - 1) * PAGE_SIZE)
+            const add = nextLots(data.pool, kept, isLiving, room, data.start)
             // _entering: карточка добралась снизу — при появлении сыграет «въезд»
             return [...kept, ...add.map(x => ({ ...x, _entering: true }))]
           })

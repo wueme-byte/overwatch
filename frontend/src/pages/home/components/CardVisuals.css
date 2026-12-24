@@ -1,0 +1,44 @@
+/* Движение на картинках карточек Search и Themes (CardVisuals.jsx). Раньше это были 34 анимации внутри
+   SVG (<animate>): браузер пересчитывал из-за них стили на каждом кадре, и .ow-paused их не
+   останавливал. Здесь — только opacity и transform; у карточек сбоку всё стоит. */
+/* отдельными строками: из короткой записи без имени сборщик выкидывает время */
+.cv { animation-duration: 6s; animation-timing-function: linear; animation-iteration-count: infinite; }
+.carousel-card:not(.active) .cv { animation-play-state: paused; }
+
+.cv-row   { animation-name: cv-row; animation-duration: 2.5s; }
+.cv-dim   { animation-name: cv-dim; animation-duration: 2.5s; }
+.cv-badge { animation-name: cv-badge; animation-duration: 2.5s; }
+.cv-idle  { animation-name: cv-idle; }
+@keyframes cv-row   { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
+@keyframes cv-dim   { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@keyframes cv-badge { 0%, 100% { opacity: .9; } 50% { opacity: .5; } }
+@keyframes cv-idle  { 0%, 100% { opacity: .3; } 50% { opacity: .6; } }
+
+.cv-flash { animation-name: cv-flash; }
+.cv-light { animation-name: cv-light; }
+@keyframes cv-flash { 0%, 100% { opacity: .4; } 6% { opacity: 1; } }
+@keyframes cv-light { 0%, 100% { opacity: 0; } 6% { opacity: 1; } }
+
+/* лупа идёт по точкам; дошла до подарка — точка гаснет, появляется силуэт */
+.cv-lens { animation-name: cv-lens; }
+@keyframes cv-lens {
+  0%, 100% { transform: translate(40px, 30px); }
+  17.65%   { transform: translate(120px, 20px); }
+  35.69%   { transform: translate(200px, 40px); }
+  49%      { transform: translate(210px, 100px); }
+  59.33%   { transform: translate(170px, 125px); }
+  76.87%   { transform: translate(90px, 120px); }
+  86.16%   { transform: translate(60px, 90px); }
+}
+.cv-bunny { animation-name: cv-bunny; }
+.cv-bunny-dot { animation-name: cv-bunny-dot; }
+.cv-pepe { animation-name: cv-pepe; }
+.cv-pepe-dot { animation-name: cv-pepe-dot; }
+.cv-cap { animation-name: cv-cap; }
+.cv-cap-dot { animation-name: cv-cap-dot; }
+@keyframes cv-bunny     { 0%, 8.3% { opacity: .9; } 16.7%, 100% { opacity: 0; } }
+@keyframes cv-bunny-dot { 0% { opacity: 0; } 8.3%, 16.7% { opacity: .4; } 100% { opacity: 1; } }
+@keyframes cv-pepe      { 0%, 31.7%, 73.3%, 100% { opacity: 0; } 38.3%, 61.7% { opacity: .9; } }
+@keyframes cv-pepe-dot  { 0%, 31.7%, 73.3%, 100% { opacity: .4; } 38.3%, 61.7% { opacity: 0; } }
+@keyframes cv-cap       { 0%, 59.3%, 86%, 100% { opacity: 0; } 62.7%, 79.3% { opacity: .9; } }
+@keyframes cv-cap-dot   { 0%, 59.3%, 86%, 100% { opacity: .4; } 62.7%, 79.3% { opacity: 0; } }

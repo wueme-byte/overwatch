@@ -20,13 +20,16 @@ import time
 from decimal import Decimal
 
 import logging
+
+import markets
+
 log = logging.getLogger("History")
 
 DB_PATH = os.getenv("HISTORY_DB", "/data/history.db")
 HOUR = 3600
 
 # коды маркетов — менять нельзя (уже лежат в файле), только добавлять новые
-MARKETS = {"GetGems": 1, "MRKT": 2, "Portals": 3, "Telegram": 4, "Fragment": 5}
+MARKETS = {m.market.value: m.code for m in markets.MARKETS}
 MARKET_NAMES = {v: k for k, v in MARKETS.items()}
 
 _SCHEMA = """

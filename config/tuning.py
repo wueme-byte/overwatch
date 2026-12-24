@@ -97,5 +97,6 @@ SMALL_NUMBERS = _num("SMALL_NUMBERS", 1000)   # Numbers: «#1–#100» толь�
 # ── комиссии маркетов: сколько продавец получает с видимой цены (Arbitrage) ──
 FEE_GETGEMS = _num("FEE_GETGEMS", Decimal("0.98"))        # 2 % удерживает GetGems
 FEE_MRKT = _num("FEE_MRKT", 1 / Decimal("1.02"))          # MRKT прибавляет 2 % к цене покупателя
+AUTOBUY_MAX_OVER = _num("AUTOBUY_MAX_OVER", Decimal("2"))   # Autobuy: не дороже стольких цен самого дешёвого такого же (strike/fair.py)
 FEE_PORTALS = _num("FEE_PORTALS", Decimal("0.98"))        # 2 % удерживает Portals
 FEE_TELEGRAM = _num("FEE_TELEGRAM", Decimal("0.90"))      # маркет Telegram — 10 %

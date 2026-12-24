@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { rarityColor, rarityRank } from '../../../lib/rarity'
 import ModelIcon from './ModelIcon'
+import useBackButton from '../../../hooks/useBackButton'
+import { SHEET } from '../../../lib/backStack'
 
 // Шторка «все модели коллекции» — как окно в Telegram по тапу на процент.
 // Сетка моделей с картинкой и редкостью, от самых редких; крафтовые (уровень
@@ -29,6 +31,7 @@ export default function ModelsSheet({ title, rarity, available, selected, icons,
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  useBackButton(onClose, SHEET)
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 100 }}>

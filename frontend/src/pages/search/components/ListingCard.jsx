@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, memo } from 'react'
 import { priceColor, popIn, DEC_STYLE } from './priceFx'
 import { useCardFx } from './useCardFx'
+import { starsPrice } from '../../../lib/markets'
 import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg, RARITY_RAISED, RARITY_PRESSED, rarityChip } from './cardLook'
 import { MarketPattern, MarketBadge, BestGlow } from './CardDecor'
 import { backdropCss } from '../../../lib/backdropColors'
@@ -126,14 +127,13 @@ function CardPrice({ item, isBest, priceRef }) {
   // маркет Telegram: продавец выбрал звёзды (не «только TON») — показываем цену в звёздах.
   // За TON — обычная цена в TON. В списке лот всё равно стоит по своей цене в TON
   // (Telegram сам даёт её рядом со звёздами), чтобы сортировка была общей
-  const starsPrice = item.marketplace === 'Telegram' && !item.attributes?.tg_ton_only && item.attributes?.tg_stars
-    ? Number(item.attributes.tg_stars) : null
-  if (starsPrice) {
+  const stars = starsPrice(item)
+  if (stars) {
     // лот маркета Telegram продаётся за звёзды — цена в звёздах вместо TON
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <span style={{ ...(isBest ? BEST_PRICE_FONT : PRICE_FONT), fontVariantNumeric: 'tabular-nums' }}>
-          {starsPrice.toLocaleString('en-US')}
+          {stars.toLocaleString('en-US')}
         </span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="#f5c451" role="img" aria-label="Stars" style={{ display: 'block', flexShrink: 0 }}>
           <title>Stars</title>

@@ -2,6 +2,20 @@
 // (В8: вынесено из CollectionListings.jsx без изменений вёрстки)
 import telegramLogo from '../../../../assets/markets/telegram.svg'
 
+// конец строки: логотип, галочка или мигающий курсор
+function LineEnd({ line }) {
+  // самолётик на месте галочки постоял, сделал петлю и улетел: один раз, только
+  // transform и opacity (считает видеокарта); место под ним остаётся, строка не прыгает
+  if (line.logo) {
+    return <img src={line.logo} alt="" className="ow-tg-fly" style={{
+      width: 12, height: 12, display: 'block', marginLeft: 8,
+      animation: `termFly 1.3s linear calc(${line.delay} + 0.8s) forwards`,
+    }} />
+  }
+  if (line.suffix) return <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
+  return <span style={{ color: '#a78bfa', animation: 'termCursor 0.8s ease-in-out infinite' }}>█</span>
+}
+
 export function LoadingTerminal() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '30px 20px', gap: 32 }}>
@@ -36,17 +50,7 @@ export function LoadingTerminal() {
             opacity: 0, animation: `termLine 0.3s ${line.delay} forwards`,
           }}>
             <span style={{ color: 'rgba(167,139,250,0.6)' }}>{line.text}</span>
-            {/* самолётик на месте галочки постоял, сделал петлю и улетел: один раз, только
-                transform и opacity (считает видеокарта); место под ним остаётся, строка не прыгает */}
-            {line.logo
-              ? <img src={line.logo} alt="" className="ow-tg-fly" style={{
-                  width: 12, height: 12, display: 'block', marginLeft: 8,
-                  animation: `termFly 1.3s linear calc(${line.delay} + 0.8s) forwards`,
-                }} />
-              : line.suffix
-                ? <span style={{ color: line.suffixColor, marginLeft: 8 }}>{line.suffix}</span>
-                : <span style={{ color: '#a78bfa', animation: 'termCursor 0.8s ease-in-out infinite' }}>█</span>
-            }
+            <LineEnd line={line} />
           </div>
         ))}
       </div>

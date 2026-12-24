@@ -1,3 +1,4 @@
+import './CardVisuals.css'
 import { pepePaths, capPaths, bunnyPaths } from '../../../assets/giftPaths'
 
 // Картинки карточек главной: Search и Themes (у Equipment — EquipmentVisual.jsx). Вынесены из index.jsx, чтобы
@@ -28,15 +29,11 @@ export function SearchVisual() {
 
         {/* row 1 — highlighted (best match) */}
         <rect x="20" y="38" width="200" height="24" rx="0"
-          fill="rgba(109,40,217,0.2)">
-          <animate attributeName="opacity" values="0.8;1;0.8" dur="2.5s" repeatCount="indefinite"/>
-        </rect>
+          fill="rgba(109,40,217,0.2)" className="cv cv-row"/>
         <rect x="20" y="38" width="200" height="24" rx="0"
           fill="none" stroke="rgba(167,139,250,0.2)" strokeWidth="0"/>
         {/* left dot — active */}
-        <circle cx="32" cy="50" r="3.5" fill="#a78bfa">
-          <animate attributeName="opacity" values="1;0.5;1" dur="2.5s" repeatCount="indefinite"/>
-        </circle>
+        <circle cx="32" cy="50" r="3.5" fill="#a78bfa" className="cv cv-dim"/>
         <rect x="42" y="46" width="55" height="5" rx="2.5" fill="rgba(221,214,254,0.8)"/>
         <rect x="42" y="53" width="30" height="3.5" rx="1.8" fill="rgba(167,139,250,0.4)"/>
         <rect x="162" y="47" width="46" height="7" rx="3.5" fill="rgba(167,139,250,0.7)"/>
@@ -59,9 +56,7 @@ export function SearchVisual() {
 
         {/* "best price" badge on row 1 */}
         <rect x="104" y="43" width="48" height="13" rx="4"
-          fill="rgba(109,40,217,0.5)" stroke="rgba(167,139,250,0.4)" strokeWidth="0.8">
-          <animate attributeName="opacity" values="0.9;0.5;0.9" dur="2.5s" repeatCount="indefinite"/>
-        </rect>
+          fill="rgba(109,40,217,0.5)" stroke="rgba(167,139,250,0.4)" strokeWidth="0.8" className="cv cv-badge"/>
         <text x="128" y="52.5" textAnchor="middle" fontSize="6.5"
           fill="#ddd6fe" fontFamily="system-ui" fontWeight="600" letterSpacing="0.3">
           BEST PRICE
@@ -95,86 +90,42 @@ export function ThemesVisual() {
         { cx:60,  cy:90,  t:5.17 },
       ].map((n,i)=>(
         <g key={i}>
-          {/* base dot */}
-          <circle cx={n.cx} cy={n.cy} r="2" fill="#38bdf8" opacity="0.4">
-            <animate attributeName="opacity" values="0.4;1;0.4" keyTimes="0;0.06;1" dur="6s" begin={`${n.t}s`} repeatCount="indefinite"/>
-            <animate attributeName="fill" values="#38bdf8;#e0f2fe;#38bdf8" keyTimes="0;0.06;1" dur="6s" begin={`${n.t}s`} repeatCount="indefinite"/>
-          </circle>
-          {/* expanding ring — без фильтров */}
-          <circle cx={n.cx} cy={n.cy} r="2" fill="none" stroke="#7dd3fc" strokeWidth="0.8" opacity="0">
-            <animate attributeName="r"       values="2;10;10"  keyTimes="0;0.12;1" dur="6s" begin={`${n.t}s`} repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="0;0.6;0"  keyTimes="0;0.04;0.2" dur="6s" begin={`${n.t}s`} repeatCount="indefinite"/>
-          </circle>
+          {/* точка вспыхивает, когда до неё дошла лупа: сверху загорается светлая */}
+          <circle cx={n.cx} cy={n.cy} r="2" fill="#38bdf8" opacity="0.4" className="cv cv-flash" style={{ animationDelay: `${n.t}s` }}/>
+          <circle cx={n.cx} cy={n.cy} r="2" fill="#e0f2fe" opacity="0" className="cv cv-light" style={{ animationDelay: `${n.t}s` }}/>
         </g>
       ))}
 
       {/* off-path nodes */}
-      <circle cx="140" cy="75" r="2" fill="#38bdf8" opacity="0.3">
-        <animate attributeName="opacity" values="0.3;0.6;0.3" dur="4s" repeatCount="indefinite"/>
-      </circle>
-      <circle cx="30" cy="115" r="2" fill="#38bdf8" opacity="0.3">
-        <animate attributeName="opacity" values="0.3;0.6;0.3" dur="3s" repeatCount="indefinite"/>
-      </circle>
+      <circle cx="140" cy="75" r="2" fill="#38bdf8" opacity="0.3" className="cv cv-idle" style={{ animationDuration: '4s' }}/>
+      <circle cx="30" cy="115" r="2" fill="#38bdf8" opacity="0.3" className="cv cv-idle" style={{ animationDuration: '3s' }}/>
 
       {/* dot at (40,30) — скрывается когда появляется bunny (t=0/6s, начало петли) */}
-      <circle cx="40" cy="30" r="2" fill="#38bdf8" opacity="0.4">
-        <animate attributeName="opacity" values="0;0.4;0.4;1"
-          keyTimes="0;0.083;0.167;1" dur="6s" repeatCount="indefinite"/>
-      </circle>
-      {/* expanding ring at (40,30) */}
-      <circle cx="40" cy="30" r="2" fill="none" stroke="#7dd3fc" strokeWidth="0.8" opacity="0">
-        <animate attributeName="r"       values="2;10;10"  keyTimes="0;0.12;1" dur="6s" begin="0s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0;0.6;0"  keyTimes="0;0.04;0.2" dur="6s" begin="0s" repeatCount="indefinite"/>
-      </circle>
+      <circle cx="40" cy="30" r="2" fill="#38bdf8" opacity="0.4" className="cv cv-bunny-dot"/>
 
       {/* bunny silhouette — появляется когда лупа в (40,30) при t=0/6s */}
-      <g transform="translate(40,30) scale(0.021) translate(-1028,-574)" fill="#38bdf8" opacity="0">
-        <animate attributeName="opacity" values="0.9;0.9;0;0"
-          keyTimes="0;0.083;0.167;1" dur="6s" repeatCount="indefinite"/>
+      <g transform="translate(40,30) scale(0.021) translate(-1028,-574)" fill="#38bdf8" opacity="0" className="cv cv-bunny">
         {bunnyPaths.map((d,i) => <path key={i} d={d}/>)}
       </g>
 
       {/* dot at (200,40) — скрывается когда лупа проходит и появляется силуэт */}
-      <circle cx="200" cy="40" r="2" fill="#38bdf8" opacity="0.4">
-        <animate attributeName="opacity" values="0.4;0.4;0;0;0.4;0.4"
-          keyTimes="0;0.317;0.383;0.617;0.733;1" dur="6s" repeatCount="indefinite"/>
-      </circle>
-      {/* expanding ring at (200,40) */}
-      <circle cx="200" cy="40" r="2" fill="none" stroke="#7dd3fc" strokeWidth="0.8" opacity="0">
-        <animate attributeName="r"       values="2;10;10"  keyTimes="0;0.12;1" dur="6s" begin="2.14s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0;0.6;0"  keyTimes="0;0.04;0.2" dur="6s" begin="2.14s" repeatCount="indefinite"/>
-      </circle>
+      <circle cx="200" cy="40" r="2" fill="#38bdf8" opacity="0.4" className="cv cv-pepe-dot"/>
 
       {/* gift silhouette — появляется когда лупа проходит через (200,40) в t=2.14s */}
-      <g transform="translate(200,40) scale(0.044) translate(-590,-414)" fill="#38bdf8" opacity="0">
-        <animate attributeName="opacity" values="0;0;0.9;0.9;0;0"
-          keyTimes="0;0.317;0.383;0.617;0.733;1" dur="6s" repeatCount="indefinite"/>
+      <g transform="translate(200,40) scale(0.044) translate(-590,-414)" fill="#38bdf8" opacity="0" className="cv cv-pepe">
         {pepePaths.map((d,i) => <path key={i} d={d}/>)}
       </g>
 
       {/* dot at (170,125) — скрывается когда появляется cigar */}
-      <circle cx="170" cy="125" r="2" fill="#38bdf8" opacity="0.4">
-        <animate attributeName="opacity" values="0.4;0.4;0;0;0.4;0.4"
-          keyTimes="0;0.593;0.627;0.793;0.860;1" dur="6s" repeatCount="indefinite"/>
-      </circle>
-      {/* expanding ring at (170,125) */}
-      <circle cx="170" cy="125" r="2" fill="none" stroke="#7dd3fc" strokeWidth="0.8" opacity="0">
-        <animate attributeName="r"       values="2;10;10"  keyTimes="0;0.12;1" dur="6s" begin="3.56s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0;0.6;0"  keyTimes="0;0.04;0.2" dur="6s" begin="3.56s" repeatCount="indefinite"/>
-      </circle>
+      <circle cx="170" cy="125" r="2" fill="#38bdf8" opacity="0.4" className="cv cv-cap-dot"/>
 
       {/* cigar silhouette — появляется когда лупа проходит через (170,125) в t=3.56s */}
-      <g transform="translate(170,125) scale(0.024) translate(-1022,-516)" fill="#38bdf8" opacity="0">
-        <animate attributeName="opacity" values="0;0;0.9;0.9;0;0"
-          keyTimes="0;0.593;0.627;0.793;0.860;1" dur="6s" repeatCount="indefinite"/>
+      <g transform="translate(170,125) scale(0.024) translate(-1022,-516)" fill="#38bdf8" opacity="0" className="cv cv-cap">
         {capPaths.map((d,i) => <path key={i} d={d}/>)}
       </g>
 
       {/* magnifying glass — минималистичный, в тон карточки */}
-      <g opacity="0.45">
-        <animateMotion
-          path="M40,30 L120,20 L200,40 L210,100 L170,125 L90,120 L60,90 L40,30"
-          dur="6s" repeatCount="indefinite"/>
+      <g opacity="0.45" className="cv cv-lens">
         <circle cx="0" cy="0" r="5" fill="none" stroke="#7dd3fc" strokeWidth="0.9"/>
         <line x1="3.5" y1="3.5" x2="6.5" y2="6.5" stroke="#7dd3fc" strokeWidth="0.9" strokeLinecap="round"/>
       </g>

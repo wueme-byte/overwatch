@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { MARKETS, askWriteAccess, createWatch, deleteWatch, listWatches, setWatchActive } from '../../../../api/watches'
+import { MARKETS } from '../../../../lib/markets'
+import { askWriteAccess, createWatch, deleteWatch, listWatches, setWatchActive } from '../../../../api/watches'
 import useSheetDrag from '../../../../hooks/useSheetDrag'
 import Emblem from '../../../equipment/Emblem'
 import Flags from '../../../equipment/Flags'
@@ -75,7 +76,7 @@ export default function WatchSheet({ collection, models, backdrops, cheapest, wa
     await run(() => createWatch({
       collection, models, backdrops, markets, mode,
       // «дешевле, чем сейчас» — порог тот, что человек видит на экране: сервер не ищет его сам
-      price: mode === 'price' ? priceNum : mode === 'cheaper' ? (cheapest || null) : null,
+      price: { price: priceNum, cheaper: cheapest || null }[mode] ?? null,
     }), allowed)
   }
 

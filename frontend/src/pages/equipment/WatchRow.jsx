@@ -12,6 +12,12 @@ import { toolOf, watchLine } from './watchLine'
 // onDelete после подтверждения. Portfolio (readOnly): только глаз-статус, нажать нельзя —
 // настраивают слежки только в Equipment (решение владельца 13.12).
 
+// индикатор: красный — бот заблокирован, зелёный — следит, серый — пауза
+function ledOf(w) {
+  if (w.blocked) return 'bad'
+  return w.active ? 'on' : ''
+}
+
 export default function WatchRow({ w, onOpen, onToggle, onDelete, readOnly = false }) {
   const tool = toolOf(w)
   const c = tool.color
@@ -42,7 +48,7 @@ export default function WatchRow({ w, onOpen, onToggle, onDelete, readOnly = fal
         <Eye on={w.active && !w.blocked} label={`${w.collection} ${tool.name}: ${w.active ? 'watching' : 'paused'}`} />
       ) : (
         <>
-          <button className={`eq-led${w.blocked ? ' bad' : w.active ? ' on' : ''}`} onClick={onToggle} aria-pressed={w.active}
+          <button className={`eq-led ${ledOf(w)}`} onClick={onToggle} aria-pressed={w.active}
             aria-label={`${w.active ? 'Pause' : 'Resume'} ${w.collection} watch`}><i /></button>
           {/* удалить — маленький красный крестик, только после подтверждения (12.12) */}
           <button className="eq-del" onClick={() => setAsking(true)} aria-label={`Delete ${w.collection} ${tool.name} watch`}>

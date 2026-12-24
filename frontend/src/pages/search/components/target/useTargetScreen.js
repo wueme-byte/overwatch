@@ -40,8 +40,8 @@ export function useTargetScreen({ col, items, loading, scrollRef, pointer, targe
       hint.close()
       if (!allowed) notify(searchText(cfgLangOf(initialLang())).muted)
     } catch (e) {
-      notify(e.status === 409 ? searchText(cfgLangOf(initialLang())).full(maxWatches)
-        : e.status === 429 ? 'Too many new watches this hour — try again later' : FAILED)
+      if (e.status === 409) notify(searchText(cfgLangOf(initialLang())).full(maxWatches))
+      else notify(e.status === 429 ? 'Too many new watches this hour — try again later' : FAILED)
     }
   }
   const { press, handlers: targetHandlers } = useTargetPress({
@@ -79,6 +79,9 @@ export function useTargetScreen({ col, items, loading, scrollRef, pointer, targe
   return {
     handlers, hint, targetItem, setTargetItem, lockTarget, maxWatches, count: myWatches.length,
     reticle: press?.el || demoEl,
-    markOf: name => (targeted.has(name) ? (fresh === name ? 'fresh' : 'on') : null),
+    markOf: name => {
+      if (!targeted.has(name)) return null
+      return fresh === name ? 'fresh' : 'on'
+    },
   }
 }

@@ -15,11 +15,11 @@ import time
 from contextlib import suppress
 from urllib.parse import quote, urlsplit
 
+import markets
 import stats
 from config import tuning
 
 ALLOWED = {"t.me", "getgems.io", "fragment.com"}      # куда /go вообще может перекинуть
-MARKETS = {"GetGems", "MRKT", "Portals", "Fragment", "Telegram"}
 MAX_PER_DAY = 20000                                   # защита от спама отметками
 
 SCHEMA = """
@@ -70,7 +70,7 @@ def record_sync(source: str, market: str, collection: str, vid: str = "", tool: 
             if n >= MAX_PER_DAY:
                 return False
             con.execute("INSERT INTO clicks (t, day, source, market, collection, vid, tool) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (int(now), day, source, market if market in MARKETS else "other",
+                        (int(now), day, source, market if market in markets.NAMES else "other",
                          (collection or "")[:100], (vid or "")[:40], (tool or "")[:20]))
         return True
     finally:

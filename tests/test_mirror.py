@@ -215,7 +215,7 @@ async def test_switching_off_drops_mirror(r, monkeypatch):
 async def overlay(r, monkeypatch, copy, pt_on=True):
     monkeypatch.setattr(watch_lots, "redis", r)
     by_addr = {x.nft_address: x for x in copy}
-    told, fresh = await watch_lots._apply_stream(NAME, COL, by_addr, pt_on)
+    told, fresh = await watch_lots._apply_stream(NAME, COL, by_addr, {Marketplace.PORTALS} if pt_on else set())
     return {a: (x.marketplace.value, x.price_ton) for a, x in by_addr.items()}, told, fresh
 
 
@@ -283,7 +283,7 @@ def watch(r, monkeypatch):
     monkeypatch.setattr(watch_lots.orchestrator, "read_copy", copy)
     monkeypatch.setattr(watch_lots, "hidden_set", none)
     monkeypatch.setattr(watch_lots.settings, "EVENTS_LIVE", False)
-    monkeypatch.setattr(watch_lots.portals, "enabled", lambda: False)
+    monkeypatch.setattr(watch_lots.markets.portals, "enabled", lambda: False)
     for d in (watch_lots._fp_last, watch_lots._fp_lots, watch_lots._fp_at):
         monkeypatch.delitem(d, NAME, raising=False)
 

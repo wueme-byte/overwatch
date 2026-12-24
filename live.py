@@ -44,6 +44,7 @@ from contextlib import suppress
 
 import aiohttp
 
+import markets
 import net
 from net import GETGEMS_API
 from firstpage import first_page, dropped
@@ -52,8 +53,8 @@ from jobs import start_once
 import logging
 import parsehealth
 import sales
-from models import Marketplace
 from logsetup import rarely
+
 log = logging.getLogger("Live")
 
 
@@ -75,7 +76,6 @@ _tme_lock = asyncio.Lock()
 _tme_last = 0.0
 _tme_pause_until = 0.0
 _hist_inflight: dict[str, asyncio.Task] = {}
-
 
 
 def _burned_member(addr: str) -> str:
@@ -274,14 +274,13 @@ class _Snapshot:
     pt: dict | None = None  # лента Portals: подарок → последнее событие (ptfeed.pending)
 
 
-def _portals_event(it: dict, present: dict, pt: dict | None) -> dict | None:
-    """Последнее событие ленты Portals для карточки — если карточка и правда лот Portals."""
+def _feed_event(it: dict, present: dict, pt: dict | None) -> dict | None:
+    """Последнее событие ленты маркета для карточки — если карточка и правда лот этого маркета."""
     if not pt:
         return None
     lot = present.get(it["address"])
-    if not (it["address"].startswith("pt:") or (lot is not None and lot.marketplace is Marketplace.PORTALS)):
-        return None
-    return pt.get(lot.name if lot is not None else it.get("name") or "")
+    e = pt.get(lot.name if lot is not None else it.get("name") or "")
+    return e if e and markets.is_from(markets.event_market(e), it["address"], lot) else None
 
 
 def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
@@ -297,7 +296,7 @@ def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
         return GONE, None
     if ev == "sold":
         return SOLD, None
-    pe = _portals_event(it, snap.present, snap.pt)
+    pe = _feed_event(it, snap.present, snap.pt)
     if pe is not None:
         if pe.get("k") == "sold":
             return SOLD, None                  # купили на Portals — точно, из ленты
@@ -422,7 +421,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
 
     if result:
         fed = frozenset(it["address"] for it in items
-                        if (e := _portals_event(it, present, pt_events)) and e.get("k") == "sold")
+                        if (e := _feed_event(it, present, pt_events)) and e.get("k") == "sold")
         await _remember_hidden(redis, items, result, fed)
     return result
 
@@ -477,7 +476,7 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str],
         if addr in skip:
             continue
         new = _current_price(fresh.get(addr), mem, present.get(addr))
-        pe = _portals_event(it, present, pt_events)
+        pe = _feed_event(it, present, pt_events)
         if pe is not None and pe.get("k") == "put" and pe.get("price"):
             new = pe["price"]
         if _differs(new, it["price_ton"]):
@@ -518,8 +517,8 @@ def new_lots(listings, pt_events: dict | None, since: float, shown: set[str], pi
     cands = [(lot, lag) for lot, lag in cands if id(lot) in ok]
     if not cands:
         return []
-    names = {lot.name for lot, _ in cands}
-    cheaper = {x.name for x in listings if x.name in names and x.marketplace is not Marketplace.PORTALS
-               and x.currency == "TON" and x.price_ton <= next(lot.price_ton for lot, _ in cands if lot.name == x.name)}
+    new = {lot.name: lot for lot, _ in cands}
+    cheaper = {x.name for x in listings if (lot := new.get(x.name)) and x.marketplace is not lot.marketplace
+               and x.currency == "TON" and x.price_ton <= lot.price_ton}
     out = [(lot, lag) for lot, lag in cands if lot.name not in cheaper]
     return sorted(out, key=lambda c: c[0].price_ton)[:NEW_MAX]

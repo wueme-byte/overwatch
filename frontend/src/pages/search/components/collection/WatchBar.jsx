@@ -38,6 +38,7 @@ export default function WatchBar({ collection, models, backdrops, cheapest, hidd
   // выбрана модель или цвет. Уже есть слежка за этим поиском (хоть и без фильтров) — кнопка видна, чтобы её править
   if (!mine && !models.length && !backdrops.length) return null
 
+  const mineText = mine?.active ? tx.watching : tx.paused
   return (
     <>
       {/* появляется снизу, когда выбрали модель или цвет */}
@@ -53,7 +54,7 @@ export default function WatchBar({ collection, models, backdrops, cheapest, hidd
         }}>
           <EyeGlyph on={!!mine?.active} />
           <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <b style={{ fontSize: 15 }}>{mine ? (mine.active ? tx.watching : tx.paused) : 'Overwatch this search'}</b>
+            <b style={{ fontSize: 15 }}>{mine ? mineText : 'Overwatch this search'}</b>
             <span style={{ fontSize: 12, color: 'rgba(255,255,255,.58)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {mine ? conditionText(mine, tx) : tx.bar}
             </span>

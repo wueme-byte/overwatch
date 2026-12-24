@@ -19,6 +19,11 @@ const BELOW = 20
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const rnd = (a, b) => a + Math.random() * (b - a)
+// уголёк остывает: жёлтый → оранжевый → красный (k — прожитая доля жизни)
+function emberColor(k) {
+  if (k < 0.3) return 'y'
+  return k < 0.65 ? 'o' : 'r'
+}
 const ease = p => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2)
 const wait = ms => new Promise(r => setTimeout(r, ms))
 // неровная кромка огня
@@ -98,7 +103,7 @@ class Particles {
         const sz = q.s * (1 - k * 0.6) * Math.min(1, k / 0.15)
         g.globalCompositeOperation = 'lighter'
         g.globalAlpha = 1 - k
-        g.drawImage(this.spr[k < 0.3 ? 'y' : k < 0.65 ? 'o' : 'r'], q.x - sz / 2, q.y - sz / 2, sz, sz)
+        g.drawImage(this.spr[emberColor(k)], q.x - sz / 2, q.y - sz / 2, sz, sz)
       } else if (q.k === 'e') {
         g.globalCompositeOperation = 'lighter'
         g.globalAlpha = (1 - k) * (0.6 + 0.4 * Math.sin(now / 40 + q.ph))

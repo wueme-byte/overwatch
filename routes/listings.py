@@ -13,13 +13,13 @@ from pydantic import BaseModel, Field
 
 import badgifts
 import catalog
+import markets
 import ptfeed
 from common import listing_dict, orchestrator, redis
 from fetchers import portals
 from fetchers.telegram import telegram_market
 from filters import apply_filters, filter_options
 from live import hidden_set, is_hidden, live_prices, live_status, new_lots, remember_shown, trusted_items
-from models import Marketplace
 from orchestrator import deserialize_listing, usd_sort_key
 from rarity import KEY as RARITY_KEY
 
@@ -85,6 +85,8 @@ async def get_listings(
     max_ton: float | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=500),
+    # добор снизу (24.12.2026): только лоты после этой карточки, без списков моделей и фонов
+    after: str | None = Query(None, max_length=100),
 ):
     collection, listings = await catalog.listings_of(collection)
 
@@ -104,9 +106,17 @@ async def get_listings(
         filtered = _merge_telegram(filtered, apply_filters(extra, model, **pick))
 
     start = (page - 1) * page_size
+    if after:
+        at = next((i for i, lot in enumerate(filtered) if lot.nft_address == after), None)
+        if at is None:       # этой карточки у нас уже нет — приложение спросит обычным способом
+            return {"total": len(filtered), "items": [], "rest": None}
+        start = at + 1
     page_items = filtered[start:start + page_size]
     await _remember_tg_shown(collection, page_items)
     await remember_shown(redis, page_items)
+    if after:
+        return {"total": len(filtered), "items": [listing_dict(lot) for lot in page_items],
+                "rest": len(filtered) - start}
 
     return {
         "total": len(filtered),
@@ -130,7 +140,7 @@ def _merge_telegram(filtered: list, extra: list) -> list:
         if i is None:
             pos[lot.name] = len(merged)
             merged.append(lot)
-        elif merged[i].marketplace not in (Marketplace.FRAGMENT, Marketplace.TELEGRAM):
+        elif merged[i].marketplace in markets.MIRRORED:
             merged[i] = lot
     merged.sort(key=lambda lot: usd_sort_key(lot, orchestrator.ton_price))
     return merged

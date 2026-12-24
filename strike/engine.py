@@ -18,10 +18,14 @@ need() — сколько нужно включённым Strike (по кажд�
 КПД: каждый выстрел — в ledger.shots (когда лот появился, когда увидели, когда купили, итог).
 """
 import asyncio
+import json
 import logging
 import time
+from contextlib import suppress
+from decimal import Decimal
 
-from strike.book import Book, Strike
+from strike.book import Book, Strike, norm
+from strike.fair import MAX_OVER, PEERS_KEY, WANTED_KEY, Fair
 from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Market
 from strike.offer import Offer
 from models.money import NANO
@@ -37,6 +41,8 @@ HOLDUPS = {             # чего ждёт доставка — для чело
     TROUBLE: "On its way to your Telegram",
 }
 NEW_WALLET = "Your wallet was changed recently — we'll send the gift there when withdrawals to it open"
+PRICEY_EVERY = 86400    # с — об одной заявке «пропустил дорогой лот» пишем не чаще
+PRICES_EVERY = 30       # с — обновляем цены для сравнения
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
@@ -60,10 +66,14 @@ class Engine:
         # Флор из Redis может отстать на 15 мин: выставили дешевле — правило «ниже флора»
         # должно считать уже от нового минимума, иначе переплатим. Берём min(Redis, живой).
         self._live: dict[str, list[tuple[float, int]]] = {}
+        self.fair = Fair()                       # сколько стоят такие же лоты — чтобы не переплатить
+        self._changed = asyncio.Event()          # заявки изменились — цены для сравнения нужны сразу
+        self._told: dict[int, float] = {}        # заявка → когда писали, что пропустили дорогой лот
         self.reload()
 
     def reload(self) -> None:
         self.book.load([to_strike(r) for r in self.led.strikes(active_only=True)])
+        self._changed.set()
 
     def may_want(self, o: Offer) -> bool:
         """Есть ли Strike, готовый на такую цену, — до того, как узнали модель и фон (getgems_feed)."""
@@ -86,6 +96,10 @@ class Engine:
         cands = self.book.match(o, floors)
         if not cands:
             return None
+        similar = self.fair.similar(o, self.floors.get(col))
+        if similar is None or o.price_nano > similar * MAX_OVER:
+            await self._pricey(cands[0], o, similar)
+            return "pricey"
         key, now = (o.market, o.lot_id, o.price), time.time()
         if now - self._seen.get(key, 0) < SEEN_TTL or o.lot_id in self._busy | self._open:
             return None
@@ -105,6 +119,16 @@ class Engine:
             finally:
                 self._busy.discard(o.lot_id)
         return None
+
+    async def _pricey(self, s: Strike, o: Offer, similar: int | None) -> None:
+        """Лот намного дороже таких же — не покупаем. Человеку говорим, если есть с чем сравнить."""
+        log.warning("strike #%s %s за %s — пропущен: такие же от %s", s.id, o.gift, o.price,
+                    f"{similar / NANO:.2f}" if similar else "неизвестно")
+        if similar is None or time.time() - self._told.get(s.id, 0) < PRICEY_EVERY:
+            return
+        self._told[s.id] = time.time()
+        await self.tell(s.uid, f"⚡ AUTOBUY · SKIPPED\n{o.gift} for {o.price_nano / NANO:,.2f}\n"
+                               f"Similar gifts start at {similar / NANO:,.2f}. Autobuy never pays more than {MAX_OVER}× that.")
 
     async def _fire(self, s: Strike, o: Offer, m: Market, entry: int) -> str:
         fired = time.time()
@@ -222,15 +246,24 @@ class Engine:
         self._live[col] = sorted(xs, key=lambda x: x[1])[:5]     # пяти самых дешёвых хватает
 
     async def floors_loop(self, redis) -> None:
-        """Флоры коллекций из Redis (nft:floor — их же показывает Search), раз в 30 с."""
-        from decimal import Decimal
+        """Цены для сравнения из Redis: раз в PRICES_EVERY и сразу, как изменились заявки."""
         while True:
+            self._changed.clear()
             try:
-                raw = await redis.hgetall("nft:floor") or {}
-                self.floors = {k.strip().lower(): int(Decimal(v) * NANO) for k, v in raw.items() if v}
+                await self.load_prices(redis)
             except Exception as e:
                 log.info("floors: %s", e)
-            await asyncio.sleep(30)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._changed.wait(), PRICES_EVERY)
+
+    async def load_prices(self, redis) -> None:
+        """Флоры коллекций (nft:floor — их же показывает Search) и самые дешёвые лоты моделей и фонов."""
+        raw = await redis.hgetall("nft:floor") or {}
+        self.floors = {norm(k): int(Decimal(v) * NANO) for k, v in raw.items() if v}
+        cols = sorted({s.collection for s in self.book.all()})
+        await redis.set(WANTED_KEY, json.dumps(cols), ex=PRICES_EVERY * 4)       # warm.py держит их свежими
+        for col in cols:
+            self.fair.put(col, await redis.hgetall(PEERS_KEY.format(col)) or {})
 
     async def keepwarm_loop(self) -> None:
         while True:

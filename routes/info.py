@@ -100,6 +100,16 @@ async def get_collection_trends():
     return data
 
 
+@router.get("/collections/image/{file_name}")
+async def get_collection_image(file_name: str):
+    """Лёгкая картинка коллекции (sprites.build_covers); имя меняется вместе с содержимым."""
+    path = sprites.cover_path(file_name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @router.get("/collections")
 async def get_collections():
     collections = await catalog.collections_list()
@@ -109,5 +119,6 @@ async def get_collections():
     new_rank = {n: i for i, n in enumerate(NEW_COLLECTIONS)}
     return [{**c, "supply": supply.get(c["name"]), "floor": floor.get(c["name"]),
              # В7: категория NEW задаётся только на сервере (warm.NEW_COLLECTIONS)
+             "thumb": sprites.cover_url(c["name"]),      # лёгкая картинка; None — брать image
              "is_new": c["name"] in new_rank, "new_rank": new_rank.get(c["name"])}
             for c in collections]

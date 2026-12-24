@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CollectionCard from '../search/components/CollectionCard'
+import useBackButton from '../../hooks/useBackButton'
+import { POPUP } from '../../lib/backStack'
 
 // Выбор коллекции в настройках инструмента (13.12.2026): вместо системного списка — свой
 // экран в стиле Overwatch: те же карточки, что в Search (без линии графика), и поиск.
@@ -40,6 +42,7 @@ export default function CollectionPicker({ cols, value, onChange, color, label, 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
+  useBackButton(() => setOpen(false), POPUP, open)
 
   function pick(name) {
     onChange(name)

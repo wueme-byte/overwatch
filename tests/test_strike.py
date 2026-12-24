@@ -77,6 +77,7 @@ def env(tmp_path):
     async def alarm(*a, **k):
         said.append(("alarm", a[1] if len(a) > 1 else ""))
     eng = Engine(led, {"portals": m}, tell, alarm, lambda: False)
+    eng.floors = {"hoarse horses": 100 * NANO}      # есть с чем сравнить цену (strike/fair.py)
     return led, m, eng, said
 
 
@@ -246,6 +247,7 @@ async def test_below_floor_rule(env):
     fund(led, 1, 500)
     led.add_strike(1, "Hoarse Horses", 1000 * NANO, under_pct=10)   # max_price большой — решает флор
     eng.reload()
+    eng.floors = {}
     assert await eng.on_offer(offer("95")) is None                  # флора нет — не стреляем
     eng.floors = {"hoarse horses": 100 * NANO}
     eng._live.clear()                                               # 95 из ленты сам стал бы «живым флором»
@@ -333,6 +335,7 @@ async def test_restart_in_the_middle_of_a_buy(env):
     async def quiet(*a, **k):
         return None
     eng = Engine(led, {"portals": m}, quiet, quiet, lambda: False)    # кассир поднялся заново
+    eng.floors = {"hoarse horses": 100 * NANO}
     m.really = True
     assert await eng.on_offer(offer("9", lot="L1")) is None          # лот без итога второй раз не берём
     await eng.resolve()

@@ -3,6 +3,9 @@ import { giftArt, liveArt } from '../../../api/numberSniper'
 import ComboLock from './ComboLock'
 import { num } from './format'
 import { GiftImg, Padlock } from './parts'
+import useBackButton from '../../../hooks/useBackButton'
+import { POPUP } from '../../../lib/backStack'
+import { isAppActive } from '../../../lib/appActive'
 
 // Неулучшенные подарки человека: готовые горят и ведут к выбору номера, на остальные — окошко.
 // Ниже — репетиция на чужой открытой коллекции: счётчик живой, подарки не нужны.
@@ -13,7 +16,7 @@ function Showcase() {
   const [i, setI] = useState(0)
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const t = setInterval(() => setI(n => (n + 1) % FAMOUS.length), 3500)
+    const t = setInterval(() => { if (isAppActive()) setI(n => (n + 1) % FAMOUS.length) }, 3500)
     return () => clearInterval(t)
   }, [])
   return <div className="ns-case"><ComboLock text={FAMOUS[i]} /></div>
@@ -21,6 +24,11 @@ function Showcase() {
 
 const PRACTICE_GIFTS = 8
 const label = g => g.name || `${g.price} ⭐ gift`
+
+function hintOf(any, ready) {
+  if (!any) return 'No gifts that can be upgraded yet. Limited gifts will show up here.'
+  return ready ? 'Tap a glowing gift to choose its number.' : 'None is ready yet. They light up when Telegram opens upgrades.'
+}
 
 export default function Gifts({ data, onPick, onRules }) {
   const { gifts, practice } = data
@@ -31,9 +39,7 @@ export default function Gifts({ data, onPick, onRules }) {
       <Showcase />
       <div className="ns-row"><h1>Your gifts</h1><button className="ns-link" onClick={onRules}>How it works</button></div>
       <p className="ns-sub">
-        {!gifts.length ? 'No gifts that can be upgraded yet. Limited gifts will show up here.'
-          : anyReady ? 'Tap a glowing gift to choose its number.'
-            : 'None is ready yet. They light up when Telegram opens upgrades.'}
+        {hintOf(gifts.length > 0, anyReady)}
       </p>
       <div className="ns-grid">
         {gifts.map(g => (
@@ -69,6 +75,7 @@ function NotReady({ gift, onClose }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  useBackButton(onClose, POPUP)
   return (
     <div className="ns-shade" onClick={onClose}>
       <div className="ns-pop" role="alertdialog" aria-label="Not ready yet" onClick={e => e.stopPropagation()}>

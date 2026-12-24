@@ -47,6 +47,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 
+import markets
 import net
 import sources
 import target_watch
@@ -65,7 +66,7 @@ from alert_compose import (APP_LINK, CUR, MODEL_LEAD_PCT, CardSpec, _buttons, _c
 from alert_send import (CHAT_GAP, MAX_PER_USER_HOUR, MAX_PER_WATCH_HOUR, TG_API, _bot, _bot_photo, _card_ids, _chat_last, _pace,  # noqa: F401
                         _remember_card, _render, _send, _send_card, _send_plain)
 from floor_drop import DIP_REPEAT, _dip, _dip_card, _floors, _note_floor, dip_event, load_floors  # noqa: F401
-from watch_lots import (FAST_EVERY, GG_SIDE, _apply_events, _details, _first_page, _fp_last,  # noqa: F401
+from watch_lots import (FAST_EVERY, _apply_events, _details, _first_page, _fp_last,  # noqa: F401
                         _fp_lots, _lot_details, _lots, _refresh, _refresh_due, _refreshing, _sizes,
                         _telegram, cheapest_now)
 from weekly import KYIV, TOOL_NAMES, WEEKLY_AT, _week_lines, weekly_report  # noqa: F401
@@ -203,9 +204,9 @@ async def _verify(w: dict, lots: list[NFTListing], idx: LotIndex, cache: dict):
     cache — ответы за этот проход (один лот проверяем один раз для всех слежек)."""
     ok, failed, later = [], [], []
     for lot in lots:
-        fed = lot.attributes.get("pt_feed") if lot.marketplace is Marketplace.PORTALS else None
+        fed = lot.attributes.get("pt_feed") if markets.has_feed(lot.marketplace) else None
         if fed and time.time() - float(fed) < tuning.PT_TRUST:
-            ok.append(lot)                    # только что из ленты Portals — свежее проверки (ptfeed.py)
+            ok.append(lot)                    # только что из ленты маркета — свежее проверки (ptfeed.py)
             continue
         checker = sources.checker_for(lot.marketplace)    # кто умеет проверить лот этого маркета
         if checker is None:

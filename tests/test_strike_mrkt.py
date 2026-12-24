@@ -181,6 +181,7 @@ async def test_strike_end_to_end_with_manual_withdrawal(env, tmp_path):
     led.credit_deposit("d1", led.account(1)["code"], 100 * NANO, "UQx")    # кошелёк не подключён — и не нужен
     led.add_strike(1, "Pretty Posies", 12 * NANO, markets=["mrkt"])
     eng = Engine(led, {"mrkt": m}, tell, alarm, lambda: False)
+    eng.floors = {"pretty posies": 12 * NANO}
     o = Offer("mrkt", st["lot"], st["price"], GIFT, "Pretty Posies")
     assert await eng.on_offer(o) == "bought" and await eng.on_offer(o) is None
     await eng.resolve()

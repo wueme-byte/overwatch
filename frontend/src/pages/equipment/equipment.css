@@ -166,16 +166,18 @@
 @keyframes eqSheetUp { from { transform: translateY(100%) } to { transform: translateY(0) } }
 .eq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* «+ Up to 5 tools» — главная кнопка экрана: мягкое янтарное свечение «дышит» (13.12) */
-.eq-cta { animation: eqCta 2.4s ease-in-out infinite; }
+/* 24.12: тень нарисована один раз (::after), «дышит» только её прозрачность — без перерисовки */
+.eq-cta, .eq-cta-plus { position: relative; }
+.eq-cta { box-shadow: 0 0 14px rgba(255,181,71,.12); }
 .eq-cta-plus { background: rgba(255,181,71,0.14); animation: eqCtaPlus 2.4s ease-in-out infinite; }
-@keyframes eqCta {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255,181,71,0), 0 0 14px rgba(255,181,71,.12); }
-  50% { box-shadow: 0 0 0 4px rgba(255,181,71,.10), 0 0 28px rgba(255,181,71,.32); }
+.eq-cta::after, .eq-cta-plus::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0;
+  animation: eqGlow 2.4s ease-in-out infinite;
 }
-@keyframes eqCtaPlus {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(255,181,71,0); }
-  50% { transform: scale(1.06); box-shadow: 0 0 16px rgba(255,181,71,.45); }
-}
+.eq-cta::after { box-shadow: 0 0 0 4px rgba(255,181,71,.10), 0 0 28px rgba(255,181,71,.32); }
+.eq-cta-plus::after { box-shadow: 0 0 16px rgba(255,181,71,.45); }
+@keyframes eqGlow { 50% { opacity: 1; } }
+@keyframes eqCtaPlus { 50% { transform: scale(1.06); } }
 /* шторка настройки (21.12): номер шага, подсказка с примером, свёрнутые маркеты */
 .eq-step-n {
   flex: none; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
@@ -249,7 +251,7 @@
   animation: eqPop .25s ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .eq-cta, .eq-cta-plus { animation: none; }
+  .eq-cta-plus, .eq-cta::after, .eq-cta-plus::after { animation: none; }
   .eq-picker, .eq-info, .eq-sheet, .eq-toast, .eq-colpick { animation: none; }
 }
 
@@ -319,11 +321,15 @@
   flex: none; width: 40px; height: 36px; margin: -6px 0; padding: 0; border: 0; background: none; cursor: pointer;
   display: grid; place-items: center; -webkit-tap-highlight-color: transparent;
 }
-.eq-led i { width: 9px; height: 9px; border-radius: 50%; background: #3b4250; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
-.eq-led.on i { background: #34e07a; box-shadow: 0 0 0 2px rgba(52,224,122,.18), 0 0 10px rgba(52,224,122,.8); animation: eqLed 2.2s ease-in-out infinite; }
+.eq-led i { position: relative; width: 9px; height: 9px; border-radius: 50%; background: #3b4250; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.eq-led.on i { background: #34e07a; box-shadow: 0 0 0 2px rgba(52,224,122,.08), 0 0 5px rgba(52,224,122,.5); }
+.eq-led.on i::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 0 2px rgba(52,224,122,.18), 0 0 10px rgba(52,224,122,.8); animation: eqLed 2.2s ease-in-out infinite;
+}
 .eq-led.bad i { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,.7); }
-@keyframes eqLed { 50% { box-shadow: 0 0 0 3px rgba(52,224,122,.08), 0 0 5px rgba(52,224,122,.5); } }
-@media (prefers-reduced-motion: reduce) { .eq-led.on i { animation: none; } }
+@keyframes eqLed { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .eq-led.on i::after { animation: none; } }
 .eq-eye.ro { cursor: default; }
 .eq-del {
   flex: none; width: 32px; height: 36px; display: grid; place-items: center; padding: 0; cursor: pointer;

@@ -36,13 +36,14 @@ from decimal import Decimal
 import aiohttp
 
 from config.settings import settings
+import markets
 import net
 from net import GETGEMS_API
 from fetchers.getgems import GetGemsClient, cursor_price
-from models import Marketplace
 from jobs import start_once
 import logging
 from models.money import NANO
+
 log = logging.getLogger("FirstPage")
 
 FIRST_PAGE_TTL = 30                # первая страница общая для всех зрителей, обновляем раз в 30 с
@@ -56,7 +57,6 @@ MAX_RECHECK = 3                    # пропавших проверяем че�
 # пока полное обновление не догонит, не путаемся и не спрашиваем лот снова
 MEMO_TTL = 6 * 60
 # эти маркеты GetGems показывает в /nfts/on-sale (MRKT/Portals — как ExternalSale)
-GG_MARKETS = (Marketplace.GETGEMS, Marketplace.MRKT, Marketplace.PORTALS)
 
 _inflight: dict[str, asyncio.Task] = {}
 _now = time.time                   # часы сверки (в тестах подменяются)
@@ -234,7 +234,7 @@ def dropped(page: dict | None, present, screen: set[str]) -> set[str]:
         return out
     if isinstance(present, dict):
         # в выдаче одна карточка на подарок (orchestrator._one_card_per_gift) — адреса не повторяются
-        return {a for a in out if a not in present or present[a].marketplace in GG_MARKETS}
+        return {a for a in out if a not in present or present[a].marketplace in markets.MIRRORED}
     other_market = {lot.nft_address for lot in present
-                    if lot.nft_address in out and lot.marketplace not in GG_MARKETS}
+                    if lot.nft_address in out and lot.marketplace not in markets.MIRRORED}
     return out - other_market

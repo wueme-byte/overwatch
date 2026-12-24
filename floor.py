@@ -25,6 +25,7 @@ import aiohttp
 from redis.asyncio import Redis
 
 import history
+import markets
 import net
 from net import GETGEMS_API
 from fetchers.getgems import marketplace_of
@@ -32,6 +33,7 @@ from fetchers.telegram import telegram_market
 from live import hidden_set
 import logging
 from models.money import NANO
+
 log = logging.getLogger("Floor")
 
 KEY = "nft:floor"
@@ -45,7 +47,6 @@ PEEK = 100  # лотов на странице
 # Без этого и общий флор на карточках был завышен. Обычно листать надо ~10 коллекциям из 125.
 MAX_PAGES = 8
 PAGE_PAUSE = 0.5
-MAIN_MARKETS = ("GetGems", "MRKT", "Portals")
 
 
 def _market_of(sale: dict) -> str:
@@ -70,7 +71,7 @@ async def _floors_of(session: aiohttp.ClientSession, address: str,
             break  # ошибка: что успели собрать — то и флор
         _add_prices(out, resp.get("items") or [], skip)
         cursor = resp.get("cursor")
-        if not cursor or all(m in out for m in MAIN_MARKETS):
+        if not cursor or all(m in out for m in markets.MIRRORED_NAMES):
             break
     return out
 
