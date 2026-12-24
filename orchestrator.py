@@ -15,6 +15,7 @@ import ptfeed
 import net
 from jobs import start_once
 import sources
+import updates
 from fetchers import GetGemsClient
 from filters import backdrop_floors, model_floors
 from models import NFTListing, Marketplace
@@ -438,6 +439,11 @@ class NFTOrchestrator:
                 await events.on_store(self.redis, collection_slug, gg_lots, started)
             except Exception as e:      # сверка — только статистика, загрузку не роняет
                 log.warning(f"сверка с лентой ({display_name}): {type(e).__name__}: {e!r}")
+        if settings.UPDATES_SHADOW and not isinstance(gg_lots, Exception):
+            try:
+                await updates.on_store(self.redis, collection_slug, gg_lots, started)
+            except Exception as e:
+                log.warning(f"сверка с updates ({display_name}): {type(e).__name__}: {e!r}")
         return deduped
 
     async def _store(self, collection_slug: str, deduped: list[NFTListing]) -> None:
