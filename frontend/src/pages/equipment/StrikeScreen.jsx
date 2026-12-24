@@ -205,7 +205,9 @@ function StrikeNew({ data, onDone }) {
   }, [collection, models, backdrops, maxTon])
 
   const pickCollection = c => { setCollection(c); setModels([]); setBackdrops([]); setFloors({ col: null, model: null, fits: null }) }
-  const fee = data.delivery_fee
+  // доставка у площадок разная — считаем по самой дорогой из выбранных
+  const chosen = allMarkets ? data.markets : markets
+  const fee = Math.max(0, ...chosen.map(m => data.fees?.[m] ?? data.delivery_fee))
   const maxNano = Math.round(maxTon * NANO)
   const total = (maxNano + fee) * qty
   const covers = maxNano > 0 ? Math.floor(data.balance / (maxNano + fee)) : 0

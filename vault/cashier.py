@@ -172,7 +172,7 @@ class Cashier:
                 free -= self.led.total()
             if free < FUND_MIN:
                 await self.alarm(f"fundlow:{name}", f"в казне нет денег довезти на кассу {name} ({short / NANO:,.2f} GRAM)", 6 * 3600)
-                return
+                continue
             amount = min(amount, free)
             to, memo = await m.deposit_target()
             seqno = await self.chain.seqno()
@@ -282,7 +282,8 @@ class Cashier:
 
         def strike_view(uid: int) -> dict:
             return {"strikes": self.led.strikes(uid), "shots": self.led.last_shots(uid), "balance": self.led.balance(uid),
-                    "delivery_fee": next(iter(self.markets.values())).delivery_fee if self.markets else 0,
+                    "delivery_fee": max((m.delivery_fee for m in self.markets.values()), default=0),
+                    "fees": {n: m.delivery_fee for n, m in self.markets.items()},
                     "markets": list(self.markets), "paused": self.halted()}
 
         async def strikes(req):
@@ -359,6 +360,14 @@ async def main() -> None:
         from strike.markets.portals import Portals
         with open(pt_key) as f:
             markets["portals"] = Portals(f.read().strip())
+    gg_key = os.getenv("GETGEMS_KEY_FILE", "/vault/getgems.key")
+    if os.path.exists(gg_key):
+        from strike.markets.getgems import GetGems
+        with open(gg_key) as f:
+            desk = Chain(f.read().strip(), os.getenv("TONCENTER_KEY"))
+        await desk.start()
+        markets["getgems"] = GetGems(desk)
+        log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""),
                 markets)
     log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
@@ -371,6 +380,11 @@ async def main() -> None:
         from strike.engine import RESOLVE_EVERY
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
         jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
+        if "getgems" in markets:
+            import net
+            from strike.getgems_feed import Feed
+            net.use_shared(r)                      # лимит GetGems общий с api и watcher
+            jobs.append(Feed(c.engine, markets["getgems"], r).loop())
     await asyncio.gather(*jobs)
 
 

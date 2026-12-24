@@ -77,6 +77,7 @@ services:
     profiles: ["vault"]
     # Strike: ключ кассы Portals — файл portals.key в той же папке (только здесь); предложения
     # лотов приходят из ленты через Redis (канал strike:offers)
+    # GetGems: файл getgems.key — фраза отдельного кошелька-кассы (vault/keygen.py), ленту кассир читает сам
     depends_on:
       - redis
     volumes:

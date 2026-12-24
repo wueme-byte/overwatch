@@ -33,6 +33,53 @@ def _total_sem() -> asyncio.Semaphore:
 LANE_MULTS = (1.03, 1.07, 1.12, 1.2, 1.3, 1.45, 1.65, 2, 2.6, 3.5, 5, 8, 15, 40)
 
 
+class ApiError(Exception):
+    """GetGems отказал: status — HTTP, code — его код ошибки (например SALE_PRICE_CHANGED)."""
+
+    def __init__(self, status: int, code: str, text: str = ""):
+        super().__init__(f"{status} {code} {text}".strip())
+        self.status, self.code = status, code
+
+
+# ── отдельные запросы для Autobuy (strike/, 24.12.2026) ──
+async def _call(method: str, path: str, **kw) -> dict:
+    await net.gg_slot()
+    async with net.session().request(method, f"{GETGEMS_API}{path}", headers=net.gg_headers(),
+                                     timeout=aiohttp.ClientTimeout(total=10), **kw) as r:
+        if r.status == 429:
+            net.gg_429()
+        try:
+            data = await r.json(content_type=None) or {}
+        except ValueError:
+            data = {}
+        if not r.ok:
+            err = (data.get("errors") or [{}])[0]
+            raise ApiError(r.status, str(err.get("errorCode") or ""), str(err.get("message") or "")[:200])
+        return data.get("response") or {}
+
+
+async def gifts_history(**params) -> tuple[list[dict], str | None]:
+    """Выставления подарков на продажу по всем коллекциям: (события, курсор)."""
+    d = await _call("GET", "/nfts/history/gifts", params={"types": "putUpForSale", **params})
+    return d.get("items") or [], d.get("cursor")
+
+
+async def updates(**params) -> tuple[list[dict], str | None]:
+    """Поток изменившихся NFT всего GetGems, с sale любого маркета: (NFT, курсор). Без after — только последний."""
+    d = await _call("GET", "/nfts/updates", params=params)
+    return d.get("items") or [], d.get("cursor")
+
+
+async def nft(address: str) -> dict:
+    """Подарок сейчас: признаки (attributes) и объявление (sale)."""
+    return await _call("GET", f"/nft/{address}")
+
+
+async def buy_tx(address: str, version: str, buyer: str) -> dict:
+    """Готовый перевод для покупки. Денег не трогает: подписать и отправить должны мы сами."""
+    return await _call("POST", f"/nfts/buy-fix-price/{address}", json={"version": version, "userAddress": buyer})
+
+
 def cursor_price(cursor: str | None) -> float | None:
     """Цена из курсора GetGems "2,9.5,41515" → 9.5 (None, если формат другой)."""
     try:

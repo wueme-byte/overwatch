@@ -48,7 +48,7 @@ def test_background_flag_goes_to_redis():
         net.gg_background.set(True)
         await net.gg_slot()
     asyncio.run(bg())
-    assert r.calls[0][4] == net.GG_BG_CAP and r.calls[0][5] == "1"
+    assert r.calls[0][5] == net.GG_BG_CAP and r.calls[0][6] == "1"
 
 
 def test_redis_down_falls_back_to_memory():

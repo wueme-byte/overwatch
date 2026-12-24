@@ -28,6 +28,9 @@ GG_WATCH_CAP = _num("GG_WATCH_CAP", 330)      # слежка останавли�
 # 21.12.2026: 250 → 300 (слежка 280 → 330): замер показал, что фон всё время упирался в 250, загрузка
 # ждала лимит минутами, люди тратили 4–37 запросов, а GetGems ни разу за час не отказал
 GG_BG_CAP = _num("GG_BG_CAP", 300)            # фон (полные загрузки, подогрев) останавливается здесь
+# 24.12.2026: пока включён Autobuy на GetGems, его ленте нужно ~75 запросов за окно — фон и слежка уступают
+GG_STRIKE_EVERY = _num("GG_STRIKE_EVERY", 4.0)     # с — опрос новых лотов для Autobuy
+GG_STRIKE_RESERVE = _num("GG_STRIKE_RESERVE", 80)  # на столько ниже потолки фона и слежки в это время
 GG_BG_PAUSE = _num("GG_BG_PAUSE", 60)         # с — после 429 фон молчит
 
 # ── Portals Partner API: бесплатный тариф — 1 запрос в секунду (fetchers/portals.py) ──
@@ -62,6 +65,7 @@ DETAILS_PER_MIN = _num("DETAILS_PER_MIN", 10)  # дозапросов новых
 COLLECTION_TIMEOUT = _num("COLLECTION_TIMEOUT", 25)  # с на одну коллекцию за проход
 WATCH_PATIENCE = _num("WATCH_PATIENCE", 2.0)  # с — слежка ждёт место в лимите GetGems не дольше, иначе без него
 TG_FRESH = _num("TG_FRESH", 300)              # с — лот маркета Telegram пишем, только если ответ свежее
+UPDATES_EVERY = _num("UPDATES_EVERY", 10)     # с — опрос потока изменений GetGems (updates.py)
 EVENTS_EVERY = _num("EVENTS_EVERY", 15)       # с — опрос ленты событий GetGems
 
 # ── сообщения (alert_send.py, watcher.py, floor_drop.py) ─────────────────────

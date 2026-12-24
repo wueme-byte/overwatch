@@ -43,13 +43,17 @@ class Strike:
             return min(self.max_price, int(floor * (100 - self.under_pct) / 100))
         return self.max_price
 
-    def fits(self, o: Offer, floor: int | None = None) -> bool:
+    def pays(self, o: Offer, floor: int | None = None) -> bool:
+        """Подходит по площадке, сроку и цене (модель и фон ещё могут быть неизвестны)."""
         if not self.active or self.left <= 0 or o.market not in self.markets:
             return False
         if self.expires and o.seen_at > self.expires:
             return False
         cap = self.cap(floor)
-        if cap is None or o.price_nano > cap:
+        return cap is not None and o.price_nano <= cap
+
+    def fits(self, o: Offer, floor: int | None = None) -> bool:
+        if not self.pays(o, floor):
             return False
         if self.models and norm(o.model) not in {norm(m) for m in self.models}:
             return False

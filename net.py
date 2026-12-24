@@ -125,6 +125,10 @@ gg_background: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_backgro
 # важнее. Ставится в начале watch_loop. Фон (gg_background) сильнее: полная загрузка из слежки — фон.
 gg_watch: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_watch", default=False)
 
+# True — запрос делает Autobuy (strike/getgems_feed.py): потолок как у людей, а фон и слежка на это время
+# ужимаются на GG_STRIKE_RESERVE (пока жив ключ GG_STRIKE_KEY, его держит лента Autobuy).
+gg_strike: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_strike", default=False)
+
 # Сколько секунд запрос готов ждать место в лимите; None — сколько угодно. Ставит слежка (watch_loop):
 # при исчерпанном лимите её проход стоял по 25 с вместе со всеми коллекциями, и с Portals тоже (23.12.2026).
 gg_patience: contextvars.ContextVar[float | None] = contextvars.ContextVar("gg_patience", default=None)
@@ -145,6 +149,7 @@ _gg_bg_pause_until = 0.0
 GG_KEY = "gg:sent"            # zset: «класс:момент:случайное» → момент запроса (time.time)
 GG_429_KEY = "gg:429"         # zset: моменты ответов 429 за последний час (экран состояния)
 GG_PAUSE_KEY = "gg:bgpause"   # есть ключ — фон молчит (ставит gg_429, живёт GG_BG_PAUSE с)
+GG_STRIKE_KEY = "gg:strike"   # есть ключ — сейчас работает лента Autobuy на GetGems
 _shared = None                # клиент Redis или None
 _shared_warned = False
 _pause_tasks: set = set()
@@ -158,6 +163,7 @@ if bg == '1' then
   local left = redis.call('PTTL', KEYS[2])
   if left > 0 then return tostring(left / 1000) end
 end
+if tonumber(ARGV[6]) > 0 and redis.call('EXISTS', KEYS[3]) == 1 then cap = cap - tonumber(ARGV[6]) end
 local n = redis.call('ZCARD', KEYS[1])
 if n < cap then
   redis.call('ZADD', KEYS[1], now, ARGV[5])
@@ -183,16 +189,16 @@ def _fallback(e: Exception) -> None:
 
 
 def _klass() -> str:
-    """Класс запроса для учёта: b — фон, w — слежка, u — люди."""
-    return "b" if gg_background.get() else "w" if gg_watch.get() else "u"
+    """Класс запроса для учёта: s — Autobuy, b — фон, w — слежка, u — люди."""
+    return "s" if gg_strike.get() else "b" if gg_background.get() else "w" if gg_watch.get() else "u"
 
 
 async def gg_usage(redis) -> dict[str, int]:
     """Сколько запросов к GetGems за окно у каждого класса (для экрана состояния)."""
     now = time.time()
     members = await redis.zrangebyscore(GG_KEY, now - GG_WINDOW, "+inf")
-    out = {"bg": 0, "watch": 0, "user": 0}
-    names = {"b": "bg", "w": "watch", "u": "user"}
+    out = {"bg": 0, "watch": 0, "user": 0, "strike": 0}
+    names = {"b": "bg", "w": "watch", "u": "user", "s": "strike"}
     for m in members:
         out[names.get(m.split(":", 1)[0], "bg")] += 1   # без класса (до 13.12) — считаем фоном
     return out
@@ -203,8 +209,9 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
     global _shared_warned
     now = time.time()
     try:
-        r = await _shared.eval(_GG_LUA, 2, GG_KEY, GG_PAUSE_KEY, now, GG_WINDOW, cap,
-                               "1" if bg else "0", f"{_klass()}:{now:.6f}:{random.random():.6f}")
+        r = await _shared.eval(_GG_LUA, 3, GG_KEY, GG_PAUSE_KEY, GG_STRIKE_KEY, now, GG_WINDOW, cap,
+                               "1" if bg else "0", f"{_klass()}:{now:.6f}:{random.random():.6f}",
+                               tuning.GG_STRIKE_RESERVE if _klass() in "bw" else 0)
     except Exception as e:
         _fallback(e)
         return None

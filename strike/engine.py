@@ -59,6 +59,16 @@ class Engine:
     def reload(self) -> None:
         self.book.load([to_strike(r) for r in self.led.strikes(active_only=True)])
 
+    def may_want(self, o: Offer) -> bool:
+        """Есть ли Strike, готовый на такую цену, — до того, как узнали модель и фон (getgems_feed)."""
+        col = o.collection.strip().lower()
+        floor = self.floor_now(col)
+        return any(s.pays(o, floor) for s in self.book.by_col.get(col, ()))
+
+    def note(self, o: Offer) -> None:
+        """Лот никому не нужен, но для «живого флора» его цена важна."""
+        self._remember(o.collection.strip().lower(), o)
+
     # ── предложение ──
     async def on_offer(self, o: Offer) -> str | None:
         """→ 'bought' / 'taken…' / None (не подошло). Возвращает итог для тестов и логов."""
@@ -161,13 +171,22 @@ class Engine:
     # ── касса площадки ──
     def need(self, market: str) -> int:
         """Сколько должно лежать у площадки под включённые Strike: по каждому человеку —
-        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса."""
-        fee = self.markets[market].delivery_fee
-        per_user: dict[int, int] = {}
-        for s in self.book.all():
-            if market in s.markets and s.left > 0:
-                per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
-        return sum(min(v, max(0, self.led.balance(uid))) for uid, v in per_user.items())
+        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса.
+
+        Одни и те же деньги на двух кассах лежать не могут: площадки получают их по порядку, и если
+        баланса не хватает на все, последним достаётся остаток (24.12.2026)."""
+        left = {s.uid: max(0, self.led.balance(s.uid)) for s in self.book.all()}
+        for name, m in self.markets.items():
+            per_user: dict[int, int] = {}
+            for s in self.book.all():
+                if name in s.markets and s.left > 0:
+                    per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + m.delivery_fee) * s.left
+            got = {uid: min(v, left[uid]) for uid, v in per_user.items()}
+            if name == market:
+                return sum(got.values())
+            for uid, v in got.items():
+                left[uid] -= v
+        return 0
 
     def floor_now(self, col: str) -> int | None:
         """Флор для правила «ниже флора»: меньшее из Redis-флора и самых дешёвых свежих лотов ленты."""

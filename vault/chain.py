@@ -149,10 +149,22 @@ class Chain:
         await self.wallet.refresh()
         return self.wallet.state_data.seqno if self.wallet.is_active else 0
 
-    async def send(self, to: str, amount: int, comment: str, seqno: int, valid_until: int) -> None:
-        """Подписать и отправить перевод. После valid_until сеть его не примет никогда —
+    async def nft_owner(self, nft: str) -> str | None:
+        """Чей подарок сейчас — прямо у его контракта (а не у индексатора, который отстаёт)."""
+        async with self._http.post(f"{API}/runGetMethod", json={"address": nft, "method": "get_nft_data", "stack": []},
+                                   timeout=aiohttp.ClientTimeout(total=10)) as r:
+            r.raise_for_status()
+            d = await r.json()
+        if d.get("exit_code") != 0:
+            raise RuntimeError(f"get_nft_data: exit {d.get('exit_code')}")
+        a = Cell.one_from_boc(base64.b64decode(d["stack"][3]["value"])).begin_parse().load_address()
+        return a.to_str() if a else None
+
+    async def send(self, to: str, amount: int, comment: str | Cell, seqno: int, valid_until: int,
+                   bounce: bool = False) -> None:
+        """Подписать и отправить перевод; comment — текст или готовое тело сообщения для контракта. После valid_until сеть его не примет никогда —
         поэтому «не дошёл и срок вышел» = деньги точно не ушли."""
-        await self.wallet.transfer(to, amount, body=comment, bounce=False,
+        await self.wallet.transfer(to, amount, body=comment, bounce=bounce,
                                    params=WalletV5Params(seqno=seqno, valid_until=valid_until))
 
     async def find_outgoing(self, to: str, amount: int, since: float) -> str | None:
