@@ -5,6 +5,8 @@
   * в событии нет модели и фона, их читаем вторым запросом — и только у лотов, подходящих по цене.
 
 Читаем курсором (after), как просит документация: minTime у GetGems — для событий старше 10 минут.
+Лоты MRKT приносит поток updates.py из api: там сразу и цена, и модель. Отсюда ему
+только знак, что они кому-то нужны (STREAM_KEY).
 Пока лента работает, она держит ключ net.GG_STRIKE_KEY — фоновые загрузки уступают ей место в лимите.
 """
 import asyncio
@@ -21,7 +23,7 @@ from config import tuning
 from fetchers import getgems as api
 from orchestrator import COLLECTIONS_CACHE_KEY
 from strike.markets.getgems import buyable
-from strike.offer import Offer
+from strike.offer import STREAM_KEY, Offer
 
 log = logging.getLogger("strike.gg_feed")
 
@@ -38,10 +40,10 @@ class Feed:
         self.seen: deque = deque(maxlen=2000)
         self._tasks: set = set()
 
-    def armed(self) -> bool:
+    def armed(self, *markets: str) -> bool:
         now = time.time()
         return not self.engine.halted() and any(
-            self.market.name in s.markets and s.active and s.left > 0 and not (s.expires and s.expires < now)
+            set(markets or (self.market.name,)) & set(s.markets) and s.active and s.left > 0 and not (s.expires and s.expires < now)
             for s in self.engine.book.all())
 
     async def names(self) -> dict[str, str]:
@@ -104,9 +106,12 @@ class Feed:
         while True:
             pause = IDLE
             try:
+                if self.armed(self.market.name, "mrkt"):
+                    await self.redis.set(net.GG_STRIKE_KEY, "1", ex=60)
+                if self.armed("mrkt"):
+                    await self.redis.set(STREAM_KEY, "1", ex=60)
                 if self.armed():
                     pause = tuning.GG_STRIKE_EVERY
-                    await self.redis.set(net.GG_STRIKE_KEY, "1", ex=60)
                     if await self.poll():
                         pause = 0.2
                 else:

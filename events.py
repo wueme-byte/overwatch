@@ -152,10 +152,12 @@ async def poll_once(redis, names: dict[str, str], seen: deque) -> int:
     return n
 
 
-async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> None:
+async def on_store(redis, name: str, lots: list[NFTListing], started: float,
+                   judge: bool = True) -> None:
     """Полная загрузка `name` закончилась (её начали в `started`, unix с): сверить с лентой.
     lots — сырой ответ GetGems (до склейки «одна карточка на подарок», 13.12.2026: со склейкой
-    лот GetGems исчезал, когда тот же подарок дешевле на другом маркете, — ложные «пропажи»)."""
+    лот GetGems исчезал, когда тот же подарок дешевле на другом маркете, — ложные «пропажи»).
+    judge=False — лоты из зеркала (mirror.py), а не из загрузки: только убрать старые события, не судить."""
     now_map = {lot.nft_address: lot.price_ton for lot in lots
                if lot.marketplace == Marketplace.GETGEMS and lot.price_ton is not None}
     gg, put, gone = GG_KEY.format(name), PUT_KEY.format(name), GONE_KEY.format(name)
@@ -174,8 +176,8 @@ async def on_store(redis, name: str, lots: list[NFTListing], started: float) -> 
     gones = {addr: int(v.partition("|")[2]) for addr, v in gones_raw.items()
              if int(v.partition("|")[2]) <= started_ms}
 
-    st = {"loads": 1}
-    if prev_raw:                               # есть база — сверяем; первая загрузка только её пишет
+    st = {"loads": 1} if judge else {}
+    if prev_raw and judge:                     # есть база — сверяем; первая загрузка только её пишет
         prev = {a: _dec(p) for a, p in prev_raw.items()}
         lead = 0.0
         for addr, price in now_map.items():

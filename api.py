@@ -94,8 +94,9 @@ async def lifespan(app: FastAPI):
     watch_task = None if settings.WATCHER_SEPARATE else asyncio.create_task(watch_loop())
     # лента событий GetGems — пока в теневом режиме: только сверка с полными загрузками (events.py)
     events_task = asyncio.create_task(events_loop(redis, catalog.collections_list)) if settings.EVENTS_SHADOW else None
-    # поток изменений GetGems — теневой режим: только сверка с полными загрузками (updates.py)
-    updates_task = asyncio.create_task(updates_loop(redis)) if settings.UPDATES_SHADOW else None
+    # поток изменений GetGems (updates.py): лоты MRKT для Autobuy, а с UPDATES_SHADOW — ещё и сверка
+    # с полными загрузками. Не нужен ни тому, ни другому — молчит
+    updates_task = asyncio.create_task(updates_loop(redis))
     # лента событий Portals (15.12.2026): продажи, снятия, новые лоты и цены — за секунды (ptfeed.py)
     pt_feed_task = asyncio.create_task(portals_feed_loop(redis, catalog.collections_list)) if portals.enabled() else None
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
@@ -115,8 +116,7 @@ async def lifespan(app: FastAPI):
         watch_task.cancel()
     if events_task:
         events_task.cancel()
-    if updates_task:
-        updates_task.cancel()
+    updates_task.cancel()
     if pt_feed_task:
         pt_feed_task.cancel()
     stats_task.cancel()

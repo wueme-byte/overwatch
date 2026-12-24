@@ -1,7 +1,5 @@
-import base64
 import os
 import time
-import zlib
 import asyncio
 import json
 from collections import OrderedDict
@@ -15,9 +13,11 @@ import ptfeed
 import net
 from jobs import start_once
 import sources
+import mirror
 import updates
 from fetchers import GetGemsClient
 from filters import backdrop_floors, model_floors
+from lotcodec import copy_text, deserialize_listing, pack_copy
 from models import NFTListing, Marketplace
 from config.settings import settings
 import logging
@@ -65,16 +65,6 @@ async def _fetch_ton_price(session: aiohttp.ClientSession) -> Decimal | None:
     except Exception as e:
         log.warning(f"Не удалось получить курс TON: {e!r} — оставляю прошлый")
         return None
-
-
-def deserialize_listing(item: dict) -> NFTListing:
-    """Восстанавливает NFTListing из JSON-кэша, приводя поля к нужным типам."""
-    item = dict(item)
-    item["price_ton"] = Decimal(item["price_ton"])
-    if item.get("price_usd") is not None:
-        item["price_usd"] = Decimal(item["price_usd"])
-    item["marketplace"] = Marketplace(item["marketplace"])
-    return NFTListing(**item)
 
 
 def usd_sort_key(listing: NFTListing, ton_price: Decimal) -> Decimal:
@@ -211,7 +201,7 @@ class NFTOrchestrator:
         pipe.get(self._stale_key(collection_slug))
         pipe.get(self.ver_key(collection_slug))
         fresh, stale, ver = await pipe.execute()
-        raw = _copy_text(stale) or _copy_text(fresh)     # 13.12: копия — в запасном ключе (_store)
+        raw = copy_text(stale) or copy_text(fresh)     # 13.12: копия — в запасном ключе (_store)
         if not raw:
             raise ValueError(f"{collection_slug}: после загрузки в Redis пусто")
         listings = [deserialize_listing(item) for item in json.loads(raw)]
@@ -290,7 +280,7 @@ class NFTOrchestrator:
         pipe.get(self._stale_key(collection_slug))
         pipe.get(key)
         stale_raw, fresh_raw = await pipe.execute()
-        raw = _copy_text(stale_raw) or _copy_text(fresh_raw)
+        raw = copy_text(stale_raw) or copy_text(fresh_raw)
         fresh = bool(fresh_alive)
         if not raw:
             return None, False
@@ -357,6 +347,17 @@ class NFTOrchestrator:
         ctx = sources.FetchCtx(gg, col_addr, col_name or "", display_name, collection_slug)
         active = [s for s in sources.SOURCES if s.enabled(ctx)]
         recent = {s.name: lots for s in active if (lots := await self._recent_answer(s, collection_slug)) is not None}
+        # зеркало (mirror.py, 24.12.2026): лоты GetGems уже есть у нас и поправлены потоком — не качаем
+        mirrored = gen = None
+        if settings.UPDATES_LIVE:
+            try:
+                mirrored = await mirror.read(self.redis, collection_slug, col_addr)
+            except Exception as e:          # зеркало не прочиталось — обычная полная загрузка
+                log.warning(f"зеркало ({display_name}): {type(e).__name__}: {e!r}")
+            if mirrored:
+                recent[sources.PRIMARY.name] = mirrored[0]
+            else:
+                gen = await mirror.begin(self.redis, collection_slug)
         active = [s for s in active if s.name not in recent]
         took: dict[str, float] = {}
 
@@ -423,7 +424,8 @@ class NFTOrchestrator:
         deduped = _one_card_per_gift(badgifts.clean(all_listings), ton_price)
         await self._store(collection_slug, deduped)
         # 21.12.2026: замер «копия упала по таймауту» — сколько ждали очередь и сколько грузился каждый маркет
-        log.info("load %s: queue %.0fs, total %.0fs, %s, lots %d, bg=%s", display_name,
+        log.info("load %s: %squeue %.0fs, total %.0fs, %s, lots %d, bg=%s", display_name,
+                 "mirror, " if mirrored else "",
                  self._queued.pop(collection_slug, 0.0),
                  time.monotonic() - t_start, " ".join(f"{k}={v:.0f}s" for k, v in sorted(took.items())),
                  len(deduped), bool(net.gg_background.get()))
@@ -432,14 +434,20 @@ class NFTOrchestrator:
                 await ptfeed.remember_addresses(self.redis, collection_slug, deduped, pt_addrs)
             except Exception as e:          # не запомнили — в следующий раз; загрузку не роняет
                 log.warning(f"адреса Portals ({display_name}): {type(e).__name__}: {e!r}")
+        if gen and ctx.complete and not isinstance(gg_lots, Exception):
+            try:
+                await mirror.save(self.redis, collection_slug, gen, gg_lots, started)
+            except Exception as e:          # не сохранили — следующая загрузка снова полная
+                log.warning(f"зеркало ({display_name}): {type(e).__name__}: {e!r}")
         if settings.EVENTS_SHADOW and not isinstance(gg_lots, Exception):
             try:
                 # сверяем с СЫРЫМ ответом GetGems: в deduped у подарка одна карточка (самая
                 # дешёвая по маркетам), и лот GetGems «пропадал», когда тот же подарок дешевле на MRKT
-                await events.on_store(self.redis, collection_slug, gg_lots, started)
+                await events.on_store(self.redis, collection_slug, gg_lots, mirrored[1] if mirrored else started,
+                                      judge=not mirrored)
             except Exception as e:      # сверка — только статистика, загрузку не роняет
                 log.warning(f"сверка с лентой ({display_name}): {type(e).__name__}: {e!r}")
-        if settings.UPDATES_SHADOW and not isinstance(gg_lots, Exception):
+        if settings.UPDATES_SHADOW and not mirrored and not isinstance(gg_lots, Exception):
             try:
                 await updates.on_store(self.redis, collection_slug, gg_lots, started)
             except Exception as e:
@@ -455,7 +463,7 @@ class NFTOrchestrator:
         # свежий ключ — только метка «копия моложе CACHE_TTL». Раньше одна и та же копия лежала
         # дважды, и копии занимали 116 из 200 МБ Redis.
         pipe.setex(self._cache_key(collection_slug), CACHE_TTL, "1")
-        pipe.setex(self._stale_key(collection_slug), STALE_TTL, _pack_copy(payload))
+        pipe.setex(self._stale_key(collection_slug), STALE_TTL, pack_copy(payload))
         pipe.setex(self.ver_key(collection_slug), STALE_TTL, ver)
         for key_fmt, compute in ((BACKDROP_FLOOR_KEY, backdrop_floors), (MODEL_FLOOR_KEY, model_floors)):
             k, fl = key_fmt.format(collection_slug), compute(deduped)
@@ -470,22 +478,6 @@ class NFTOrchestrator:
         # разбиралась из Redis (15 МБ, ~0.3 с) на каждый запрос (аудит, шаг 6, 09.12.2026).
         if collection_slug in self._mem:
             self._mem_put(collection_slug, ver, [deserialize_listing(i) for i in json.loads(payload)])
-
-
-COPY_MARK = "z1:"      # сжатая копия: «z1:» + base64(zlib(JSON)); клиент Redis работает с текстом
-
-
-def _pack_copy(payload: str) -> str:
-    return COPY_MARK + base64.b64encode(zlib.compress(payload.encode(), 6)).decode()
-
-
-def _copy_text(raw: str | None) -> str | None:
-    """JSON копии: сжатой (_pack_copy) или старого вида (JSON как есть); метка «1» и пусто — None."""
-    if not raw or raw == "1":
-        return None
-    if raw.startswith(COPY_MARK):
-        return zlib.decompress(base64.b64decode(raw[len(COPY_MARK):])).decode()
-    return raw
 
 
 def _enrich_fragment(gg_lots: list[NFTListing], frag_lots: list[NFTListing]) -> list[NFTListing]:

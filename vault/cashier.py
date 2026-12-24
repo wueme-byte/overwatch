@@ -146,6 +146,10 @@ class Cashier:
         raw = self.led.get_state("fund")
         return json.loads(raw) if raw else None
 
+    def desks(self) -> dict:
+        """Кассы площадок, каждая один раз: MRKT покупает с кассы GetGems, её деньги дважды не считаем."""
+        return {n: m for n, m in self.markets.items() if not getattr(m, "desk", "")}
+
     def transit(self) -> int:
         """Довоз, отправленный из казны, который площадка, возможно, ещё не зачислила."""
         f = self._fund_state()
@@ -158,7 +162,7 @@ class Cashier:
     async def fund(self) -> None:
         if not self.engine:
             return
-        for name, m in self.markets.items():
+        for name, m in self.desks().items():
             need = self.engine.need(name)
             have = await m.balance() + self.transit()
             short = need + m.keep - have
@@ -207,7 +211,7 @@ class Cashier:
     async def check(self) -> None:
         """Казна + кассы площадок + довоз в пути ≥ сколько должны людям. Нет — стоп всего."""
         have = await self.chain.balance() + self.transit()
-        for m in self.markets.values():
+        for m in self.desks().values():
             have += await m.funds()
         owe = self.led.total()
         if have + NANO // 100 < owe:
@@ -362,11 +366,21 @@ async def main() -> None:
             markets["portals"] = Portals(f.read().strip())
     gg_key = os.getenv("GETGEMS_KEY_FILE", "/vault/getgems.key")
     if os.path.exists(gg_key):
+        import net
+        from strike import courier
         from strike.markets.getgems import GetGems
+        from strike.markets.mrkt import Mrkt
+        # все запросы кассира к GetGems — покупки Autobuy: выше фона и слежки, место в лимите долго не ждём
+        net.gg_strike.set(True)
+        net.gg_patience.set(5)
         with open(gg_key) as f:
             desk = Chain(f.read().strip(), os.getenv("TONCENTER_KEY"))
         await desk.start()
         markets["getgems"] = GetGems(desk)
+        if courier.ready():                          # без курьера отдать подарок с MRKT некому — не покупаем
+            hand = courier.Courier()
+            await hand.start()
+            markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, os.getenv("BOT_TOKEN", ""), int(os.getenv("ADMIN_CHAT_ID") or 0), os.getenv("VAULT_SECRET", ""),
                 markets)
@@ -381,7 +395,6 @@ async def main() -> None:
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
         jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
         if "getgems" in markets:
-            import net
             from strike.getgems_feed import Feed
             net.use_shared(r)                      # лимит GetGems общий с api и watcher
             jobs.append(Feed(c.engine, markets["getgems"], r).loop())

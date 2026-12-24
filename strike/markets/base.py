@@ -1,6 +1,6 @@
 """Площадка для Strike — что умеет любой модуль покупки (21.12.2026).
 
-Portals — strike/markets/portals.py. MRKT и Telegram добавляются так же: класс с этими
+Portals — portals.py, GetGems — getgems.py, MRKT (через GetGems) — mrkt.py. Telegram добавляется так же: класс с этими
 методами + регистрация в MARKETS кассира. Остальное (книга, резерв денег, учёт выстрелов,
 доставка, касса) от площадки не зависит.
 """
@@ -22,20 +22,28 @@ class Delivery:
     ref: str = ""             # номер вывода у площадки
     onchain: bool = False     # ушёл на TON-кошелёк, а не в Telegram
     hold_until: str = ""      # площадка придержала (новый получатель) — до этого времени
-    reason: str = ""          # NO_WALLET — подарок в блокчейне, а кошелёк не подключён: ждём его
+    reason: str = ""          # из WAITING — это не сбой: engine.resolve попробует ещё
+    note: str = ""            # что написать человеку вместо обычного текста
+    ask: str = ""             # что нужно сделать владельцу Overwatch, чтобы доставка пошла дальше
 
 
-NO_WALLET = "no_wallet"
+NO_WALLET = "no_wallet"      # подарок отдают на кошелёк, а он не подключён
+NOT_HERE = "not_here"        # куплен, но ещё не пришёл на аккаунт курьера (strike/courier.py)
+NO_CHAT = "no_chat"          # человек ни разу не писал курьеру — Telegram не даст отправить
+TROUBLE = "trouble"          # Telegram не ответил, кончились Stars и т. п. — подарок цел, пробуем дальше
+WAITING = (NO_WALLET, NOT_HERE, NO_CHAT, TROUBLE)
 
 
 class Market:
     name = "base"
     delivery_fee: int = 0     # нано-GRAM: доставка подарка в Telegram (платит покупатель)
+    desk: str = ""            # у чьей кассы берёт деньги; пусто — у своей (mrkt покупает с кассы getgems)
+    give_up: int = 120        # с — столько площадка не показывает покупку → её точно не было, деньги назад
     keep: int = 0             # нано-GRAM: столько всегда должно лежать на кассе сверх денег под покупки
 
     async def buy(self, lot_id: str, price: str) -> Fill: ...
     async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)
-    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None) -> Delivery: ...
+    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery: ...
     async def balance(self) -> int: ...                       # свободные деньги на кассе площадки
     async def funds(self) -> int: ...                         # все деньги на кассе, с замороженными (сверка)
     async def refresh_config(self) -> None: ...               # комиссии площадки — при старте и раз в час

@@ -46,6 +46,7 @@ class FetchCtx:
     col_name: str          # "" — имя не определено
     display_name: str
     slug: str
+    complete: bool = True  # False — часть лотов GetGems не загрузилась (двойник)
 
 
 class ListingSource:
@@ -86,7 +87,7 @@ class GetGemsSource(ListingSource):
             twins = await gg.twin_addresses(ctx.col_addr)
         except Exception as e:
             log.warning(f"Не удалось получить двойников {ctx.col_addr[:10]}...: {e}")
-            twins = []
+            twins, ctx.complete = [], False
         results = await asyncio.gather(
             gg.get_listings(ctx.col_addr, ctx.display_name),
             *(gg.get_listings(t, ctx.display_name, report_address=ctx.col_addr) for t in twins),
@@ -97,6 +98,7 @@ class GetGemsSource(ListingSource):
         listings = list(results[0])
         for twin, res in zip(twins, results[1:], strict=True):
             if isinstance(res, Exception):
+                ctx.complete = False
                 log.warning(f"Двойник {twin[:10]}... не загрузился: {res}")
             else:
                 log.debug(f"Двойник {twin[:10]}...: +{len(res)} лотов")

@@ -22,7 +22,7 @@ import logging
 import time
 
 from strike.book import Book, Strike
-from strike.markets.base import NO_WALLET, Market
+from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Market
 from strike.offer import Offer
 from vault.ledger import Ledger, NotEnough, NANO
 
@@ -30,7 +30,11 @@ log = logging.getLogger("strike.engine")
 
 SEEN_TTL = 120          # с — тот же лот по той же цене не стреляем повторно
 RESOLVE_EVERY = 15      # с — как часто разбираем покупки без итога
-GIVE_UP_S = 120         # с — столько площадка не показывает покупку → её точно не было, деньги назад
+HOLDUPS = {             # чего ждёт доставка — для человека
+    NO_WALLET: "To get it, connect your TON wallet in Vault — we'll send the gift there",
+    NOT_HERE: "On its way to your Telegram",
+    TROUBLE: "On its way to your Telegram",
+}
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
@@ -127,20 +131,25 @@ class Engine:
         return "bought"
 
     async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, gift: str, price: int, fee: int,
-                       left: str = "", about: str = "") -> None:
-        """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку."""
-        d = await m.deliver(gift_id, uid, self.led.account(uid)["wallet"])
+                       left: str = "", about: str = "", waited: str = "") -> None:
+        """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку.
+        waited — чего доставка ждала в прошлый раз: об одном и том же дважды не пишем."""
+        d = await m.deliver(gift_id, uid, self.led.account(uid)["wallet"], gift=gift)
         paid = f"⚡ AUTOBUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
-        if d.reason == NO_WALLET:
-            self.led.mark(entry, "done", waiting=NO_WALLET)      # delivered нет — resolve отправит, когда подключит
-            await self.tell(uid, paid + "This gift is an on-chain NFT — connect your TON wallet in Vault and we'll send it there")
+        if d.reason in WAITING:
+            self.led.mark(entry, "done", waiting=d.reason)       # delivered нет — resolve попробует ещё
+            text = d.note or HOLDUPS[d.reason]
+            if d.reason != waited and text != HOLDUPS.get(waited):
+                await self.tell(uid, paid + text)
+            if d.ask:
+                await self.alarm(f"wait:{entry}", d.ask, 6 * 3600)
             return
         self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason,
                       onchain=d.onchain, waiting="")
         if not d.ok:
             await self.alarm(f"deliver:{entry}", f"куплен {gift}, но не доставлен человеку {uid}: {d.reason}", 0)
         where = "wallet" if d.onchain else "Telegram"
-        await self.tell(uid, paid + (f"On its way to your {where}" if d.ok else "Delivery is being sorted out"))
+        await self.tell(uid, paid + ((d.note or f"On its way to your {where}") if d.ok else "Delivery is being sorted out"))
 
     # ── покупки без итога ──
     async def resolve(self) -> None:
@@ -154,7 +163,7 @@ class Engine:
                 continue                               # кошелёк всё ещё не подключён
             if e["status"] == "pending":
                 ok = await m.bought(lot, e["created"])
-                if not ok and time.time() - e["created"] < GIVE_UP_S:
+                if not ok and time.time() - e["created"] < m.give_up:
                     continue                           # ещё может появиться — деньги пока отложены
                 self.led.settle_buy(e["id"], ok, gift_id=lot, reason="" if ok else "not bought")
                 shot = self.led.open_shot(x["strike"], lot)
@@ -165,22 +174,28 @@ class Engine:
                 if not ok:
                     self._open.discard(lot)
                     continue
-            await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, x["gift"], x["price"], x["fee"])
+            await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, x["gift"], x["price"], x["fee"],
+                                waited=x.get("waiting") or "")
             self._open.discard(lot)
 
     # ── касса площадки ──
     def need(self, market: str) -> int:
-        """Сколько должно лежать у площадки под включённые Strike: по каждому человеку —
-        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса.
+        """Сколько должно лежать на кассе площадки под включённые Strike: по каждому человеку —
+        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса. Касса на две площадки
+        (GetGems и MRKT) считает Strike один раз, даже если в нём выбраны обе.
 
         Одни и те же деньги на двух кассах лежать не могут: площадки получают их по порядку, и если
         баланса не хватает на все, последним достаётся остаток (24.12.2026)."""
         left = {s.uid: max(0, self.led.balance(s.uid)) for s in self.book.all()}
+        desks: dict[str, set[str]] = {}
         for name, m in self.markets.items():
+            desks.setdefault(getattr(m, "desk", "") or name, set()).add(name)
+        for name, group in desks.items():
+            fee = max(self.markets[n].delivery_fee for n in group)
             per_user: dict[int, int] = {}
             for s in self.book.all():
-                if name in s.markets and s.left > 0:
-                    per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + m.delivery_fee) * s.left
+                if group & set(s.markets) and s.left > 0:
+                    per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
             got = {uid: min(v, left[uid]) for uid, v in per_user.items()}
             if name == market:
                 return sum(got.values())

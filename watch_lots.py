@@ -17,10 +17,12 @@ import aiohttp
 import apilink
 import badgifts
 import events
+import mirror
 import net
 import ptfeed
 import refresh
 import sales
+import sources
 from common import orchestrator, redis
 from config.settings import settings
 from fetchers import portals
@@ -36,9 +38,11 @@ log = logging.getLogger("Watch")
 
 FAST_EVERY = tuning.FAST_EVERY   # с — коллекция, за которой следит быстрый инструмент (шаг 12)   # с; здесь — защита первой страницы от двойного запроса подряд
 _fp_last: dict[str, float] = {}      # коллекция → когда брали её первую страницу
+_fp_at: dict[str, float] = {}        # коллекция → когда первая страница ответила (unix с)
 _fp_lots: dict[str, list] = {}       # коллекция → лоты с первой страницы (до следующего раза)
 DETAILS_PER_MIN = tuning.DETAILS_PER_MIN   # новых лотов из ленты дозапрашиваем (/nft: модель, фон, картинка) в минуту
 DETAILS_MAX = 3000                   # их помним (адрес → лот без цены; цену даёт событие)
+PAGE_FIRST = "up:pagefirst"          # hash «маркет|адрес|цена» → когда: страница опередила поток
 _details_at: list[float] = []
 _details: OrderedDict[str, NFTListing | None] = OrderedDict()
 
@@ -59,7 +63,7 @@ async def _first_page(name: str, col_addr: str) -> list[NFTListing]:
         log.warning(f"первая страница {name}: {type(e).__name__}: {e!r}")
         return _fp_lots.get(name, [])
     lots = gg.parse(items, name, col_addr)
-    _fp_lots[name] = lots
+    _fp_lots[name], _fp_at[name] = lots, time.time()
     return lots
 
 
@@ -76,24 +80,90 @@ async def _lots(name: str, fresh_page: bool = True) -> list[NFTListing]:
     _sizes[name] = sum(1 for lot in full if lot.marketplace.value in GG_SIDE)
     col_addr = full[0].collection_address if full else ""
     by_addr = {lot.nft_address: lot for lot in full}
+    pt_on = portals.enabled()
+    fresh = False                        # поток свежий — первая страница только для страховки
+    told: dict[str, float] = {}          # что уже сказал поток updates: адрес → когда
+    if col_addr and settings.UPDATES_LIVE:
+        try:
+            told, fresh = await _apply_stream(name, col_addr, by_addr, pt_on)
+        except Exception as e:                       # поток — только ускорение
+            log.warning(f"поток {name}: {type(e).__name__}: {e!r}")
     if col_addr and settings.EVENTS_LIVE:
         try:
-            await _apply_events(name, col_addr, by_addr)
+            await _apply_events(name, col_addr, by_addr, told)
         except Exception as e:                       # лента — только ускорение: без неё как раньше
             log.warning(f"лента {name}: {type(e).__name__}: {e!r}")
-    pt_on = portals.enabled()
     if pt_on:
         try:
             await _apply_portals(name, by_addr)
         except Exception as e:                       # лента Portals — только ускорение
             log.warning(f"лента Portals {name}: {type(e).__name__}: {e!r}")
-    if col_addr:
+    if col_addr and fresh:
+        await _backup_page(name, col_addr, by_addr, told, fresh_page, pt_on)
+    elif col_addr:
         for lot in (await _first_page(name, col_addr) if fresh_page else _fp_lots.get(name, [])):
             if pt_on and lot.marketplace is Marketplace.PORTALS:
                 continue                              # Portals свой (копия + лента) свежее зеркала GetGems
             by_addr[lot.nft_address] = lot            # цена с первой страницы свежее
     hidden = await hidden_set(redis)
     return [lot for lot in badgifts.clean(list(by_addr.values())) if not (hidden and is_hidden(lot, hidden))]
+
+
+async def _backup_page(name: str, col_addr: str, by_addr: dict[str, NFTListing], told: dict[str, float],
+                       fresh_page: bool, pt_on: bool) -> None:
+    """Страховка по скорости (24.12.2026): поток иногда опаздывает на минуты, поэтому раз в FP_BACKUP
+    смотрим и первую страницу. Берём с неё только то, чего поток ещё не сказал; страница бывает из кэша
+    GetGems, и о недавно изменившемся подарке верим потоку. PAGE_FIRST копит лоты, которые страница
+    показала раньше потока: пусто — страховка не нужна (увеличить FP_BACKUP)."""
+    if fresh_page and time.monotonic() - _fp_last.get(name, -1e9) >= tuning.FP_BACKUP - 1:
+        await _first_page(name, col_addr)
+    at = _fp_at.get(name, 0)
+    if time.time() - at > mirror.GRACE:
+        return
+    for lot in _fp_lots.get(name, []):
+        cur = by_addr.get(lot.nft_address)
+        if (pt_on and lot.marketplace is Marketplace.PORTALS) or told.get(lot.nft_address, 0) > at - mirror.GRACE:
+            continue
+        if cur is not None and (cur.marketplace, cur.currency, cur.price_ton) == (
+                lot.marketplace, lot.currency, lot.price_ton):
+            continue
+        by_addr[lot.nft_address] = lot
+        if not any(x.name == lot.name and x is not lot for x in by_addr.values()):    # не вторая карточка того же подарка
+            key = f"{lot.marketplace.value}|{lot.nft_address}|{lot.price_nano}"
+            await redis.hset(PAGE_FIRST, mapping={key: f"{at:.0f}"})
+            await redis.expire(PAGE_FIRST, 7 * 86400)
+
+
+async def _apply_stream(name: str, col_addr: str, by_addr: dict[str, NFTListing],
+                        pt_on: bool) -> tuple[dict[str, float], bool]:
+    """Поток updates поверх копии (mirror.py): все лоты GetGems и MRKT, на любой цене. Лоты Portals —
+    только если своей ленты Portals нет. → (адрес → когда узнали, поток сейчас свежий)."""
+    new, fresh = await mirror.changes(redis, name, col_addr)
+    by_name = {lot.name: addr for addr, lot in by_addr.items() if "#" in (lot.name or "")}
+    ours = {Marketplace.GETGEMS, Marketplace.MRKT} | (set() if pt_on else {Marketplace.PORTALS})
+    rank = sources.priority_of
+    for addr, (_, lot) in new.items():
+        cur = by_addr.get(addr)
+        if lot is None or lot.marketplace not in ours:       # не продаётся или ушёл на Portals
+            if cur is not None and cur.marketplace in ours:
+                del by_addr[addr]
+                by_name.pop(cur.name, None)
+            continue
+        if cur is not None and (cur.marketplace, cur.currency, cur.price_nano) == (
+                lot.marketplace, lot.currency, lot.price_nano):
+            continue
+        other = by_addr.get(by_name.get(lot.name, addr))
+        if other is not None and (other.marketplace not in ours or other.nft_address != addr):
+            # тот же подарок есть и на другом маркете: одна карточка, как в копии (_one_card_per_gift)
+            a, b = rank(lot.marketplace), rank(other.marketplace)
+            if b < a or (a == b and other.currency == lot.currency and other.price_ton <= lot.price_ton):
+                if cur is not None and cur is not other and cur.marketplace in ours:
+                    del by_addr[addr]
+                continue
+            del by_addr[other.nft_address]
+        by_addr[addr] = lot
+        by_name[lot.name] = addr
+    return {addr: at for addr, (at, _) in new.items()}, fresh
 
 
 def _details_slot(now: float) -> bool:
@@ -132,12 +202,17 @@ async def _lot_details(addr: str, name: str, col_addr: str) -> NFTListing | None
     return lot
 
 
-async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]) -> None:
+async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing],
+                        told: dict[str, float] | None = None) -> None:
     """Лента событий поверх копии (шаг 3): то, что случилось после начала её последней загрузки.
     Снятие / продажа / сжигание — лот убираем; выставление и новая цена — лот GetGems по цене
     из ленты. Ошибётся лента (0.3 %) — лот GetGems перед сообщением всё равно проверяется (_verify),
-    а следующая полная загрузка всё выправит."""
+    а следующая полная загрузка всё выправит.
+    told — что об этих подарках сказал поток updates: намного позже события — верим потоку."""
     puts, gones = await events.pending(redis, name)
+    if told:
+        puts, gones = ({a: v for a, v in d.items() if told.get(a, 0) < v[1] / 1000 + mirror.SETTLE}
+                       for d in (puts, gones))
     for addr, (kind, ts) in gones.items():
         lot = by_addr.get(addr)
         if lot and kind == "sold" and lot.currency == "TON":

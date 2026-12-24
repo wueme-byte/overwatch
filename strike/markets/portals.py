@@ -127,7 +127,7 @@ class Portals(Market):
         return False
 
     # ── доставка в Telegram ──
-    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None) -> Delivery:
+    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery:
         """Обычный подарок уходит в Telegram; выпущенный в блокчейне (NFT) Portals шлёт только на
         TON-адрес — wallet, кошелёк человека из Vault (первая живая покупка 23.12.2026)."""
         body = {"gift_ids": [gift_id], "recipient_id": int(tg_user_id)}

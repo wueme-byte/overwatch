@@ -1,0 +1,76 @@
+{
+ "mrkt": {
+  "lot": "EQf_tg_gift_______________________8qtF4fAADo5Vob",
+  "sale": {
+   "type": "ExternalSale",
+   "fullPrice": "9742200000",
+   "currency": "TON",
+   "link": "https://t.me/mrkt/app?startapp=e0432526-b8d4-4916-89dd-45e65b830d44",
+   "marketplaceFeePercent": 0.02,
+   "version": "1d89c2ffcf664000,s:49oc3eo:TON,m:ac3bc289bf593dc2"
+  },
+  "tx": {
+   "uuid": "d1153032-a1dc-4b4c-b468-83016716f4e7",
+   "from": null,
+   "timeout": "2026-12-24T14:49:18.428Z",
+   "list": [
+    {
+     "to": "EQB8YhiLzeeGtlF0Xf0bpQUThjzdZlSW9JQYBfkRDXnC6oIm",
+     "amount": "9742200000",
+     "payload": "te6cckEBAQEADgAAGLfjCj52pIbumrzu91GcPgM=",
+     "stateInit": "te6cckECDQEAAnEAAgE0AQoBFP8A9KQT9LzyyAsCAgEgAwcCAUgEBgHi0DPQ0wP6SDABcrDAAI4RbCHIz4UI+lJwzwtuyYBC+wDgItcsJb8YUfSOMjPtRNDTAfoAMfpQMdMfMdM/MdTRAfLRk/gjBNcLP8jPhYBQBPoCEvpUE8sfyz/Mye1U4GwS1ywhNuiI7OMCW4QPAccA8vQFAFAy7UTQ10zQ0/8x+kgx+kjTPzHUMdEBgQ+/AscF8vTXTNDTB9dMAfsAAI2h9JvaiaGmA/QB9KGmP6Z/qaLaQ/BVkZ8IECf0qOGeFr+ZkgORnwmhmZnyLZGfFACBl/+eofBRjgvlwNGhp//0kfSRpn+powL08u1E0NMB+gD6UNMf0z/U0SDQ0//6SDH6SDHTP9TRCYMI1xgg0wHTH9M/0//4I1AEu/LhNgGBDB4Huhby9IEMHQ35ABW6HPL0gQwfCsABGvL0gQwgKsACkX+VKsADwwDi8vQIyM75FlCC+RDyoybAAuMCNQXAA+MCXwUICQBMNvgAyM+GgFAE+gIS+lTLH8s/EszJ7VSTINdKmNMH1AJysfsA6DAAUPgAyM+HgFAD+gJSEPpUEssfE8s/zMntVMjPhQj6UnDPC27JgQCC+wABGgAAAAAAAAAAAAAAAAALAdVQILA6cF8ZE7HQ6cGeFXGz59RIqQlPoWLKG+PCtJj9VYAccNZa+K8AO7bpJYnEMsUClxg6S6sCu2uIL1Sxcssi6dABYTuYbLf8INxFtD8tQeNk5ZLy+nAX9ahQbG/yl1qQ+GIAAAaKohjj7gwAOyq0Xh8AAOjl4EMlJrjUSRaJ3UXmW4MNRFAinbuECAh1+XQ=",
+     "check": "MrktPurchase",
+     "context": [
+      {
+       "key": "queryId",
+       "value": "8549106352012455671"
+      },
+      {
+       "key": "nft",
+       "value": "EQf_tg_gift_______________________8qtF4fAADo5Vob"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "getgems": {
+  "lot": "EQf_tg_gift_______________________8qtF4fAAIQF2FO",
+  "sale": {
+   "type": "FixPriceSale",
+   "fullPrice": "9299999999",
+   "marketplaceFee": "185999999",
+   "royaltyAmount": "0",
+   "currency": "TON",
+   "royaltyAddress": "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c",
+   "marketplaceFeeAddress": "EQC-56PXuMBvlVIDLDiApWp0twKtiyJPQr-xrBwzvXGQgPYM",
+   "version": "1d89c0883b4d5000,s:49sz9xb:TON,m:dfbf229bf98a76f7",
+   "contractType": "offchain",
+   "contractAddress": null
+  },
+  "tx": {
+   "uuid": "09299df5-6c95-421e-b7e0-ae76c62aa8df",
+   "from": null,
+   "timeout": "2026-12-24T14:49:18.535Z",
+   "list": [
+    {
+     "to": "EQDDZVBhrpQ4Y4bgAptV6g9HBjhkSbl_kPbC5d8cH499416s",
+     "amount": "9299999999",
+     "payload": "te6cckEBAQEADgAAGLfjCj52pIbuTMiJJ3MGZjY=",
+     "stateInit": "te6cckECEQEAAmsAAgE0AQ8BFP8A9KQT9LzyyAsCAgEgAwsCAUgECgICzQUJAgEgBggDzUM9DTAyFxsJJfBOD6QDABcrDAAI4VbCFwgBDIywVYzxYh+gLLasmAQvsA4ALTH9M/IoIQt+MKPrqPGzAx2zz4QcMA8tGTcfhhAvhj+GL4I/hk+GXbPOAxMoIQJt0RHbrjAluED/LwgMDgcBPNs8+EbwBBAkXwQCgQ+/A8cFEvL01DDQ0wfUMAH7AAwAI0BcjLAVAE+gJYzxbLH8s/zMmAAZ1oaf/pn/0gfSBpn5hAGDoRIPtnjgpgEWBKYj8I3gBfBURZGWA+gB6AGWAZPyAODpkZYFlA+X/5Oh8FADjgvlwNHwjeAJ8IPwhfCH8InwiqqJDAPm8ts8+EbwBGwhA4MI1xgg0j/TAdMf0z/4I1ADu7OT8sE23gOBDB0Huhby9AGBDB4Huhby9IEMH/hBwAHy9IEMICXAAibAA7Hy9PkBQBP5EPKjIcACjpcx+ABy+GHbPJMg10qY0wfUAnKx+wDoMOAwwAPjAgwODQBA7UTQ0wEB+GH6AAH4YvpAAfhj0x8B+GTTPwH4ZdQw+GYBOPgAc/hh2zxwgBDIywX4Q88WIfoCy2rJgQCC+wAOACD4QfhC+EP4RPhF+EbwAu1UARoAAAAAAAAAAAAAAAAAEADlUCCwOnBfGROx0OnBnhVxs+fUSKkJT6FiyhvjwrSY/VUqtF4fAAIQF4ALCdzDZb/hBuItoflqDxsnLJeX04C/rUKDY3+UutSHwxADYScI1plIdlNMUm/2BCVlxtZEE7wON5AbAr+0pkNqp+wAQAaKmsazCs+XXiQ=",
+     "check": "OffchainFixPriceSale",
+     "context": [
+      {
+       "key": "queryId",
+       "value": "8549106350704593191"
+      },
+      {
+       "key": "nft",
+       "value": "EQf_tg_gift_______________________8qtF4fAAIQF2FO"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

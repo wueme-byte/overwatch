@@ -17,6 +17,7 @@ import aiohttp
 from nacl.signing import SigningKey
 from pytoniq_core import Address, Cell, begin_cell
 from pytoniq_core.crypto.keys import mnemonic_is_valid
+from pytoniq_core.tlb.account import StateInit
 from tonutils.clients.http.clients.toncenter import ToncenterClient
 from tonutils.contracts.wallet.versions.v5 import WalletV5R1, WalletV5Params
 from tonutils.types import NetworkGlobalID, PrivateKey
@@ -161,10 +162,10 @@ class Chain:
         return a.to_str() if a else None
 
     async def send(self, to: str, amount: int, comment: str | Cell, seqno: int, valid_until: int,
-                   bounce: bool = False) -> None:
-        """Подписать и отправить перевод; comment — текст или готовое тело сообщения для контракта. После valid_until сеть его не примет никогда —
-        поэтому «не дошёл и срок вышел» = деньги точно не ушли."""
-        await self.wallet.transfer(to, amount, body=comment, bounce=bounce,
+                   bounce: bool = False, state_init: StateInit | None = None) -> None:
+        """Подписать и отправить перевод; comment — текст или готовое тело сообщения для контракта,
+        state_init — контракт, который этот перевод создаёт. После valid_until сеть его не примет никогда — поэтому «не дошёл и срок вышел» = деньги точно не ушли."""
+        await self.wallet.transfer(to, amount, body=comment, bounce=bounce, state_init=state_init,
                                    params=WalletV5Params(seqno=seqno, valid_until=valid_until))
 
     async def find_outgoing(self, to: str, amount: int, since: float) -> str | None:

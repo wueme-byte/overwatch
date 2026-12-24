@@ -80,6 +80,19 @@ async def buy_tx(address: str, version: str, buyer: str) -> dict:
     return await _call("POST", f"/nfts/buy-fix-price/{address}", json={"version": version, "userAddress": buyer})
 
 
+async def tx_status(tx: dict) -> str:
+    """Чем кончилась покупка по переводу из buy_tx: NotReady, Ready (подарок наш) или Failed (опередили)."""
+    m = tx["list"][0]
+    d = await _call("POST", "/check-tx-status", json={"uuid": tx["uuid"], **{k: m[k] for k in (
+        "to", "amount", "check", "context")}})
+    return d.get("state") or "NotReady"
+
+
+async def move_to_tg(address: str, owner: str) -> dict:
+    """Готовый перевод, который выводит подарок с релеера GetGems в Telegram; подписать должен владелец подарка."""
+    return await _call("POST", "/gifts/offchain/move-to-tg", json={"nftAddress": address, "userAddress": owner})
+
+
 def cursor_price(cursor: str | None) -> float | None:
     """Цена из курсора GetGems "2,9.5,41515" → 9.5 (None, если формат другой)."""
     try:
@@ -127,6 +140,13 @@ def marketplace_of(link: str) -> Marketplace | None:
         return None
     bot = u.path.lstrip("/").split("/", 1)[0].lower()
     return _EXTERNAL_MARKETS.get(bot)
+
+
+def is_mrkt_sale(sale: dict | None) -> bool:
+    """Лот MRKT, который GetGems продаёт через API (есть version). У лотов Portals её нет."""
+    s = sale or {}
+    return bool(s.get("type") == "ExternalSale" and s.get("version") and s.get("currency") == "TON"
+                and int(s.get("fullPrice") or 0) > 0 and marketplace_of(s.get("link") or "") is Marketplace.MRKT)
 
 
 # ── Коллекции-двойники ─────────────────────────────────────────────────────────

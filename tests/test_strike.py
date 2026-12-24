@@ -47,7 +47,7 @@ class FakeMarket(Market):
     async def bought(self, lot_id, since):
         return self.really
 
-    async def deliver(self, gift_id, uid, wallet=None):
+    async def deliver(self, gift_id, uid, wallet=None, gift=""):
         if self.onchain and not wallet:
             return Delivery(False, reason="no_wallet")
         self.delivered.append((gift_id, uid))

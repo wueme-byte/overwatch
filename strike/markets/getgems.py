@@ -8,7 +8,7 @@
 Перехватили — контракт возвращает деньги (bounce), теряем только комиссию сети (меньше 0.01 GRAM).
 
 Берём только contractType «sale-contract». Подарки вне блокчейна («offchain», MRKT) GetGems тоже продаёт
-через API, но методы, чтобы отдать такой подарок человеку, закрыты — см. заметки от 24.12.2026.
+через API; лоты MRKT покупает strike/markets/mrkt.py — та же касса, но другой перевод и доставка.
 """
 import asyncio
 import base64
@@ -80,17 +80,20 @@ class GetGems(Market):
         self._quotes = {k: v for k, v in self._quotes.items() if now - v[0] < QUOTE_TTL}
         self._quotes[lot_id] = (now, sale)
 
+    def sells(self, sale: dict) -> bool:
+        return buyable(sale)
+
     async def _sale(self, lot_id: str) -> dict:
         at, sale = self._quotes.pop(lot_id, (0, {}))
         return sale if time.time() - at < QUOTE_TTL else (await api.nft(lot_id)).get("sale") or {}
 
-    async def _send(self, to: str, amount: int, body: Cell, seqno: int) -> bool:
+    async def _send(self, to: str, amount: int, body: Cell, seqno: int, **kw) -> bool:
         """Отправить и дождаться сети (вызывать под self._one). True — прошёл, False — точно не пройдёт уже
         никогда, Unknown — сеть не ответила."""
         until = int(time.time()) + VALID
         try:
             # bounce обязательно: контракт отказал — деньги возвращаются
-            await self.chain.send(to, amount, body, seqno, until, bounce=True)
+            await self.chain.send(to, amount, body, seqno, until, bounce=True, **kw)
         except Exception as e:
             log.warning("send: %s: %s", type(e).__name__, e)      # мог и дойти — решает seqno
         while True:
@@ -126,11 +129,12 @@ class GetGems(Market):
             sale = await self._sale(lot_id)
             if not sale:
                 return Fill(False, "taken: not on sale")
-            if not buyable(sale):
-                return Fill(False, "error: not a GetGems on-chain sale")
+            if not self.sells(sale):
+                return Fill(False, f"error: not a {self.name} sale")
             if int(sale["fullPrice"]) != want:
                 return Fill(False, "price_changed")
-            amount, body = checked(await api.buy_tx(lot_id, sale["version"], self.chain.address), sale)
+            tx = await api.buy_tx(lot_id, sale["version"], self.chain.address)
+            to, amount, body, init = await self._prepare(tx, lot_id, sale)
         except api.ApiError as e:
             return Fill(False, "price_changed" if e.code == "SALE_PRICE_CHANGED" else f"error: {e}")
         except Exception as e:
@@ -143,23 +147,31 @@ class GetGems(Market):
             except Exception as e:
                 return Fill(False, f"error: {type(e).__name__}: {e}")
             try:
-                if not await self._send(sale["contractAddress"], amount, body, seqno):
+                if not await self._send(to, amount, body, seqno, **({"state_init": init} if init else {})):
                     return Fill(False, "error: not accepted by the network")
             except Unknown as e:
                 return Fill(False, f"error: {e}", unsure=True)
+        return await self._result(tx, lot_id, sale, amount)
+
+    async def _prepare(self, tx: dict, lot_id: str, sale: dict) -> tuple:
+        """Проверенный перевод: (получатель, сумма, тело, новый контракт или None)."""
+        return sale["contractAddress"], *checked(tx, sale), None
+
+    async def _result(self, tx: dict, lot_id: str, sale: dict, amount: int) -> Fill:
+        """Перевод прошёл — кому достался подарок."""
         owner = await self._owner(lot_id, lambda o: not same_address(o, sale["contractAddress"]))
         if owner is None:
             return Fill(False, "error: owner unknown", unsure=True)
         if not same_address(owner, self.chain.address):
             self._back.append((time.time() + BOUNCE_S, amount))
             return Fill(False, "taken")
-        return Fill(True, gift_id=lot_id, spent=want)
+        return Fill(True, gift_id=lot_id, spent=int(sale["fullPrice"]))
 
     async def bought(self, lot_id: str, since: float) -> bool:
         return same_address(await self.chain.nft_owner(lot_id) or "", self.chain.address)
 
     # ── доставка на кошелёк человека ──
-    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None) -> Delivery:
+    async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery:
         if not wallet:
             return Delivery(False, reason=NO_WALLET)
 
@@ -191,7 +203,7 @@ class GetGems(Market):
 
     async def funds(self) -> int:
         now = time.time()
-        self._back = [b for b in self._back if b[0] > now]
+        self._back[:] = [b for b in self._back if b[0] > now]    # список общий с Mrkt — не подменяем
         return await self.chain.balance() + sum(a for _, a in self._back)
 
     async def deposit_target(self) -> tuple[str, str]:

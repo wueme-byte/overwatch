@@ -1,6 +1,6 @@
 """Предложение — новый лот с любой площадки в одном виде (Strike, 21.12.2026).
 
-Каждая лента (Portals сейчас; MRKT и Telegram потом) превращает свой лот в Offer и публикует
+Каждая лента (Portals — ptfeed.py; GetGems — getgems_feed.py; MRKT — updates.py; Telegram потом) превращает свой лот в Offer и публикует
 его в Redis-канал CHANNEL сразу, как узнала. Кассир (vault/cashier.py) слушает канал и решает,
 покупать ли. Дальше по цепочке площадка не важна: Strike сравнивает только эти поля.
 """
@@ -10,12 +10,13 @@ from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 
 CHANNEL = "strike:offers"
+STREAM_KEY = "strike:stream"   # кассир держит его, пока Autobuy ждёт лоты из потока GetGems (updates.py)
 NANO = 10**9
 
 
 @dataclass(frozen=True)
 class Offer:
-    market: str              # 'portals' | 'mrkt' | 'telegram' — какой модуль покупает (strike/markets)
+    market: str              # 'portals' | 'getgems' | 'mrkt' | 'telegram' — какой модуль покупает (strike/markets)
     lot_id: str              # номер лота на площадке — по нему покупают
     price: str               # цена РОВНО как у площадки (строкой): Portals покупает только по точной цене
     gift: str                # «Hoarse Horse #8527»
