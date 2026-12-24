@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import useSheetDrag from '../../../hooks/useSheetDrag'
 import { sendToTreasury, disconnectWallet, walletBalance } from '../../../lib/ton'
 import { vaultMe, vaultWithdraw, gram, NANO } from '../../../api/vault'
+import { requestId } from '../../../lib/requestId'
 import gramLogo from '../../../assets/markets/gram.png'
 
 /* Vault — кошелёк Overwatch (20.12.2026). 21.12: концепт «B · Терминал» (выбор владельца,
@@ -26,6 +27,9 @@ const ERRORS = {
   'Vault is offline': 'vault is offline — try again in a minute',
   wallet_changed: 'wallet changed — reopen vault',
 }
+
+// заголовок чека: пополнение, вывод, покупка Autobuy (ещё не куплено или не вышло — AUTOBUY)
+const RECEIPT = { deposit: 'TOP UP', withdraw: 'WITHDRAW', buy: 'BOUGHT' }
 
 function short(a) {
   return a && a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a || ''
@@ -113,8 +117,7 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     setBusy(true); setMsg(null)
     try {
       // тот же номер, пока та же сумма: нажал ещё раз после обрыва связи — второго вывода не будет
-      if (rid.current?.nano !== nano) rid.current = { nano, id: `${Date.now()}-${Math.random().toString(36).slice(2)}` }
-      setV(await vaultWithdraw(nano, target, rid.current.id))
+      setV(await vaultWithdraw(nano, target, requestId(rid, nano)))
       go(null)
       setMsg({ ok: true, text: 'withdrawal queued — on its way to your wallet' })
     } catch (e) {
@@ -208,18 +211,20 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
             <div className="hqv-paper-h"><span>RECEIPTS</span><span>{hist.length}</span></div>
             {hist.map(h => {
               const dep = h.kind === 'deposit'
+              const buy = h.kind === 'buy'
               const failed = h.status === 'failed'
               const sending = !dep && !failed && h.status !== 'done'
               const tx = h.meta?.tx
               return (
                 <div key={h.id} className="hqv-rec">
                   <span>
-                    <b>{dep ? 'TOP UP' : 'WITHDRAW'}</b>
+                    <b>{buy && h.status !== 'done' ? 'AUTOBUY' : RECEIPT[h.kind] || h.kind}</b>
                     <small>
                       #{h.id} · {when(h.created)}
-                      {!dep && ` · fee ${gram(h.meta?.fee || 0)}`}
+                      {buy && h.meta?.gift && ` · ${h.meta.gift}`}
+                      {!dep && ` · ${buy ? 'delivery' : 'fee'} ${gram(h.meta?.fee || 0)}`}
                       {tx && ` · tx ${tx.slice(0, 4)}…${tx.slice(-4)}`}
-                      {sending && ' · sending…'}
+                      {sending && (buy ? ' · buying…' : ' · sending…')}
                       {failed && ' · returned'}
                     </small>
                   </span>

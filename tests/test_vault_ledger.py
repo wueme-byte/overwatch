@@ -71,3 +71,24 @@ def test_total_is_what_we_owe(led):
         led.credit_deposit(f"d{uid}", led.account(uid)["code"], 5 * NANO, "UQ")
     led.request_withdraw(1, NANO, 0, "UQ")
     assert led.total() == 9 * NANO
+
+
+def test_same_request_makes_one_strike(led):
+    """Двойное нажатие / повтор после обрыва связи: одна заявка Autobuy; номер у каждого человека свой."""
+    a = led.add_strike(1, "Hoarse Horses", NANO, rid="x")
+    assert led.add_strike(1, "Hoarse Horses", NANO, rid="x") == a
+    assert led.add_strike(2, "Hoarse Horses", NANO, rid="x") != a
+    assert led.add_strike(1, "Hoarse Horses", NANO) != led.add_strike(1, "Hoarse Horses", NANO)   # без номера — как раньше
+    assert len(led.strikes(1)) == 3
+
+
+def test_old_base_gets_request_numbers(tmp_path):
+    """База до 24.12: колонки rid нет — добавляется сама, старые заявки целы."""
+    import sqlite3
+    p = str(tmp_path / "v.db")
+    Ledger(p).add_strike(1, "Hoarse Horses", NANO)
+    db = sqlite3.connect(p)
+    db.executescript("DROP INDEX strikes_rid; ALTER TABLE strikes DROP COLUMN rid")
+    db.close()
+    led = Ledger(p)
+    assert len(led.strikes(1)) == 1 and led.add_strike(1, "A", NANO, rid="x") == led.add_strike(1, "A", NANO, rid="x")

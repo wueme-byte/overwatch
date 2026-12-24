@@ -60,6 +60,9 @@ class Ledger:
             self.db.execute("ALTER TABLE strikes ADD COLUMN expires REAL")
         if "under_pct" not in cols:                     # правило «на N% ниже флора» (21.12)
             self.db.execute("ALTER TABLE strikes ADD COLUMN under_pct REAL")
+        if "rid" not in cols:                           # номер запроса: повтор не создаёт вторую заявку (24.12)
+            self.db.execute("ALTER TABLE strikes ADD COLUMN rid TEXT")
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS strikes_rid ON strikes(uid, rid)")   # без номера (NULL) — не мешает
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(accounts)")}
         if "hold_until" not in cols:                    # пауза вывода после смены кошелька (24.12)
             self.db.execute("ALTER TABLE accounts ADD COLUMN hold_until REAL")
@@ -218,13 +221,21 @@ class Ledger:
 
     def add_strike(self, uid: int, collection: str, max_price: int, *, qty: int = 1,
                    models: list | None = None, backdrops: list | None = None, markets: list | None = None,
-                   expires: float | None = None, under_pct: float | None = None) -> int:
+                   expires: float | None = None, under_pct: float | None = None, rid: str = "") -> int:
+        """Новая заявка. rid — номер запроса из приложения: повтор того же запроса вторую не создаёт."""
+        old = self.strike_by_rid(uid, rid)
+        if old:
+            return old
         cur = self.db.execute(
-            "INSERT INTO strikes(uid, collection, models, backdrops, markets, max_price, qty, created, expires, under_pct) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO strikes(uid, collection, models, backdrops, markets, max_price, qty, created, expires, under_pct, rid) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (uid, collection, json.dumps(models or []), json.dumps(backdrops or []),
-             json.dumps(markets or ["portals"]), int(max_price), int(qty), time.time(), expires, under_pct))
+             json.dumps(markets or ["portals"]), int(max_price), int(qty), time.time(), expires, under_pct, rid or None))
         return cur.lastrowid
+
+    def strike_by_rid(self, uid: int, rid: str) -> int | None:
+        row = self.db.execute("SELECT id FROM strikes WHERE uid=? AND rid=?", (uid, rid)).fetchone() if rid else None
+        return row["id"] if row else None
 
     def last_shots(self, uid: int, limit: int = 10) -> list[dict]:
         rows = self.db.execute("SELECT gift, price, result, listed_at, seen_at, done_at FROM shots "

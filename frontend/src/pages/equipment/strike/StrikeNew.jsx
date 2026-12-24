@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchCollections } from '../../../api/collections'
 import { strikeAdd } from '../../../api/strike'
 import { NANO } from '../../../api/vault'
+import { requestId } from '../../../lib/requestId'
 import CollectionPicker from '../CollectionPicker'
 import ModelPicker from '../ModelPicker'
 import BackdropPick from './BackdropPick'
@@ -29,6 +30,7 @@ export default function StrikeNew({ data, onDone }) {
   const [hours, setHours] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const rid = useRef(null)                            // номер запроса: повтор не создаст вторую заявку
 
   useEffect(() => {
     if (colsCache) return
@@ -50,12 +52,13 @@ export default function StrikeNew({ data, onDone }) {
     if (!ready || busy) return
     setBusy(true); setErr('')
     try {
-      await strikeAdd({
+      const strike = {
         collection, models, backdrops, qty, hours,
         markets: allMarkets ? data.markets : markets,
         max_price: rule === 'max' ? maxNano : 1_000_000 * NANO,
         under_pct: rule === 'floor' ? parseFloat(under) || 0 : 0,
-      })
+      }
+      await strikeAdd({ ...strike, rid: requestId(rid, JSON.stringify(strike)) })
       onDone()
     } catch (e) {
       setErr(ERRORS[e.code] || 'Couldn’t arm — try again')

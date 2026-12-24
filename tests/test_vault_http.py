@@ -192,8 +192,10 @@ async def test_strike_rules(led, c, call):
     assert status == 200 and v["strikes"][0]["under_pct"] == 10 and v["strikes"][0]["expires"] > time.time()
     assert (await call("/strike/active", 2, id=v["id"], active=False))[0] == 404   # чужую заявку не тронуть
     assert not (await call("/strike/active", id=v["id"], active=False))[1]["strikes"][0]["active"]
-    for _ in range(10):
-        await call("/strike/add", **s)
+    for i in range(10):
+        status, v = await call("/strike/add", **s, rid=f"r{i}")
+    again = await call("/strike/add", **s, rid="r9")                               # повтор — та же заявка, даже на пределе
+    assert again[0] == 200 and again[1]["id"] == v["id"] and len(again[1]["strikes"]) == 11
     assert (await call("/strike/add", **s))[1] == {"error": "limit"}
 
 

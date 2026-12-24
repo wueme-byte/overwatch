@@ -91,13 +91,17 @@ def build_app(c) -> web.Application:
         max_price, qty = int(b["max_price"]), int(b.get("qty") or 1)
         if not (NANO // 10 <= max_price <= 1_000_000 * NANO) or not 1 <= qty <= 100:
             return refuse("amount", 400)
+        rid = str(b.get("rid") or "")[:64]
+        old = c.led.strike_by_rid(uid, rid)                # связь пропала, человек нажал ещё раз — заявка уже есть
+        if old:
+            return web.json_response({**c.strike_view(uid), "id": old})
         if len(c.led.strikes(uid, active_only=True)) >= MAX_STRIKES:
             return refuse("limit", 400)
         hours = float(b.get("hours") or 0)                 # срок работы; 0 — пока не выключат
         expires = time.time() + hours * 3600 if 0 < hours <= 24 * 30 else None
         under = float(b.get("under_pct") or 0)             # «на N% ниже флора»; 0 — только max_price
         sid = c.led.add_strike(uid, collection, max_price, qty=qty, models=b.get("models"), backdrops=b.get("backdrops"),
-                               markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None)
+                               markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None, rid=rid)
         c.engine.reload()
         return web.json_response({**c.strike_view(uid), "id": sid})
 
