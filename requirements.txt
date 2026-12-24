@@ -7,6 +7,11 @@ python-dotenv==1.2.4
 fastapi==0.165.0
 uvicorn==0.55.0
 pyfragment==2026.1.0
+# подпись и отправка переводов Vault (vault/chain.py, strike/markets). Раньше приходили только вместе с
+# pyfragment и могли смениться сами. Обновлять — только с проверкой вывода на копейках
+tonutils==2.0.4
+pytoniq-core==0.1.46
+PyNaCl==1.6.2
 # маркет Telegram (fetchers/telegram.py) — та же версия, что проверена на сервере.
 # TgCrypto (ускоритель шифрования) не ставим: нужен компилятор, а нам хватает и без него
 pyrofork==2.3.69

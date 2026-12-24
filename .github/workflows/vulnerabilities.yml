@@ -1,0 +1,35 @@
+# Раз в неделю: есть ли у наших библиотек известная дыра, для которой уже ВЫШЛО исправление.
+# Есть — проверка падает, GitHub пишет владельцу письмо. Дыры без исправления только показывает:
+# обновлять ещё не на что (24.12.2026: Pillow CVE-2026-137940, ImageMath мы не используем).
+name: Vulnerabilities
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      - name: Python
+        run: |
+          pip-audit -r requirements.txt --format json --output audit.json || true
+          python - <<'PY'
+          import json, sys
+          found = [(d["name"], v["id"], v["fix_versions"]) for d in json.load(open("audit.json"))["dependencies"] for v in d.get("vulns", [])]
+          for f in found:
+              print(*f)
+          sys.exit(any(fix for _, _, fix in found))
+          PY
+      - name: npm
+        working-directory: frontend
+        run: npm audit --omit=dev

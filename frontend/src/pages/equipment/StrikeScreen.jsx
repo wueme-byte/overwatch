@@ -78,10 +78,12 @@ export default function StrikeScreen({ onClose }) {
 
 function StrikeList({ data, reload, onNew }) {
   const [busy, setBusy] = useState(0)
+  const [failed, setFailed] = useState(0)       // у какой заявки не переключилось
   const [now] = useState(() => Date.now())      // «сейчас» — один раз за открытие (чистая отрисовка)
   const toggle = async s => {
-    setBusy(s.id)
-    try { await strikeActive(s.id, !s.active); await reload() } catch { /* сеть — останется как было */ }
+    setBusy(s.id); setFailed(0)
+    // не вышло — говорим прямо: человек уверен, что поставил на паузу, а Autobuy продолжил бы покупать
+    try { await strikeActive(s.id, !s.active); await reload() } catch { setFailed(s.id) }
     setBusy(0)
   }
   if (!data.strikes.length) {
@@ -122,6 +124,11 @@ function StrikeList({ data, reload, onNew }) {
                 <button className="stk-link" disabled={busy === s.id} onClick={() => toggle(s)}>{s.active ? 'PAUSE' : 'RESUME'}</button>
               )}
             </div>
+            {failed === s.id && (
+              <p className="stk-note warn" role="alert">
+                {s.active ? 'Not paused — it can still buy. Tap PAUSE again.' : 'Not resumed — tap RESUME again.'}
+              </p>
+            )}
           </div>
         )
       })}

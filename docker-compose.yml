@@ -35,6 +35,10 @@ services:
       retries: 3
       start_period: 30s
     env_file: .env
+    environment:
+      # не его секреты: блокчейн читает только кассир (аудит, 24.12.2026)
+      - TONCENTER_KEY=
+      - TONAPI_KEY=
     depends_on:
       - redis
     restart: always
@@ -48,6 +52,15 @@ services:
     volumes:
       - ${DATA_DIR:-./data}:/data
     env_file: .env
+    environment:
+      # не его секреты: Fragment и Number Sniper — у api, касса — у кассира (аудит, 24.12.2026)
+      - VAULT_SECRET=
+      - SNIPER_BOT_TOKEN=
+      - TONCENTER_KEY=
+      - TONAPI_KEY=
+      - FRAGMENT_STEL_SSID=
+      - FRAGMENT_STEL_DT=
+      - FRAGMENT_STEL_TOKEN=
     depends_on:
       - redis
       - api
@@ -62,6 +75,17 @@ services:
     env_file: .env
     environment:
       - HTTPS_PROXY=
+      # не его секреты: боту нужен только свой токен (аудит, 24.12.2026)
+      - VAULT_SECRET=
+      - SNIPER_BOT_TOKEN=
+      - GETGEMS_API_KEY=
+      - PORTALS_API_KEY=
+      - TONCENTER_KEY=
+      - TONAPI_KEY=
+      - FRAGMENT_PROXY=
+      - FRAGMENT_STEL_SSID=
+      - FRAGMENT_STEL_DT=
+      - FRAGMENT_STEL_TOKEN=
     depends_on:
       - redis
     restart: always
@@ -85,4 +109,12 @@ services:
     env_file: .env
     environment:
       - HTTPS_PROXY=
+      # не его секреты: касса Portals — файл portals.key (аудит, 24.12.2026)
+      - SNIPER_BOT_TOKEN=
+      - PORTALS_API_KEY=
+      - TONAPI_KEY=
+      - FRAGMENT_PROXY=
+      - FRAGMENT_STEL_SSID=
+      - FRAGMENT_STEL_DT=
+      - FRAGMENT_STEL_TOKEN=
     restart: always
