@@ -116,6 +116,8 @@ GG_WINDOW = tuning.GG_WINDOW   # окно лимита GetGems, с
 GG_USER_CAP = tuning.GG_USER_CAP   # люди: почти весь лимит (небольшой запас на неточность нашего окна)
 GG_WATCH_CAP = tuning.GG_WATCH_CAP   # слежка останавливается здесь — 50 запросов за окно всегда остаются людям
 GG_BG_CAP = tuning.GG_BG_CAP   # фон останавливается здесь — слежке сверх него остаётся 30
+GG_BG_PER_SEC = tuning.GG_BG_PER_SEC   # фон: не больше запросов за секунду — залп GetGems режет (429)
+GG_PER_SEC = tuning.GG_PER_SEC   # люди и слежка: то же; Autobuy (gg_strike) не ждёт
 GG_BG_PAUSE = tuning.GG_BG_PAUSE   # после 429 фон молчит столько секунд
 
 # True — запрос делает фоновая задача. Ставится один раз в начале её цикла
@@ -154,7 +156,7 @@ _shared = None                # клиент Redis или None
 _shared_warned = False
 _pause_tasks: set = set()
 
-# Одной атомарной операцией: забыть старые запросы, проверить паузу фона и потолок, занять
+# Одной атомарной операцией: забыть старые запросы, проверить паузу фона, потолок и залп за секунду, занять
 # место. 0 — место занято; иначе — сколько секунд подождать (строкой: Lua режет дроби).
 _GG_LUA = """
 local now, window, cap, bg = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4]
@@ -166,6 +168,12 @@ end
 if tonumber(ARGV[6]) > 0 and redis.call('EXISTS', KEYS[3]) == 1 then cap = cap - tonumber(ARGV[6]) end
 local n = redis.call('ZCARD', KEYS[1])
 if n < cap then
+  local burst = tonumber(ARGV[7])
+  if burst > 0 and n >= burst then
+    local nth = redis.call('ZRANGE', KEYS[1], n - burst, n - burst, 'WITHSCORES')
+    local left = 1 - (now - tonumber(nth[2]))
+    if left > 0 then return tostring(left) end
+  end
   redis.call('ZADD', KEYS[1], now, ARGV[5])
   redis.call('EXPIRE', KEYS[1], math.ceil(window) + 5)
   return 0
@@ -193,6 +201,11 @@ def _klass() -> str:
     return "s" if gg_strike.get() else "b" if gg_background.get() else "w" if gg_watch.get() else "u"
 
 
+def _per_sec() -> int:
+    """Сколько запросов за секунду можно этому классу; 0 — без ограничения."""
+    return {"s": 0, "b": GG_BG_PER_SEC}.get(_klass(), GG_PER_SEC)
+
+
 async def gg_usage(redis) -> dict[str, int]:
     """Сколько запросов к GetGems за окно у каждого класса (для экрана состояния)."""
     now = time.time()
@@ -211,7 +224,7 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
     try:
         r = await _shared.eval(_GG_LUA, 3, GG_KEY, GG_PAUSE_KEY, GG_STRIKE_KEY, now, GG_WINDOW, cap,
                                "1" if bg else "0", f"{_klass()}:{now:.6f}:{random.random():.6f}",
-                               tuning.GG_STRIKE_RESERVE if _klass() in "bw" else 0)
+                               tuning.GG_STRIKE_RESERVE if _klass() in "bw" else 0, _per_sec())
     except Exception as e:
         _fallback(e)
         return None
@@ -239,6 +252,8 @@ async def gg_slot() -> None:
             wait = _gg_bg_pause_until - now
         elif len(_gg_sent) >= cap:
             wait = GG_WINDOW - (now - _gg_sent[len(_gg_sent) - cap])
+        elif 0 < (burst := _per_sec()) <= len(_gg_sent) and now - _gg_sent[-burst] < 1:
+            wait = 1 - (now - _gg_sent[-burst])
         else:
             _gg_sent.append(now)
             return

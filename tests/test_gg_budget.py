@@ -119,3 +119,29 @@ def test_watch_does_not_stand_still_when_the_limit_is_full():
         assert not bg.done()
         bg.cancel()
     asyncio.run(main())
+
+
+def test_no_bursts_background_slower_than_people_autobuy_at_once(monkeypatch):
+    """25.12.2026: 30 запросов за одну секунду после паузы фона → 429 по кругу, хотя за окно было 244 из 400."""
+    for name in ("GG_BG_CAP", "GG_WATCH_CAP", "GG_USER_CAP"):
+        monkeypatch.setattr(net, name, 100)
+    monkeypatch.setattr(net, "GG_BG_PER_SEC", 2)
+    monkeypatch.setattr(net, "GG_PER_SEC", 4)
+
+    async def strike():
+        net.gg_strike.set(True)
+        await net.gg_slot()
+
+    async def main():
+        tasks = [asyncio.create_task(_bg_slot()) for _ in range(6)]
+        await asyncio.sleep(0.2)
+        assert sum(t.done() for t in tasks) == 2          # фон — два за секунду
+        await asyncio.wait_for(net.gg_slot(), 0.2)        # человек ещё проходит
+        await asyncio.wait_for(asyncio.gather(*(strike() for _ in range(5))), 0.2)   # Autobuy не ждёт
+        late = asyncio.create_task(net.gg_slot())
+        await asyncio.sleep(0.1)
+        assert not late.done()                            # а человек уже ждёт — но меньше секунды
+        await asyncio.wait_for(late, 1.2)
+        for t in tasks:
+            t.cancel()
+    asyncio.run(main())
