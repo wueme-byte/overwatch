@@ -22,7 +22,6 @@ import mirror
 import net
 import ptfeed
 import refresh
-import sales
 import sources
 from common import orchestrator, redis
 from config.settings import settings
@@ -212,10 +211,8 @@ async def _apply_events(name: str, col_addr: str, by_addr: dict[str, NFTListing]
     if told:
         puts, gones = ({a: v for a, v in d.items() if told.get(a, 0) < v[1] / 1000 + mirror.SETTLE}
                        for d in (puts, gones))
-    for addr, (kind, ts) in gones.items():
+    for addr, (kind, _) in gones.items():
         lot = by_addr.get(addr)
-        if lot and kind == "sold" and lot.currency == "TON":
-            await sales.record(redis, lot.name, lot.model, lot.price_ton, ts / 1000)   # шаг 11
         # снятие с GetGems не трогает лот того же подарка на MRKT/Portals; продажа и сжигание — трогают
         if lot and (kind != "cancelSale" or lot.marketplace is Marketplace.GETGEMS):
             del by_addr[addr]

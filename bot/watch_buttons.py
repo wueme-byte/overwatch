@@ -27,9 +27,10 @@ def _keep_first_row(markup: InlineKeyboardMarkup | None) -> list:
 
 
 def _eye(markup) -> list:
-    """Кнопка «👁 Показать подарок» (подарок в Telegram, 15.12) — остаётся своим рядом, когда кнопки меняются."""
+    """Кнопки-ссылки о подарке: «👁 Показать подарок» (15.12) и «📈 История продаж» (25.12) — остаются,
+    каждая своим рядом, когда кнопки меняются."""
     rows = list(markup.inline_keyboard) if markup else []
-    return [b for r in rows[1:] for b in r if (b.url or "").startswith("https://t.me/nft/")]
+    return [b for r in rows[1:] for b in r if (b.url or "").startswith("https://t.me/nft/") or "startapp=h" in (b.url or "")]
 
 
 async def on_watch_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -53,7 +54,7 @@ async def on_watch_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     with suppress(Exception):   # сообщение слишком старое или кнопки уже такие же
         eye = _eye(q.message.reply_markup)
         await q.edit_message_reply_markup(InlineKeyboardMarkup([*_keep_first_row(q.message.reply_markup), row,
-                                                                *([eye] if eye else [])]))
+                                                                *([b] for b in eye)]))
 
 
 handler = CallbackQueryHandler(on_watch_button, pattern=r"^w:[psr]:\d+$")

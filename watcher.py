@@ -72,6 +72,7 @@ from watch_lots import (FAST_EVERY, _apply_events, _details, _first_page, _fp_la
 from weekly import KYIV, TOOL_NAMES, WEEKLY_AT, _week_lines, weekly_report  # noqa: F401
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 from logsetup import rarely
+import resale
 from models.money import NANO
 
 log = logging.getLogger("Watch")
@@ -258,6 +259,7 @@ class Plan:
     later: list = field(default_factory=list)
     cheapest: Decimal | None = None
     room: int = 0                     # сколько сообщений ещё можно этой слежке в этот час
+    worth: dict = field(default_factory=dict)    # адрес лота → сколько заработаешь (resale.py)
     shared: list = field(default_factory=list)   # о них пишет другая слежка этого человека (merge_by_user)
 
 
@@ -305,10 +307,26 @@ async def _plan(w: dict, idx: LotIndex, col_addr: str, cache: dict, now: float) 
         plan.ok = not_told(candidates(w, ok, memory, first, now), told)
         fine = {lot.nft_address for lot in plan.ok + plan.later}
         _wrong_price.update({(lot.nft_address, lot.price_ton): now for lot in cands if lot.nft_address not in fine})
+    await _check_by_sales(plan)
     if plan.ok:
         per_watch, _ = await asyncio.to_thread(watches.messages_last_hour, w["user_id"], w["id"], now)
         plan.room = MAX_PER_WATCH_HOUR - per_watch
     return plan
+
+
+async def _check_by_sales(plan: Plan) -> None:
+    """Проверка настоящими продажами (25.12.2026): сколько заработаешь на каждом лоте. Under model и Arbitrage
+    обещают выгоду — о лоте, который по продажам её не даст, не пишем (запомним: подешевеет — посмотрим снова)."""
+    tool = plan.w.get("tool", "sniper")
+    if not plan.ok or tool not in resale.SHOWN:
+        return
+    plan.worth = await resale.assess(plan.w["collection"], plan.ok, plan.idx)
+    if tool in resale.CHECKED:
+        poor = [lot for lot in plan.ok if (r := plan.worth.get(lot.nft_address)) and r.profit <= 0]
+        plan.failed += poor
+        plan.ok = [lot for lot in plan.ok if lot not in poor]
+        if poor:
+            log.info(f"слежка {plan.w['id']}: по продажам невыгодно — {', '.join(lot.name for lot in poor[:5])}")
 
 
 async def _collection(name: str, group: list[dict], cache: dict, now: float, fresh_page: bool = True) -> list[Plan]:
@@ -463,7 +481,7 @@ async def _send_plans(plans: list[Plan], now: float) -> int:
         for batch in await _batches(plan, user_room, now):
             checked = all(lot.marketplace.value in VERIFIED for lot in batch)
             extra = also.get((uid, batch[0].nft_address), []) if len(batch) == 1 else []
-            if not await _send(w, batch, plan.idx, checked, also=extra):
+            if not await _send(w, batch, plan.idx, checked, also=extra, worth=plan.worth):
                 blocked.add(uid)
                 await asyncio.to_thread(watches.block_user, uid)
                 log.info(f"слежки человека {uid}: бот не может написать — на паузе")

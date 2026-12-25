@@ -14,6 +14,7 @@ import alertcard
 from giftnames import tme_slug
 from alerts_text import t
 from models import NFTListing
+from resale import Resale
 from watch_match import LotIndex, context, number_of
 import clicks
 from config import tuning
@@ -124,6 +125,9 @@ def _buttons(w: dict, lot: NFTListing | None) -> dict:
     # Telegram показывает сам подарок поверх чата
     if lot and (eye := eye_button(lot.name, lang)):
         rows.append([eye])
+    # 25.12 (владелец): трейдер первым делом смотрит, за сколько такие продавались, — сразу открываем историю
+    if lot and lot.model and lot.nft_address:
+        rows.append([{"text": t(lang, "btn_sales"), "url": APP_LINK.format(param=f"h{lot_ref(lot.nft_address)}")}])
     return {"inline_keyboard": rows}
 
 
@@ -157,7 +161,7 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
 
 
 def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False,
-             also: list[str] | None = None, sold: list | None = None) -> str:
+             also: list[str] | None = None, sold: list | None = None, worth: dict[str, Resale] | None = None) -> str:
     """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
     шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
     Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
@@ -179,6 +183,8 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   model + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else "")
                   + (f"\n{html.escape(lot.name)}" if lot.model else ""),
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
+        if gain := _gain(lot, worth):
+            blocks[-1] += f"\n💰 <b>{t(lang, 'resale', p=gain)}</b>"
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
         if tiers and w.get("tool") == "rares":
@@ -202,10 +208,18 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         n = number_of(lot)
         what = html.escape(lot.model or lot.name) + (f" {html.escape(str(r))}" if r else "") + (f" · #{n}" if n else "")
         rows.append(f"{alertcard.model_emoji(w['collection'], lot.model)}{what}"
-                    f" — <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}")
+                    f" — <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"
+                    + (f" · 💰 +{gain}" if (gain := _gain(lot, worth)) else ""))
     blocks.append("<blockquote>" + "\n".join(rows) + "</blockquote>"
                   + (f"\n{t(lang, 'more', n=len(lots) - 5)}" if len(lots) > 5 else ""))
     return "\n\n".join(blocks)
+
+
+def _gain(lot: NFTListing, worth: dict[str, Resale] | None) -> str:
+    """Сколько заработаешь на перепродаже (resale.py): «18.8». Не знаем или выгоды нет — пусто."""
+    r = (worth or {}).get(lot.nft_address)
+    p = r.profit.quantize(Decimal("0.1" if r.profit >= 1 else "0.01")) if r else 0
+    return _num(p) if p > 0 else ""
 
 
 def _ago(lang: str | None, ts: float) -> str:

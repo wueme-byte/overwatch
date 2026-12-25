@@ -40,6 +40,7 @@ import aiohttp
 from redis.exceptions import RedisError
 
 import net
+import sales_gg
 from models import Marketplace, NFTListing
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
 
@@ -95,6 +96,8 @@ async def remember(redis, ev: dict, names: dict[str, str]) -> bool:
     kind, addr, ts = td.get("type"), ev.get("address"), int(ev.get("timestamp") or 0)
     if not name or not addr:
         return False
+    if kind == "sold":
+        await sales_gg.on_sold(ev, name)      # история продаж нужна по всем коллекциям, не только с базой сверки
     if not await redis.exists(GG_KEY.format(name)):
         # базы сверки нет (коллекцию целиком не загружали 6 часов) — сверять не с чем,
         # а копить события 125 коллекций впустую не будем

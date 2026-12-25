@@ -81,7 +81,7 @@ def test_send_uses_the_card(make_listing, monkeypatch):
     assert buy["style"] == "success" and rows[0][1]["style"] == "primary" and stop["style"] == "danger"
     assert [b["callback_data"][:4] for b in rows[1]] == ["w:s:"]           # 15.12: без TARGET
     # 15.12: третий ряд — «👁 Показать подарок», открывает сам подарок в Telegram
-    assert len(rows) == 3 and rows[2] == [{"text": "👁 Показать подарок", "url": "https://t.me/nft/MythMask-a"}]
+    assert len(rows) == 4 and rows[2] == [{"text": "👁 Показать подарок", "url": "https://t.me/nft/MythMask-a"}]
     assert not sent["bot"]
 
 

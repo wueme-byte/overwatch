@@ -52,7 +52,6 @@ from giftnames import tme_slug
 from jobs import start_once
 import logging
 import parsehealth
-import sales
 from logsetup import rarely
 
 log = logging.getLogger("Live")
@@ -358,8 +357,7 @@ async def _ask_tme(redis, queue: list[tuple[int, dict]]) -> dict[str, str]:
     return result
 
 
-async def _remember_hidden(redis, items: list[dict], result: dict[str, str],
-                           recorded: frozenset[str] = frozenset()) -> None:
+async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> None:
     """Пропавшие — в nft:hidden, чтобы /listings их больше не отдавал."""
     until = time.time() + HIDE_GONE
     mapping = {}
@@ -370,8 +368,6 @@ async def _remember_hidden(redis, items: list[dict], result: dict[str, str],
             mapping[_burned_member(addr)] = FOREVER
         elif st == SOLD:
             mapping[_sold_member(addr, price)] = until
-            if addr not in recorded:           # продажу Portals уже записала лента (ptfeed.handle)
-                await sales.record(redis, it.get("name"), it.get("model"), price)   # шаг 11: для «последних продаж»
         elif st == GONE:
             mapping[_gone_member(addr, price)] = until
     try:
@@ -430,9 +426,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
             log.info(f"first page: {addr[:10]}... {result[addr]} (в полной выдаче ещё висит)")
 
     if result:
-        fed = frozenset(it["address"] for it in items
-                        if (e := _feed_event(it, present, pt_events)) and e.get("k") == "sold")
-        await _remember_hidden(redis, items, result, fed)
+        await _remember_hidden(redis, items, result)
     return result
 
 

@@ -1,55 +1,169 @@
-"""Последние продажи модели (sales.py), 14.12.2026."""
+"""История продаж (sales.py), её источники и «сколько заработаешь» (resale.py), 25.12.2026."""
 import asyncio
+import time
 from decimal import Decimal as D
 
+import pytest
+
+import resale
 import sales
+import sales_gg
+import sales_past
+from fetchers import portals
+from models import Sale
+from watch_match import LotIndex
+
+COL, NOW = "Loot Bags", 1_798_000_000
 
 
-class Z:
-    def __init__(self):
-        self.z = {}
-
-    def pipeline(self):
-        r, ops = self, []
-
-        class P:
-            def zadd(self, k, m): ops.append(("add", k, m))
-            def zremrangebyrank(self, k, a, b): ops.append(("trim", k, a, b))
-            def expire(self, k, t): pass
-
-            async def execute(self):
-                for op in ops:
-                    if op[0] == "add":
-                        r.z.setdefault(op[1], {}).update(op[2])
-                    else:
-                        items = sorted(r.z.get(op[1], {}).items(), key=lambda x: x[1])
-                        keep = items[-(-op[3] - 1):] if op[3] < 0 else items
-                        r.z[op[1]] = dict(keep)
-        return P()
-
-    async def zrevrange(self, k, a, b):
-        items = sorted(self.z.get(k, {}).items(), key=lambda x: -x[1])
-        return [m for m, _ in items[a:b + 1]]
+def sale(n, price, ago=3600, model="Aero", bg="Black", market="Portals", now=NOW):
+    return Sale(COL, n, D(str(price)), market, now - ago, model, bg, "Cash")
 
 
-def test_record_and_recent():
-    r = Z()
-    assert asyncio.run(sales.recent(r, "Myth Mask #1", "Pink Crush")) == []
-    asyncio.run(sales.record(r, "Myth Mask #1", "Pink Crush", D("14.2"), 100))
-    assert asyncio.run(sales.recent(r, "Myth Mask #9", "Pink Crush")) == [(D("14.2"), 100.0)]   # и одна продажа — с её временем
-    asyncio.run(sales.record(r, "Myth Mask #7", "Pink Crush", D("13.9"), 200))
-    asyncio.run(sales.record(r, "Myth Mask #8", "Other", D("99"), 300))               # другая модель — не в счёт
-    assert asyncio.run(sales.recent(r, "Myth Mask #2", "Pink Crush")) == [(D("13.9"), 200.0), (D("14.2"), 100.0)]
-    for i in range(15):
-        asyncio.run(sales.record(r, "Myth Mask #1", "Pink Crush", D("10"), 1000 + i))
-    assert len(r.z[sales.key("Myth Mask", "Pink Crush")]) == sales.KEEP                # храним последние 10
+def test_same_sale_is_kept_once_and_filters_work():
+    a, b, c = sale(1, "199.95"), sale(2, 210, 60, bg="Mint"), sale(3, 5, 10, model="Other")
+    assert sales.add([a, b, c]) == 3
+    assert sales.add([a]) == 0                                    # лента и прошлое принесли одно и то же
+    assert [s.number for s in sales.last(COL, "Aero")] == [2, 1]  # новые первыми
+    assert sales.last(COL, "Aero", "Black") == [a]
+    assert [s.number for s in sales.last(COL, backdrop="Black")] == [3, 1]
+    assert sales.last("Other gifts", "Aero") == []
 
 
-def test_caption_shows_recent_sales(make_listing):
-    from alert_compose import _caption
+def test_cleanup_removes_only_old():
+    now = time.time()
+    sales.add([sale(1, 10, 91 * sales.DAY, now=now), sale(2, 10, 89 * sales.DAY, now=now)])
+    assert sales.cleanup() == 1 and [s.number for s in sales.last(COL)] == [2]
+
+
+def pt_event(**kw):
+    return {"type": "purchase", "amount": "199.95", "created_at": "2026-12-25T08:02:22.38235Z",
+            "nft": {"external_collection_number": 9536, "attributes": [
+                {"type": "model", "value": "Aero"}, {"type": "backdrop", "value": "Caramel"},
+                {"type": "symbol", "value": "Cash"}]}, **kw}
+
+
+def test_portals_event_to_sale():
+    s = portals.sale_of(pt_event(), COL)
+    assert (s.number, s.price, s.market, s.model, s.backdrop, s.symbol) == (
+        9536, D("199.95"), "Portals", "Aero", "Caramel", "Cash")
+    assert portals.sale_of(pt_event(type="listing"), COL) is None
+    assert portals.sale_of(pt_event(created_at=None), COL) is None      # без времени продажа бесполезна
+
+
+def gg_event(**td):
+    return {"address": "EQ1", "name": "Loot Bag #77", "timestamp": NOW * 1000,
+            "typeData": {"type": "sold", "price": "14", "currency": "TON", **td}}
+
+
+GG_ITEM = {"address": "EQ1", "attributes": [{"traitType": "Model", "value": "Aero"}, {"traitType": "Backdrop", "value": "Mint"}]}
+
+
+@pytest.mark.parametrize("item_first", [True, False])
+def test_getgems_sale_gets_its_model_in_any_order(item_first, monkeypatch):
+    monkeypatch.setattr(sales_gg, "_traits", type(sales_gg._traits)())
+    monkeypatch.setattr(sales_gg, "_waiting", type(sales_gg._waiting)())
+    steps = [lambda: sales_gg.on_item(GG_ITEM), lambda: sales_gg.on_sold(gg_event(), COL)]
+    for step in steps if item_first else reversed(steps):
+        asyncio.run(step())
+    s, = sales.last(COL, "Aero", "Mint")
+    assert (s.number, s.price, s.market) == (77, D(14), "GetGems")
+
+
+def test_getgems_usdt_skipped_and_auction_is_fragment():
+    asyncio.run(sales_gg.on_sold(gg_event(currency="USDT"), COL))
+    assert sales.last(COL) == []
+    asyncio.run(sales_gg.on_sold(gg_event(saleDescription={"type": "telemintAuction"}), COL))
+    assert sales.last(COL)[0].market == "Fragment"
+
+
+def test_past_is_asked_once(monkeypatch):
+    asked = []
+
+    async def sold(*a):
+        asked.append(a)
+        return [sale(1, 10)]
+    monkeypatch.setenv("PORTALS_API_KEY", "x")
+    monkeypatch.setattr(portals, "sold", sold)
+
+    async def twice():
+        await sales_past.ensure(COL, "Aero")
+        await sales_past.ensure(COL, "Aero")
+    asyncio.run(twice())
+    assert asked == [(COL, "Aero", None, sales_past.PAGES)] and len(sales.last(COL, "Aero")) == 1
+
+
+def test_past_failure_is_retried_next_time(monkeypatch):
+    async def broken(*a):
+        raise portals.PortalsError(503)
+    monkeypatch.setenv("PORTALS_API_KEY", "x")
+    monkeypatch.setattr(portals, "sold", broken)
+    asyncio.run(sales_past.ensure(COL, "Aero"))
+    assert sales.past_asked(f"{COL}|Aero|") == 0
+
+
+# ── сколько заработаешь ──
+
+def test_fair_price_low_quarter_or_next_lot():
+    sold = [sale(i, p) for i, p in enumerate([100, 110, 120, 130, 900], 1)]
+    assert resale.fair_price(sold, None, NOW) == 110              # завышенная 900 цену не поднимает
+    assert resale.fair_price(sold, D(105), NOW) == 105            # дороже следующего лота не продать
+    assert resale.fair_price(sold[:4], D(105), NOW) is None       # продаж мало — не обещаем
+
+
+def test_one_gift_sold_many_times_counts_once():
+    ring = [sale(7, 900, 60 * i) for i in range(1, 10)]
+    assert resale.fair_price(ring, None, NOW) is None
+
+
+def test_month_is_used_when_week_is_poor():
+    sold = [sale(i, 100, 10 * sales.DAY) for i in range(1, 6)]
+    assert resale.fair_price(sold, None, NOW) == 100
+
+
+def test_profit_is_after_fee():
+    r = resale.resale(D(88), [sale(i, 109) for i in range(1, 6)], D(120), NOW)
+    assert r.price == 109 and r.profit == D("18.82")
+
+
+def test_assess_uses_other_lots_and_skips_unknown(make_listing):
+    now = time.time()
+    sales.add([sale(i, 100, now=now) for i in range(1, 6)])
+    lots = [make_listing(nft_address=a, model=m, price_ton=D(p)) for a, m, p in
+            (("a", "Aero", 80), ("b", "Aero", 90), ("c", "Rare one", 5))]
+    out = asyncio.run(resale.assess(COL, lots[:1] + lots[2:], LotIndex(lots)))
+    assert out == {"a": resale.Resale(D(90), D("8.20"))}
+
+
+def test_caption_shows_profit_and_recent_sales(make_listing):
+    from alert_compose import _buttons, _caption
     lot = make_listing(model="Pink Crush", name="Myth Mask #1")
-    w = {"collection": "Myth Masks", "tool": "model", "lang": "ru", "mode": "tool", "price": None,
+    w = {"id": 1, "collection": "Myth Masks", "tool": "model", "lang": "ru", "mode": "tool", "price": None,
          "models": [], "backdrops": [], "markets": [], "params": {}}
-    import time
-    text = _caption(w, [lot], None, False, None, [(D("14.2"), time.time() - 3 * 3600), (D("13.9"), time.time() - 86400)])
+    sold = [(D("14.2"), time.time() - 3 * 3600), (D("13.9"), time.time() - 86400)]
+    text = _caption(w, [lot], sold=sold, worth={"a1": resale.Resale(D(6), D("1.8234"))})
+    assert "≈ +1.8 GRAM, если перепродать" in text
     assert "🧾 продажи Pink Crush: 14.2 · 13.9 GRAM · последняя 3 ч назад" in text
+    assert "💰" not in _caption(w, [lot], worth={"a1": resale.Resale(D(4), D("-1"))})
+    assert "startapp=h" in _buttons(w, lot)["inline_keyboard"][-1][0]["url"]
+    other = make_listing(nft_address="b2", name="Myth Mask #2", model="Other")
+    assert "💰 +1.8" in _caption(w, [lot, other], worth={"a1": resale.Resale(D(6), D("1.8234"))})
+
+
+def test_sales_route(monkeypatch):
+    import catalog
+    from fastapi import HTTPException
+    from routes import sales as route
+
+    async def canon(name):
+        return COL
+
+    async def known(*a):
+        return False
+    monkeypatch.setattr(catalog, "canon_collection", canon)
+    monkeypatch.setattr(route, "_known", known)
+    sales.add([sale(1, 10, now=time.time())])
+    items = asyncio.run(route.sales_history("loot bags", "Aero", None, 30))["items"]
+    assert items[0]["n"] == 1 and items[0]["p"] == 10 and items[0]["bg"] == "Black"
+    with pytest.raises(HTTPException):
+        asyncio.run(route.sales_history("loot bags", None, None, 30))

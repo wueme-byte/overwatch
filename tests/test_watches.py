@@ -212,7 +212,7 @@ def fake_watch_env(db, make_listing, monkeypatch):
     async def fake_tg(w, col):
         return []
 
-    async def fake_send(w, batch, idx=None, checked=False, also=None):
+    async def fake_send(w, batch, idx=None, checked=False, also=None, worth=None):
         state["sent"].append([x.nft_address for x in batch])
         state.setdefault("also", []).append(also or [])
         return state["ok"]
@@ -228,6 +228,23 @@ def fake_watch_env(db, make_listing, monkeypatch):
     monkeypatch.setattr(watcher, "_verified_at", [])
     monkeypatch.setattr(firstpage, "_sale_price", fake_price)
     return state
+
+
+def test_find_without_profit_by_sales_is_not_sent(fake_watch_env, make_listing, monkeypatch):
+    """25.12: Under model — лот дешевле флора модели, но такие продаются ещё дешевле: молчим. Search пишет всегда."""
+    import resale
+    st = fake_watch_env
+
+    async def poor(collection, lots, idx):
+        return {x.nft_address: resale.Resale(Decimal("9"), Decimal("-1")) for x in lots}
+    monkeypatch.setattr(resale, "assess", poor)
+    base = [lot(make_listing, a, p, model="M") for a, p in (("a", "15"), ("b", "15.5"), ("c", "16"))]
+    watches.add(7, "Myth Masks", [], [], list(watches.MARKETS), "tool", None, tool="model", params={"under": "8%"})
+    watches.add(8, "Myth Masks", [], [], list(watches.MARKETS), "price", 12.0)
+    st["lots"] = base
+    assert asyncio.run(watcher.check_once()) == 0
+    st["lots"] = [*base, lot(make_listing, "d", "11.6", model="M")]
+    assert asyncio.run(watcher.check_once()) == 1 and st["sent"] == [["d"]]
 
 
 def test_check_once_verifies_and_dedupes(fake_watch_env, make_listing):

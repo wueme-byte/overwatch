@@ -39,6 +39,7 @@ import markets
 import mirror
 import net
 import ptfeed
+import sales_gg
 from config import tuning
 from config.settings import settings
 from fetchers import getgems as api
@@ -176,6 +177,8 @@ async def poll_once(redis, names: dict[str, str], strike: bool = False) -> int:
                 await forget(redis)
             raise
         for item in items:
+            if (item.get("collectionAddress") or "") in names:
+                await sales_gg.on_item(item)     # модель и фон — для истории продаж
             if strike:
                 try:
                     await publish(redis, item, names)

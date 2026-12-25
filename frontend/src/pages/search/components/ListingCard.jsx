@@ -24,7 +24,7 @@ const EYE_SIZE = 24, EYE_HIT_X = 6, EYE_HIT_Y = 8
 // на слабом телефоне перерисовка всех 15 карточек на каждое изменение давала рывки).
 // fate: 'burned' | 'sold' | 'gone' | 'moved' — лот пропал: играем анимацию, потом onFateDone(адрес).
 // entering — карточка добралась снизу после пропажи другой.
-export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, fate, entering, onFateDone, targeted }) {
+export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onRarityClick, onEye, onSales, fate, entering, onFateDone, targeted }) {
   const { hostRef, priceRef } = useCardFx({ item, isBest, fate, entering, onFateDone })
   const market = MARKETS[item.marketplace] || MARKETS.GetGems
   const bg = isBest ? BEST_BG : tintBg(market.rgb)
@@ -66,7 +66,10 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
         {isBest ? <BestGlow /> : <MarketPattern pattern={market.pattern} />}
         <CardTitle item={item} rarity={rarity} onRarityClick={onRarityClick} />
         <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, flexShrink: 0 }}>
-          <CardPrice item={item} isBest={isBest} priceRef={priceRef} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {item.model && onSales && <SalesButton onOpen={() => onSales(item)} />}
+            <CardPrice item={item} isBest={isBest} priceRef={priceRef} />
+          </div>
           <CardBadges item={item} isBest={isBest} />
         </div>
       </a>
@@ -119,6 +122,22 @@ function CardTitle({ item, rarity, onRarityClick }) {
         )}
       </div>
     </div>
+  )
+}
+
+// слева от цены: «за сколько такие продавались» (sales/SalesSheet.jsx, 25.12.2026). Рисунок маленький, зона нажатия больше
+function SalesButton({ onOpen }) {
+  return (
+    <span
+      role="button" aria-label="Sales history" data-no-target
+      onClick={e => { e.preventDefault(); e.stopPropagation(); onOpen() }}
+      style={{ position: 'relative', display: 'flex', color: 'rgba(196,181,253,0.85)', cursor: 'pointer' }}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18" /><path d="M7 15l4-5 3 3 6-7" />
+      </svg>
+      <span aria-hidden style={{ position: 'absolute', inset: '-12px -8px -10px -14px' }} />
+    </span>
   )
 }
 

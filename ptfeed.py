@@ -7,7 +7,7 @@ PT_FEED_EVERY секунд (процесс api) — это ~половина б�
 
 Что делаем с событием (по коллекциям из нашего списка):
   * listing / price_update — лот в продаже по цене из события (put);
-  * purchase / lucky_buy_win — продан (sold): цена сделки — в «последние продажи» (sales.py);
+  * purchase / lucky_buy_win — продан (sold): в историю продаж (sales.py);
   * delist — снят (gone).
 Последнее событие подарка лежит в Redis (FEED_KEY, подарок → JSON) час, и коллекция
 попадает в watch:wake — слежка проверяет её сразу (watch_lots._apply_feeds), а живой опрос
@@ -139,9 +139,8 @@ async def handle(redis, ev: dict, cols: dict[str, tuple[str, str]]) -> str | Non
         lot = replace(lot, uid=f"portals:{addr}", nft_address=addr, fetched_at=ts,
                       attributes={**lot.attributes, "listed_at": ts, "pt_feed": ts})
         entry["lot"] = vars(lot)
-    elif kind == "sold" and price:
-        model = next((a.get("value") for a in nft.get("attributes") or [] if a.get("type") == "model"), None)
-        await sales.record(redis, gift, model, price, ts)
+    elif sale := portals.sale_of(ev, name):
+        await sales.record(sale)
     pipe = redis.pipeline()
     pipe.hset(FEED_KEY.format(name), mapping={gift: json.dumps(entry, default=str)})
     pipe.expire(FEED_KEY.format(name), EV_TTL)

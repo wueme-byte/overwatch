@@ -2,6 +2,13 @@
 // EN/RU/UK, как у остальных настроек (21.12.2026). Общие надписи (маркеты, кнопки) — cfgText.js → ui.
 
 const EN = {
+  sales: {
+    title: 'Sales history', lot: 'This lot', all: 'All',
+    verdict: (n, of) => (n === 0 ? `None of the last ${of} sales was higher` : `${n} of the last ${of} sold for more`),
+    pace: { day: n => `about ${n} a day`, week: n => `about ${n} a week`, rare: 'sells rarely' },
+    typical: 'Usual price', last: 'Last sale', empty: 'No sales yet', error: 'Couldn’t load the sales', retry: 'Try again',
+    period: d => `${d}d`, ago: { m: n => `${n}m`, h: n => `${n}h`, d: n => `${n}d` }, again: n => `sold ×${n}`,
+  },
   sniper: {
     what: 'What you’re looking for', anyModel: 'Any model', anyBackdrop: 'any backdrop',
     when: 'When to ping you',
@@ -27,6 +34,13 @@ const EN = {
 }
 
 const RU = {
+  sales: {
+    title: 'История продаж', lot: 'Этот лот', all: 'Все',
+    verdict: (n, of) => (n === 0 ? `Ни одна из последних продаж (${of}) не была дороже` : `Дороже купили ${n} из последних ${of}`),
+    pace: { day: n => `около ${n} в день`, week: n => `около ${n} в неделю`, rare: 'продаётся редко' },
+    typical: 'Обычная цена', last: 'Последняя', empty: 'Продаж пока нет', error: 'Продажи не загрузились', retry: 'Ещё раз',
+    period: d => `${d}д`, ago: { m: n => `${n} мин`, h: n => `${n} ч`, d: n => `${n} д` }, again: n => `продан ×${n}`,
+  },
   sniper: {
     what: 'Что ищем', anyModel: 'Любая модель', anyBackdrop: 'любой фон',
     when: 'Когда написать',
@@ -52,6 +66,13 @@ const RU = {
 }
 
 const UK = {
+  sales: {
+    title: 'Історія продажів', lot: 'Цей лот', all: 'Усі',
+    verdict: (n, of) => (n === 0 ? `Жоден з останніх продажів (${of}) не був дорожчим` : `Дорожче купили ${n} з останніх ${of}`),
+    pace: { day: n => `близько ${n} на день`, week: n => `близько ${n} на тиждень`, rare: 'продається рідко' },
+    typical: 'Звична ціна', last: 'Останній', empty: 'Продажів поки немає', error: 'Продажі не завантажились', retry: 'Ще раз',
+    period: d => `${d}д`, ago: { m: n => `${n} хв`, h: n => `${n} год`, d: n => `${n} д` }, again: n => `продано ×${n}`,
+  },
   sniper: {
     what: 'Що шукаємо', anyModel: 'Будь-яка модель', anyBackdrop: 'будь-який фон',
     when: 'Коли написати',

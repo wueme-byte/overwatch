@@ -74,6 +74,13 @@ def no_first_page(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def own_sales_db(tmp_path, monkeypatch):
+    """У каждого теста своя пустая история продаж."""
+    import sales
+    monkeypatch.setattr(sales, "DB_PATH", str(tmp_path / "sales.db"))
+
+
+@pytest.fixture(autouse=True)
 def no_portals_key(monkeypatch):
     """Без ключа Portals — как до него (лоты Portals только зеркалом GetGems). Тесты Portals ставят его сами."""
     monkeypatch.delenv("PORTALS_API_KEY", raising=False)

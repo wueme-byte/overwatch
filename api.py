@@ -9,6 +9,7 @@
   routes/visits.py    — /visit
   routes/themes.py    — /themes
   routes/watches.py   — /watches (слежки «Следить»; проверяет их watcher.py)
+  routes/sales.py     — /sales (история продаж модели и фона)
   routes/access.py    — /access (технические работы: кому открыто приложение)
   routes/internal.py  — /internal/* (для процесса слежки, watch_main.py; по секрету)
 """
@@ -21,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import catalog
 import net
+import sales
 import sprites
 import stats
 import watchdog
@@ -34,6 +36,7 @@ from config.settings import settings
 from routes import access, info, internal, listings, portfolio, status, themes, visits, watches
 from routes import clicks as clicks_route
 from routes import number_sniper as number_sniper_route
+from routes import sales as sales_route
 from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from events import events_loop
@@ -48,10 +51,11 @@ log = logging.getLogger("api")
 
 
 async def _stats_cleanup_loop():
-    """Раз в сутки — убрать статистику старше stats.KEEP_DAYS."""
+    """Раз в сутки — убрать старое: статистику (stats.KEEP_DAYS) и продажи (SALES_KEEP_DAYS)."""
     while True:
         try:
             await asyncio.to_thread(stats.cleanup)
+            await asyncio.to_thread(sales.cleanup)
         except Exception as e:
             log.warning(f"stats cleanup: {type(e).__name__}: {e!r}")
         await asyncio.sleep(86400)
@@ -156,5 +160,5 @@ async def health():
 
 
 for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route, vault_route,
-                number_sniper_route):
+                number_sniper_route, sales_route):
     app.include_router(section.router)

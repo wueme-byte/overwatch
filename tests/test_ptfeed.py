@@ -96,11 +96,11 @@ def test_sold_and_gone(monkeypatch):
     r = R()
     got = []
 
-    async def record(redis, name, model, price, ts=None):
-        got.append((name, model, price))
+    async def record(sale):
+        got.append((sale.collection, sale.number, sale.model, sale.price))
     monkeypatch.setattr(sales, "record", record)
     assert asyncio.run(ptfeed.handle(r, ev("purchase", "150"), COLS)) == "sold"
-    assert got == [("Hoarse Horse #9710", "Detective", Decimal("150"))]    # цена сделки — в «последние продажи»
+    assert got == [("Hoarse Horses", 9710, "Detective", Decimal("150"))]    # сделка — в историю продаж
     assert asyncio.run(ptfeed.handle(r, ev("delist", None), COLS)) == "gone"
     assert json.loads(r.h["ptev:Hoarse Horses"]["Hoarse Horse #9710"])["k"] == "gone"   # последнее событие
 
@@ -237,31 +237,6 @@ def test_screen_price_from_the_feed(make_listing, fake_redis):
     out = asyncio.run(live.live_prices(fake_redis, [a], items, set(),
                                        pt_events={"Myth Mask #1": {"k": "put", "price": "9.5"}}))
     assert out == {"EQm1": "9.5"}
-
-
-def test_feed_sale_is_not_recorded_twice(monkeypatch, make_listing, fake_redis):
-    """Продажу Portals записала лента — живой опрос её второй раз не пишет."""
-    got = []
-
-    async def record(redis, name, model, price, ts=None):
-        got.append(name)
-    monkeypatch.setattr(sales, "record", record)
-
-    async def zadd(k, m): return 1
-    async def zrem(k, a, b): return 0
-    fake_redis.zadd, fake_redis.zremrangebyscore = zadd, zrem
-
-    async def hist(redis, col):
-        return {}
-    monkeypatch.setattr(live, "_history", hist)
-
-    async def hidden(redis):
-        return set()
-    monkeypatch.setattr(live, "hidden_set", hidden)
-    a = _pt(make_listing, "Myth Mask #1", "10", addr="EQm1")
-    items = [{"address": "EQm1", "name": "Myth Mask #1", "price_ton": "10"}]
-    st = asyncio.run(live.live_status(fake_redis, [a], items, pt_events={"Myth Mask #1": {"k": "sold"}}))
-    assert st == {"EQm1": live.SOLD} and got == []
 
 
 # --- загрузка коллекции: адрес лота не меняется --------------------------------------------

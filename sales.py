@@ -1,63 +1,158 @@
-"""Последние продажи модели (14.12.2026, шаг 11 чек-листа улучшений инструментов).
+"""История продаж: каждая настоящая продажа подарка — номер, модель, фон, узор, цена, маркет, время.
 
-Флор — это чей-то запрос, а продажа — настоящие деньги. В сообщении о лоте показываем, за сколько
-эта модель недавно продавалась: «🧾 продажи Pink Crush: 14.2 · 13.9 · 14.5 GRAM» — так видно, что
-находка правда дешевле рынка.
+Флор — чей-то запрос, а продажа — настоящие деньги (25.12.2026, просьба владельца: трейдер сначала смотрит
+историю продаж и по ней решает, выгоден ли лот). До этого хранили 10 последних цен модели в Redis — без номера,
+фона и маркета.
 
-Без новых запросов к GetGems: продажи, о которых сервер и так узнаёт —
-  * лента GetGems: лот пропал с пометкой «продан» (watch_lots._apply_events);
-  * живая проверка карточек в Search: лот продан (live._remember_hidden).
-Цена продажи — цена лота, по которой его купили. Ключ — подарок и модель («Myth Mask|Pink Crush»),
-Redis zset, последние KEEP продаж за TTL.
+Откуда продажи (только точные, догадок «пропал из выдачи — значит, продан» здесь нет):
+  * Portals — его лента (ptfeed.py), а прошлое модели или фона — по запросу (sales_past.py);
+  * GetGems и аукционы Fragment — лента событий (events.py → sales_gg.py).
+MRKT продажи не отдаёт — его в истории нет.
+
+Файл SQLite SALES_DB (в контейнере /data/sales.db). Компактно: имена — числа из таблицы names, цена — миллиTON.
+Около 20 000 продаж в сутки, храним KEEP_DAYS дней. Одна и та же продажа из ленты и из прошлого — одна строка.
+Всё синхронное: из async — через asyncio.to_thread (record делает это сам).
+
+Посмотреть: python sales.py                             — сколько продаж и размер файла
+            python sales.py "Loot Bags" "Aero Swift"    — последние продажи модели
 """
+import asyncio
 import logging
+import os
+import sqlite3
 import time
-from decimal import Decimal, InvalidOperation
+from collections.abc import Iterable
+from contextlib import closing
+from decimal import Decimal
+
+import markets
+from config import tuning
 from logsetup import rarely
+from models import Sale
 
 log = logging.getLogger("Sales")
 
-KEEP = 10
-TTL = 30 * 86400
-SHOW_MIN = 1          # 14.12: продажи одной модели редки (Loot Bags: 9 продаж на 100 событий, ни одной
-                      # модели дважды) — показываем и одну, но с тем, как давно она была
+DB_PATH = os.getenv("SALES_DB", "/data/sales.db")
+DAY = 86400
+MARKET_CODES = {m.market.value: m.code for m in markets.MARKETS}
+MARKET_NAMES = {v: k for k, v in MARKET_CODES.items()}
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS names (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS sales (
+    collection INTEGER NOT NULL,      -- names.id, как и модель, фон, узор
+    number     INTEGER NOT NULL,
+    ts         INTEGER NOT NULL,      -- unix, с
+    market     INTEGER NOT NULL,      -- markets.Market.code
+    price_mton INTEGER NOT NULL,
+    model      INTEGER,               -- NULL — ещё не узнали (sales_gg.py)
+    backdrop   INTEGER,
+    symbol     INTEGER,
+    PRIMARY KEY (collection, number, ts, market)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS sales_model ON sales(collection, model, ts);
+CREATE INDEX IF NOT EXISTS sales_backdrop ON sales(collection, backdrop, ts);
+CREATE INDEX IF NOT EXISTS sales_ts ON sales(ts);
+CREATE TABLE IF NOT EXISTS past (     -- прошлое каких моделей и фонов уже спросили (sales_past.py)
+    key TEXT PRIMARY KEY,
+    at  INTEGER NOT NULL
+);
+"""
 
 
-def key(name: str | None, model: str | None) -> str | None:
-    gift = (name or "").split(" #")[0].strip()
-    return f"sales:{gift}|{model}" if gift and model else None
+def _connect() -> sqlite3.Connection:
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=10)
+    con.execute("PRAGMA journal_mode=WAL")       # пишет api, читает и слежка — не ждут друг друга
+    con.execute("PRAGMA synchronous=NORMAL")
+    con.executescript(_SCHEMA)
+    return con
 
 
-async def record(redis, name: str | None, model: str | None, price, ts: float | None = None) -> None:
-    k = key(name, model)
-    if not k or price in (None, ""):
-        return
-    ts = ts or time.time()
+def _name_id(con: sqlite3.Connection, name: str | None) -> int | None:
+    if not name:
+        return None
+    row = con.execute("SELECT id FROM names WHERE name = ?", (name,)).fetchone()
+    return row[0] if row else con.execute("INSERT INTO names(name) VALUES (?)", (name,)).lastrowid
+
+
+def add(sales: Iterable[Sale]) -> int:
+    """Записать продажи; такая уже есть — пропустить. Возвращает, сколько новых."""
+    n = 0
+    with closing(_connect()) as con, con:
+        for s in sales:
+            code = MARKET_CODES.get(s.market)
+            if code is None or not s.number or s.price <= 0:
+                continue
+            n += con.execute(
+                "INSERT OR IGNORE INTO sales VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (_name_id(con, s.collection), s.number, int(s.ts), code, int((s.price * 1000).to_integral_value()),
+                 _name_id(con, s.model), _name_id(con, s.backdrop), _name_id(con, s.symbol))).rowcount
+    return n
+
+
+def describe(collection: str, number: int, model: str | None, backdrop: str | None, symbol: str | None) -> None:
+    """Узнали модель и фон подарка — дописать в его продажи, где их не было."""
+    with closing(_connect()) as con, con:
+        con.execute("UPDATE sales SET model = ?, backdrop = ?, symbol = ? "
+                    "WHERE collection = ? AND number = ? AND model IS NULL",
+                    (_name_id(con, model), _name_id(con, backdrop), _name_id(con, symbol),
+                     _name_id(con, collection), number))
+
+
+def last(collection: str, model: str | None = None, backdrop: str | None = None,
+         since: float = 0, limit: int = 100) -> list[Sale]:
+    """Последние продажи, новые первыми: модели, фона или модели на этом фоне."""
+    where, args = ["c.name = ?", "s.ts >= ?"], [collection, int(since)]
+    for column, value in (("m.name", model), ("b.name", backdrop)):
+        if value:
+            where.append(f"{column} = ?")
+            args.append(value)
+    with closing(_connect()) as con:
+        rows = con.execute(
+            "SELECT s.number, s.price_mton, s.market, s.ts, m.name, b.name, y.name FROM sales s "
+            "JOIN names c ON c.id = s.collection LEFT JOIN names m ON m.id = s.model "
+            "LEFT JOIN names b ON b.id = s.backdrop LEFT JOIN names y ON y.id = s.symbol "
+            f"WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?", (*args, limit)).fetchall()
+    return [Sale(collection, number, Decimal(price) / 1000, MARKET_NAMES.get(market, "?"), ts, m, b, y)
+            for number, price, market, ts, m, b, y in rows]
+
+
+def past_asked(key: str) -> float:
+    """Когда последний раз спрашивали прошлое (sales_past.py); 0 — никогда."""
+    with closing(_connect()) as con:
+        row = con.execute("SELECT at FROM past WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else 0
+
+
+def past_done(key: str) -> None:
+    with closing(_connect()) as con, con:
+        con.execute("INSERT OR REPLACE INTO past VALUES (?, ?)", (key, int(time.time())))
+
+
+def cleanup() -> int:
+    """Убрать продажи старше KEEP_DAYS."""
+    with closing(_connect()) as con, con:
+        return con.execute("DELETE FROM sales WHERE ts < ?", (int(time.time() - tuning.SALES_KEEP_DAYS * DAY),)).rowcount
+
+
+async def record(sale: Sale) -> None:
+    """Одна продажа из ленты. Сбой записи ленту не останавливает."""
     try:
-        pipe = redis.pipeline()
-        pipe.zadd(k, {f"{price}|{int(ts)}": ts})
-        pipe.zremrangebyrank(k, 0, -KEEP - 1)
-        pipe.expire(k, TTL)
-        await pipe.execute()
+        await asyncio.to_thread(add, [sale])
     except Exception as e:
-        log.debug(f"продажа {k}: {e!r}")
+        rarely(log, "запись продажи", e)
 
 
-async def recent(redis, name: str | None, model: str | None, n: int = 3) -> list[tuple[Decimal, float]]:
-    """Последние n продаж модели [(цена, когда)], новые первыми; меньше SHOW_MIN — пусто."""
-    k = key(name, model)
-    if not k:
-        return []
-    try:
-        raw = await redis.zrevrange(k, 0, n - 1)
-    except Exception as e:
-        rarely(log, "последние продажи", e)
-        return []
-    out = []
-    for m in raw:
-        price, _, ts = str(m).partition("|")
-        try:
-            out.append((Decimal(price), float(ts or 0)))
-        except (InvalidOperation, ValueError):
-            continue
-    return out if len(out) >= SHOW_MIN else []
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        for x in last(*sys.argv[1:4], limit=30):
+            print(time.strftime("%d.%m %H:%M", time.gmtime(x.ts)), f"#{x.number}", x.price, x.market, x.model, "·", x.backdrop)
+    else:
+        with closing(_connect()) as c:
+            print(c.execute("SELECT COUNT(*), COUNT(model), datetime(MIN(ts), 'unixepoch') FROM sales").fetchone(),
+                  f"{os.path.getsize(DB_PATH) / 1e6:.1f} МБ")

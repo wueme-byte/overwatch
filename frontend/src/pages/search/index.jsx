@@ -101,7 +101,7 @@ export default function Search() {
   if (open) {
     // key: другая коллекция — новый экран (фильтры — сохранённые для неё, страница — первая)
     return <CollectionListings key={open.name} col={open} targetIntro={fromTool === 'target'}
-      focus={open === linked ? link.focus : null}
+      focus={open === linked ? link.focus : null} focusSales={open === linked ? link.focusSales : null}
       view={open === linked ? { models: link.focusModels || [], backdrops: [] } : null}
       onBack={() => {
         setLast(null); setLastName(null); setSelected(null); setFilter('')

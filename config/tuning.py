@@ -98,6 +98,11 @@ MODEL_MIN_LOTS = _num("MODEL_MIN_LOTS", 3)    # Under model: лотов моде
 BLACK_MIN_LOTS = _num("BLACK_MIN_LOTS", 3)    # Black hunter: других лотов на том же фоне не меньше
 SMALL_NUMBERS = _num("SMALL_NUMBERS", 1000)   # Numbers: «#1–#100» только если есть номера больше
 
+# ── история продаж и проверка находок (sales.py, sales_past.py, resale.py) ───
+SALES_KEEP_DAYS = _num("SALES_KEEP_DAYS", 90)  # сколько дней храним продажи
+SALES_MIN = _num("SALES_MIN", 5)              # разных проданных подарков модели, чтобы верить цене
+SALES_WAIT = _num("SALES_WAIT", 5.0)          # с — столько ждём прошлые продажи с Portals, дальше без них
+
 # ── комиссии маркетов: сколько продавец получает с видимой цены (Arbitrage) ──
 FEE_GETGEMS = _num("FEE_GETGEMS", Decimal("0.98"))        # 2 % удерживает GetGems
 FEE_MRKT = _num("FEE_MRKT", 1 / Decimal("1.02"))          # MRKT прибавляет 2 % к цене покупателя

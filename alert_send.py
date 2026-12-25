@@ -15,9 +15,9 @@ import net
 import quiet
 import sales
 import watches
-from common import redis
 from config.settings import settings
 from models import NFTListing
+from resale import Resale
 from watch_match import LotIndex
 from alert_compose import CardSpec, _buttons, _caption, _card_spec, lot_ref
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
@@ -133,13 +133,13 @@ async def remember_lot(lot: NFTListing, collection: str) -> None:
     try:
         await asyncio.to_thread(watches.meta_set, f"lot:{lot_ref(lot.nft_address)}", json.dumps({
             "addr": lot.nft_address, "name": lot.name, "collection": collection, "model": lot.model,
-            "backdrop": lot.attributes.get("Backdrop"), "t": time.time()}, ensure_ascii=False))
+            "backdrop": lot.attributes.get("Backdrop"), "price": str(lot.price_ton), "t": time.time()}, ensure_ascii=False))
     except Exception as e:
         log.warning(f"лот для кнопок {lot.name}: {type(e).__name__}")
 
 
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
-                checked: bool = False, also: list[str] | None = None) -> bool:
+                checked: bool = False, also: list[str] | None = None, worth: dict[str, Resale] | None = None) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
@@ -149,8 +149,8 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
     sold = []
     if single and single.model:
         with suppress(Exception):
-            sold = await sales.recent(redis, single.name, single.model)
-    caption = _caption(w, lots, idx, checked, also, sold)
+            sold = [(s.price, s.ts) for s in await asyncio.to_thread(sales.last, w["collection"], single.model, limit=3)]
+    caption = _caption(w, lots, idx, checked, also, sold, worth)
     try:
         spec = _card_spec(w, lots, idx)
     except Exception as e:

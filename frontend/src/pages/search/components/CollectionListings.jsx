@@ -18,6 +18,7 @@ import { useTargetScreen } from './target/useTargetScreen'
 import TargetReticle from './target/TargetReticle'
 import TargetSheet from './target/TargetSheet'
 import TargetHint from './target/TargetHint'
+import SalesSheet from './sales/SalesSheet'
 import './target/target.css'
 
 import { TARGET_ON } from '../../equipment/tools'
@@ -35,7 +36,7 @@ const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr,
 // чёрные фоны: у радара моделей у каждого своя галочка (11.12.2026)
 const BLACKS = ['Black', 'Onyx Black']
 
-export default function CollectionListings({ col, onBack, targetIntro = false, focus = null, view = null }) {
+export default function CollectionListings({ col, onBack, targetIntro = false, focus = null, focusSales = null, view = null }) {
   const [items, setItems]                   = useState(null)
   const [total, setTotal]                   = useState(0)
   const [page, setPage]                     = useState(1)
@@ -47,6 +48,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
   // текст в строке поиска внутри списков; стирается при закрытии списка
   const [backdropQuery, setBackdropQuery]   = useState('')
   const [sheetModel, setSheetModel]         = useState(null)   // открыта шторка моделей (для этой модели)
+  const [salesItem, setSalesItem]           = useState(focusSales)   // открыта история продаж (для этого лота)
   const scrollRef                           = useRef(null)
   const rarity = useRarity(col.name, models)
   useBackButton(onBack, INNER)
@@ -240,6 +242,7 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
                   modelIcons={modelIcons}
                   onRarityClick={setSheetModel}
                   onEye={checkOnEye}
+                  onSales={setSalesItem}
                   fate={item.nft_address ? fates[item.nft_address] : undefined}
                   entering={!!item._entering}
                   onFateDone={onFateDone}
@@ -256,6 +259,8 @@ export default function CollectionListings({ col, onBack, targetIntro = false, f
       {/* «Следить» за этим поиском — кнопка внизу (collection/WatchBar.jsx) */}
       <WatchBar collection={col.name} models={modelFilter} backdrops={backdropFilter} cheapest={cheapestTon}
         hidden={!items || loading || !!error} />
+
+      {salesItem && <SalesSheet item={salesItem} collection={col.name} icons={modelIcons} onClose={() => setSalesItem(null)} />}
 
       {target.targetItem && (
         <TargetSheet item={target.targetItem} count={target.count} max={target.maxWatches} onClose={() => target.setTargetItem(null)}

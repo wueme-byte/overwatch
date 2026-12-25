@@ -31,13 +31,14 @@ import net
 from config import tuning
 from fetchers.telegram import _gift_title_candidates, _norm
 from giftnames import tme_slug
-from models import Marketplace, NFTListing
+from models import Marketplace, NFTListing, Sale
 from models.money import NANO
 from kept import Kept
 
 log = logging.getLogger("Portals")
 
 BASE = "https://portal-market.com/partners"
+SOLD_PAGE = 20                # продаж за запрос (/market/actions/)
 PAGE = 50                     # больше Portals за раз не отдаёт (limit=500 → 50)
 SLOT_KEY = "pt:slot"
 BUSY_KEY = "pt:busy"          # есть ключ — кто-то не из фона ждёт очереди
@@ -274,6 +275,43 @@ async def price_now(name: str) -> str | None:
         if it.get("status") == "listed" and (p := _price(it.get("price"))) is not None:
             return str(p)
     return None
+
+
+SOLD = ("purchase", "lucky_buy_win")          # события-продажи; у обоих amount — цена подарка
+
+
+def sale_of(ev: dict, collection: str) -> Sale | None:
+    """Событие Portals → продажа для истории (sales.py); не продажа или без цены — None."""
+    nft, price = ev.get("nft") or {}, _price(ev.get("amount"))
+    number = nft.get("external_collection_number")
+    if ev.get("type") not in SOLD or price is None or not number:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(ev.get("created_at")).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+    a = {x.get("type"): x.get("value") for x in nft.get("attributes") or []}
+    return Sale(collection, int(number), price, Marketplace.PORTALS.value, ts,
+                a.get("model"), a.get("backdrop"), a.get("symbol"))
+
+
+async def sold(collection_name: str, model: str | None, backdrop: str | None, pages: int) -> list[Sale]:
+    """Последние продажи модели и/или фона (по 20 на запрос; Portals помнит месяцы), новые первыми."""
+    cid = await collection_id(collection_name)
+    if cid is None:
+        return []
+    params = {"collection_id": cid, "action_types": "buy,lucky_buy", "limit": SOLD_PAGE}
+    if model:
+        params["filter_by_models"] = model
+    if backdrop:
+        params["filter_by_backdrops"] = backdrop
+    out: list[Sale] = []
+    for page in range(pages):
+        actions = (await _get("/market/actions/", {**params, "offset": page * SOLD_PAGE})).get("actions") or []
+        out += [s for ev in actions if (s := sale_of(ev, collection_name))]
+        if len(actions) < SOLD_PAGE:
+            break
+    return out
 
 
 async def feed(after: str) -> tuple[list[dict], str]:
