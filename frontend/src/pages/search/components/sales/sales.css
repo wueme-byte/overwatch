@@ -67,9 +67,13 @@
 .sh-term i { margin-left: 6px; font-style: normal; animation: sh-cursor .8s ease-in-out infinite; }
 .sh-term b { margin-left: 8px; color: #4ade80; }
 .sh-wait { display: flex; flex-direction: column; gap: 14px; animation: sh-come .3s .2s both; }
-.sh-wait svg { display: block; width: 100%; fill: #a78bfa; animation: sh-glow 1.3s ease-in-out infinite alternate; }
+.sh-wait svg { display: block; width: 100%; fill: #a78bfa; }
+.sh-wait .sh-lot { opacity: .35; }
+.sh-wait circle { opacity: .13; animation: sh-lit var(--run) linear infinite; }
+.sh-wait rect { animation: sh-run var(--run) steps(20) infinite; }
 .sh-dot { animation: sh-come .6s ease-out; }
 @keyframes sh-come { from { opacity: 0; } }
-@keyframes sh-glow { from { opacity: .15; } to { opacity: .75; } }
+@keyframes sh-lit { 0%, 100% { opacity: .13; } 4% { opacity: .85; } 45% { opacity: .13; } }
+@keyframes sh-run { to { transform: translateX(290px); } }
 @keyframes sh-cursor { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .sh-sheet, .sh-wait, .sh-wait svg, .sh-term i, .sh-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sh-sheet, .sh-wait, .sh-wait circle, .sh-wait rect, .sh-term i, .sh-dot { animation: none; } }
