@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Step } from './parts'
 import WatchEye from './WatchEye'
 
 // Человек подключает нашего бота в настройках Telegram. Один список из четырёх шагов: сделанный шаг сам получает галочку,
@@ -44,10 +45,3 @@ export default function Connect({ data, onRange }) {
     </>
   )
 }
-
-const Step = ({ n, done, now, title, children }) => (
-  <li className={done ? 'done' : now ? 'now' : ''} aria-current={now ? 'step' : undefined}>
-    <i>{done ? <svg role="img" aria-label="Done" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : n}</i>
-    <div><b>{title}</b><div>{children}</div></div>
-  </li>
-)

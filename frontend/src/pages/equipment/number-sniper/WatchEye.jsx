@@ -24,6 +24,11 @@ function Numbers({ now, target, mine, fast }) {
   )
 }
 
+// > 77 < : на какой номер смотреть. Стоят на месте у краёв зрачка, номера едут между ними
+const Marks = () => (
+  <svg className="we-marks" viewBox="0 0 100 100" fill="none" aria-hidden="true"><path d="M4 44l5 6-5 6M96 44l-5 6 5 6" /></svg>
+)
+
 export default function WatchEye({ now, target, mine, fast, shot = 0, tone = '', arc = 0, tense, burst, big, size = 'full', label }) {
   const digits = String(big ?? Math.max(now || 0, target || 0)).length
   return (
@@ -32,7 +37,7 @@ export default function WatchEye({ now, target, mine, fast, shot = 0, tone = '',
       <div className="we-ball">
         <div className="we-iris"><i className="we-rays" /><i className="we-tint" /></div>
         <div className="we-pupil">
-          {big === undefined && now > 0 && <Numbers now={now} target={target} mine={mine} fast={fast} />}
+          {big === undefined && now > 0 && <><Numbers now={now} target={target} mine={mine} fast={fast} /><Marks /></>}
           {big !== undefined && <b className="we-big">{big}</b>}
         </div>
         <i className="we-glint" />

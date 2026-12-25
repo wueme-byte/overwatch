@@ -9,11 +9,11 @@ const RULES = [
   [<span key="l" style={{ color: '#ff9d6b' }}><Padlock size={44} /></span>, 'No undo, no promise', 'An upgraded gift stays upgraded, even if we miss.'],
 ]
 
-export default function Rules({ onDone }) {
+export default function Rules({ live, onDone }) {
   return (
     <>
       <h1>Five things to know</h1>
-      <p className="ns-sub">For now this is practice: real numbers, nothing is spent.</p>
+      <p className="ns-sub">{live ? 'A real hunt uses your gifts and Stars. Practice is free.' : 'For now this is practice: real numbers, nothing is spent.'}</p>
       <div className="ns-rules">
         {RULES.map(([pic, title, text]) => (
           <div key={title}><span className="ns-pic" aria-hidden="true">{pic}</span><span><b>{title}</b><small>{text}</small></span></div>

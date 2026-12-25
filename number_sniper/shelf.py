@@ -12,6 +12,7 @@ from . import bot, store
 log = logging.getLogger("NumberSniper")
 
 VIEW = "can_view_gifts_and_stars"
+UPGRADE, STARS = "can_transfer_and_upgrade_gifts", "can_transfer_stars"     # нужны для настоящей охоты
 PAGE = 100
 MAX_PAGES = 20                # до 2000 подарков
 CACHE = 30                    # с — повторный вход не дёргает Telegram
@@ -61,13 +62,31 @@ async def _all(conn_id: str) -> list[dict]:
     return out
 
 
+async def live_state(user_id: int, gift_id: str) -> dict:
+    """Свежая правда для настоящей охоты: {"conn", "allowed", "stars", "gifts": [(id, цена)]}; дешёвые подарки первыми."""
+    conn = await asyncio.to_thread(store.get, user_id)
+    if not conn or not conn["enabled"] or not {VIEW, UPGRADE, STARS} <= set(conn["rights"]):
+        return {"conn": None, "allowed": False, "stars": 0, "gifts": []}
+    raw, stars = await asyncio.gather(_all(conn["conn_id"]),
+                                      bot.call("getBusinessAccountStarBalance", business_connection_id=conn["conn_id"]))
+    gifts = [(g["owned_gift_id"], 0 if g.get("prepaid_upgrade_star_count") else g["gift"]["upgrade_star_count"])
+             for g in raw if g["gift"]["id"] == gift_id and _fits(g) and g.get("can_be_upgraded")
+             and g.get("owned_gift_id") and g["gift"].get("upgrade_star_count")]
+    return {"conn": conn["conn_id"], "allowed": True, "stars": stars.get("amount", 0), "gifts": sorted(gifts, key=lambda g: g[1])}
+
+
+def _fits(g: dict) -> bool:
+    """Обычный подарок с тиражом. Номер, закреплённый аукционом, выбрать нельзя — такие не берём."""
+    return g.get("type") == "regular" and bool((g.get("gift") or {}).get("total_count")) and not g.get("unique_gift_number")
+
+
 def group(raw: list[dict]) -> list[dict]:
-    """Подарки → виды: сколько штук и готов ли. Номер, закреплённый аукционом, выбрать нельзя — такие не берём."""
+    """Подарки → виды: сколько штук и готов ли."""
     kinds: dict[str, dict] = {}
     for g in raw:
-        gift = g.get("gift") or {}
-        if g.get("type") != "regular" or not gift.get("total_count") or g.get("unique_gift_number"):
+        if not _fits(g):
             continue
+        gift = g["gift"]
         k = kinds.setdefault(gift["id"], {"id": gift["id"], "count": 0, "ready": False,
                                           "price": gift.get("star_count"), "total": gift["total_count"]})
         k["count"] += 1

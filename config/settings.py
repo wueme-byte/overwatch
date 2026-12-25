@@ -66,6 +66,9 @@ class Settings:
     NUMBER_SNIPER_OPEN: bool = os.getenv("NUMBER_SNIPER_OPEN", "1").strip() != "0"
     NUMBER_SNIPER_USERS: frozenset = frozenset(
         int(x) for x in (os.getenv("NUMBER_SNIPER_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
+    # Настоящая охота (26.12.2026): тратит подарки и звёзды человека. Только этим id, по умолчанию — владелец; пусто — никому.
+    NUMBER_SNIPER_LIVE: frozenset = frozenset(
+        int(x) for x in os.getenv("NUMBER_SNIPER_LIVE", os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
     # Лента — быстрый сигнал слежке (13.12.2026, шаг 3): события, которых ещё нет в копии,
     # слежка накладывает поверх неё (watcher._apply_events). Нужна и EVENTS_SHADOW (она читает ленту).
     EVENTS_LIVE: bool = (os.getenv("EVENTS_LIVE") or "").strip() in ("1", "true", "yes")

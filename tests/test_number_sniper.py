@@ -70,7 +70,7 @@ def test_steps_of_connecting(ns, monkeypatch):
     telegram(monkeypatch, [[gift("1")]])
     assert me()["connected"] is False
     connect(rights=())
-    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "practice": [], "caught": []}
+    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "live": False, "practice": [], "caught": []}
     connect()
     assert me()["can_view"] and me()["stars"] == 74
     connect(enabled=False)
@@ -264,7 +264,92 @@ def test_terminal_watches_only_while_the_screen_is_open(ns, monkeypatch):
     assert hunts.sync([], None)[0]["watch"] == [] and not hunts.watched
 
 
-def test_practice_is_offered_before_speed_is_known(ns, monkeypatch):
-    monkeypatch.setattr(hunts, "counters", {})
-    hunts.sync([], [counter("1", rate=0), counter("2", rate=0.1), counter("3", now=5, total=5)])
-    assert [c["id"] for c in hunts.busiest()] == ["2", "1"]
+# ── настоящая охота ──
+RIGHTS = (VIEW, shelf.UPGRADE, shelf.STARS)
+
+
+def owned(i, price=25, **kw):
+    g = gift("1", ready=True, owned_gift_id=i, **kw)
+    g["gift"]["upgrade_star_count"] = price
+    return g
+
+
+def live(shots=2, price=25, number=777):
+    return asyncio.run(route.start_live(route.LiveBody(gift_id="1", number=number, shots=shots, price=price)))
+
+
+@pytest.fixture
+def real(ns, monkeypatch):
+    monkeypatch.setattr(route.settings, "NUMBER_SNIPER_LIVE", frozenset({7}))
+    telegram(monkeypatch, [[owned("a"), owned("b", prepaid_upgrade_star_count=25), owned("c"), gift("1", owned_gift_id="x")]])
+    connect(RIGHTS, cid="secret-conn")
+    hunts.sync([], [counter()])
+
+
+def test_real_hunt_only_for_the_list(real, monkeypatch):
+    monkeypatch.setattr(route.settings, "NUMBER_SNIPER_LIVE", frozenset())
+    assert refused(live)[0] == 403
+    assert asyncio.run(route.plan(route.PlanBody(gift_id="1", number=777)))["live"] is None
+
+
+def test_real_hunt_takes_only_what_was_confirmed(real):
+    p = asyncio.run(route.plan(route.PlanBody(gift_id="1", number=777)))
+    assert p["live"] == {"allowed": True, "stars": 74, "count": 3} and p["price"] == 25
+    h = live()
+    assert h["live"] is True and h["max_stars"] == 25 and "secret-conn" not in str(h)
+    order = hunts.sync([], None)[0]["hunts"][0]
+    assert order["live"]["gifts"] == ["b", "a"] and order["live"]["max_price"] == 25 and order["title"] == "Vice Cream"
+    assert "secret-conn" not in str(hunts.current(7))
+
+
+def test_practice_order_has_nothing_to_spend(real):
+    begin()
+    assert "live" not in hunts.sync([], None)[0]["hunts"][0]
+
+
+def test_real_hunt_refusals(real, monkeypatch):
+    assert refused(lambda: live(shots=4)) == (409, "few_gifts")
+    assert refused(lambda: live(price=24)) == (409, "price")
+    assert refused(lambda: live(number=300)) == (409, "gone")
+    telegram(monkeypatch, [[owned("a", price=50), owned("b", price=50)]])
+    assert refused(lambda: live(price=50)) == (409, "stars")
+    connect((VIEW, shelf.UPGRADE))
+    assert refused(live) == (409, "rights")
+
+
+def test_only_one_real_hunt_and_it_keeps_its_place(real, monkeypatch):
+    hunts.start(50, counter(), 777, 1, {"max_stars": 1})
+    assert refused(live) == (409, "full")
+    for uid in range(hunts.MAX_ACTIVE):
+        hunts.start(uid + 100, counter(), 777, 1)              # репетиции мест у настоящей не отнимают
+    later = hunts.time.time() + hunts.TURN + 1
+    monkeypatch.setattr(hunts.time, "time", lambda: later)
+    hunts.start(200, counter(), 777, 1)
+    assert hunts.current(50)["status"] == "active"
+
+
+def test_stop_after_the_shot_still_shows_the_result(real):
+    h = live()
+    hunts.stop(7)
+    assert hunts.sync([report(h["id"], now=700)], None)[1] == [] and hunts.current(7) is None
+    done = hunts.sync([report(h["id"], "miss", 779, (778, 779)) | {"spent": 25}], None)[1]
+    assert done[0]["spent"] == 25 and hunts.current(7)["status"] == "miss"
+
+
+def test_real_texts_are_honest():
+    h = {"live": True, "title": "X", "number": 7, "numbers": [], "spent": 0, "why": ""}
+    assert "Spent: 50 Stars" in route.end_text({**h, "status": "miss", "numbers": [8, 9], "spent": 50})
+    assert "Nothing was spent" in route.end_text({**h, "status": "failed", "why": "refused"})
+    assert "Nothing was spent" not in route.end_text({**h, "status": "failed", "why": "unsure"})
+    assert "Nothing was spent" in route.end_text({**h, "status": "passed"})
+
+
+def test_old_table_gets_new_columns(ns):
+    from contextlib import closing
+    old = hunts.SCHEMA.replace("seen    INTEGER NOT NULL DEFAULT 0, ", "seen    INTEGER NOT NULL DEFAULT 0 ")
+    old = "\n".join(x for x in old.splitlines() if not x.strip().startswith(("live ", "spent ", "why ")))
+    with closing(store.connect()) as con, con:
+        con.executescript(old)
+        con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, status, start, now, created, ended)"
+                    " VALUES (7, '1', 'X', 'X', 7, 1, 'hit', 1, 7, 1, 2)")
+    assert hunts.current(7)["live"] is False and hunts.caught(7)[0]["live"] == 0

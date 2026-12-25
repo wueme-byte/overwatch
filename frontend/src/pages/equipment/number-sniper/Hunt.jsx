@@ -17,6 +17,18 @@ const NO_SHOT = {
   failed: 'The hunt stopped on our side. Please start it again.',
 }
 
+const REAL_FAIL = {
+  refused: 'Telegram refused the upgrade. Nothing was spent.',
+  unsure: 'Telegram did not confirm the upgrade. Please check your gifts.',
+}
+
+// строка под итогом: сколько ушло на самом деле
+function paid({ live, spent, numbers, why }) {
+  if (!live) return 'Practice, nothing was spent'
+  if (why === 'unsure') return 'Check your Stars in Telegram'
+  return numbers.length ? `Spent ${num(spent)} Stars` : 'Nothing was spent'
+}
+
 export default function Hunt({ hunt, onStop, onDone }) {
   const [sure, setSure] = useState(false)
   const [got, setGot] = useState(null)
@@ -42,7 +54,7 @@ export default function Hunt({ hunt, onStop, onDone }) {
   const seen = !ended ? hunt.now : phase === 'rest' || n === null ? Math.max(now, number, ...numbers) : null    // null — ждём номер, зрачок пуст
   const word = () => {
     if (!ended) return <>{num(left)} to go to #{number}{time && <small>{time}</small>}</>
-    if (n === null) return NO_SHOT[hunt.status] || NO_SHOT.failed
+    if (n === null) return REAL_FAIL[hunt.why] || NO_SHOT[hunt.status] || NO_SHOT.failed
     if (!shown) return phase === 'fly' ? '\u00a0' : 'Shot!'      // летящий номер проходит как раз тут
     return got.hit ? <>#{number} is yours!<small>{luckOf(number) || hunt.title}</small></> : missText(number, numbers)
   }
@@ -54,9 +66,9 @@ export default function Hunt({ hunt, onStop, onDone }) {
       <p className={`ns-word two${mood}`} role="status">{word()}</p>
       <Terminal ref={term} name={hunt.title} lines={lines} rate={rate} size="tall" />
       {ended
-        ? <div className="ns-bar"><button className="ns-cta" onClick={onDone}>Hunt another number</button><p className="ns-score">Practice, nothing was spent</p></div>
+        ? <div className="ns-bar"><button className="ns-cta" onClick={onDone}>Hunt another number</button><p className="ns-score">{paid(hunt)}</p></div>
         : <>
-          <p className="ns-sub ns-mid">You can close the app. The bot will message you.<br />Practice, nothing is spent.</p>
+          <p className="ns-sub ns-mid">You can close the app. The bot will message you.<br />{hunt.live ? `Real hunt, up to ${num(hunt.max_stars)} Stars.` : 'Practice, nothing is spent.'}</p>
           <button className="ns-key stop" onClick={() => (sure ? onStop() : setSure(true))}><span className="ns-paint">{sure ? 'Sure?' : 'Stop'}</span></button>
         </>}
     </>

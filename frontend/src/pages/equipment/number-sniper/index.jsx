@@ -20,7 +20,8 @@ import { isAppActive } from '../../../lib/appActive'
    улучшая свои подарки. Какой экран показать, решают данные, а не история нажатий:
      Connect → Rules (один раз) → Gifts → Pick → Limits → Hunt.
    Идёт охота или итог ещё не смотрели — всегда Hunt, даже после перезапуска.
-   Пока все охоты — репетиция: счётчик настоящий, подарки и звёзды не тратятся. */
+   Practice (Range) — выдуманная коллекция. Настоящая охота — у людей с data.live, остальным охота на своём
+   подарке пока репетиция: счётчик настоящий, подарки и звёзды не тратятся. */
 
 const RULES_SEEN = 'ow:ns:rules'
 const POLL_MS = 3000, HUNT_MS = 1500
@@ -115,11 +116,11 @@ export default function NumberSniper({ initial, onData, onClose }) {
         </div>
         {offline && <p className="ns-warn" role="status">No connection. Trying again.</p>}
         {view === 'connect' && <Connect data={data} onRange={() => setRange(true)} />}
-        {view === 'rules' && <Rules onDone={closeRules} />}
+        {view === 'rules' && <Rules live={data.live} onDone={closeRules} />}
         {view === 'gifts' && <Gifts data={data} catches={allCatches(data.caught)} onGallery={() => setGallery(true)} onPick={setGift} onRules={() => setRulesOpen(true)} onRange={() => setRange(true)} />}
         {view === 'gallery' && <Gallery items={allCatches(data.caught)} />}
         {view === 'range' && <Range />}
-        {view === 'pick' && <Pick key={gift.id} gift={gift} onNext={setNumber} onChangeGift={() => setGift(null)} />}
+        {view === 'pick' && <Pick key={gift.id} gift={gift} live={data.live} onNext={setNumber} onChangeGift={() => setGift(null)} />}
         {view === 'limits' && <Limits gift={gift} number={number} onStarted={setHunt} onGone={() => setNumber(null)} />}
         {view === 'hunt' && <Hunt key={hunt.id} hunt={hunt} onStop={() => leave(stopHunt)} onDone={() => leave(dismissHunt)} />}
       </div>

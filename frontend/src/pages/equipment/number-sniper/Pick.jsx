@@ -10,7 +10,7 @@ import { useCraftLines, useWatch } from './craftLines'
 // Выбор номера: человек сам набирает его на клавиатуре; готовых номеров не предлагаем (решение владельца)
 const FRESH_MS = 20_000
 
-export default function Pick({ gift, onNext, onChangeGift }) {
+export default function Pick({ gift, live: real, onNext, onChangeGift }) {
   const [info, setInfo] = useState(null)
   const [error, setError] = useState(false)
   const [n, setN] = useState(0)                      // набранный номер, 0 — ещё ничего
@@ -61,7 +61,7 @@ export default function Pick({ gift, onNext, onChangeGift }) {
       <Terminal name={gift.name} lines={lines} rate={rate} size="low" />
       <div className="ns-bar">
         <Keypad value={n} max={info.total} ready={!gone && !over} go="Go" onChange={setN} onGo={() => onNext(n)} />
-        <p className="ns-score">Practice, nothing is spent</p>
+        <p className="ns-score">{real ? 'Nothing is spent yet' : 'Practice, nothing is spent'}</p>
       </div>
     </>
   )

@@ -1,7 +1,7 @@
-"""Number Sniper в приложении (23.12.2026, number_sniper/): подарки, выбор номера, охота-репетиция.
+"""Number Sniper в приложении (23.12.2026, number_sniper/): подарки, выбор номера, охота.
 
-Открыт всем (26.12.2026, settings.NUMBER_SNIPER_OPEN). Ни один запрос отсюда не тратит подарки или звёзды:
-боевого режима пока нет.
+Открыт всем (26.12.2026, settings.NUMBER_SNIPER_OPEN), но охота у всех — репетиция. Настоящая — только людям из
+settings.NUMBER_SNIPER_LIVE, через /start-live: он один ведёт к трате подарков и звёзд.
 """
 import asyncio
 import logging
@@ -34,11 +34,22 @@ class StartBody(PlanBody):
     shots: int = Field(..., ge=1, le=numbers.MAX_SHOTS)
 
 
+class LiveBody(StartBody):
+    price: int = Field(..., ge=0, le=10**6)       # цена за подарок, которую человек видел и подтвердил
+
+
 def _allowed(body: Auth) -> int:
     uid = _user_id(body)
     if not settings.SNIPER_BOT_TOKEN or not (settings.NUMBER_SNIPER_OPEN or uid in settings.NUMBER_SNIPER_USERS):
         raise HTTPException(status_code=403, detail="Not available yet")
     return uid
+
+
+async def _live_state(uid: int, gift_id: str) -> dict:
+    try:
+        return await shelf.live_state(uid, gift_id)
+    except (bot.Offline, bot.BotError) as e:
+        raise HTTPException(status_code=503, detail="Telegram is not answering") from e
 
 
 def _counter(gift_id: str) -> dict:
@@ -60,7 +71,8 @@ async def me(body: Auth):
         out = await shelf.state(uid)
     except (bot.Offline, bot.BotError) as e:
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
-    return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "practice": hunts.busiest(),
+    return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "live": uid in settings.NUMBER_SNIPER_LIVE,
+            "practice": [],      # practice читает сайт до 26.12.2026
             "caught": await asyncio.to_thread(hunts.caught, uid)}
 
 
@@ -81,11 +93,16 @@ async def watch(body: GiftBody):
 
 @router.post("/number-sniper/plan")
 async def plan(body: PlanBody):
-    """Шанс поймать этот номер с 1, 2, … подарками и цена."""
-    _allowed(body)
+    """Шанс поймать этот номер с 1, 2, … подарками и цена. live — охота этого человека будет настоящей."""
+    uid = _allowed(body)
     c = _counter(body.gift_id)
     _reachable(c, body.number)
-    return {"now": c["now"], "rate": c["rate"], "price": c["price"], "chances": numbers.chances(body.number, c["rate"])}
+    out = {"now": c["now"], "rate": c["rate"], "price": c["price"], "chances": numbers.chances(body.number, c["rate"]), "live": None}
+    if uid in settings.NUMBER_SNIPER_LIVE:
+        s = await _live_state(uid, body.gift_id)
+        out["live"] = {"allowed": s["allowed"], "stars": s["stars"], "count": len(s["gifts"])}
+        out["price"] = max((p for _, p in s["gifts"]), default=c["price"])
+    return out
 
 
 @router.post("/number-sniper/start")
@@ -98,6 +115,34 @@ async def start(body: StartBody):
     try:
         await asyncio.to_thread(hunts.dismiss, uid)
         return await asyncio.to_thread(hunts.start, uid, c, body.number, body.shots)
+    except hunts.Busy:
+        raise HTTPException(status_code=409, detail="busy") from None
+    except hunts.Full:
+        raise HTTPException(status_code=409, detail="full") from None
+
+
+@router.post("/number-sniper/start-live")
+async def start_live(body: LiveBody):
+    """НАСТОЯЩАЯ охота: выбранные здесь подарки улучшатся, звёзды спишутся. Больше подтверждённого не потратим."""
+    uid = _allowed(body)
+    if uid not in settings.NUMBER_SNIPER_LIVE:
+        raise HTTPException(status_code=403, detail="Not available yet")
+    c = _counter(body.gift_id)
+    _reachable(c, body.number)
+    if not hunts.alive():
+        raise HTTPException(status_code=503, detail="Sniper is resting")
+    s = await _live_state(uid, body.gift_id)
+    gifts = s["gifts"][:body.shots]
+    total = sum(p for _, p in gifts)
+    for bad, code in ((not s["allowed"], "rights"), (len(gifts) < body.shots, "few_gifts"),
+                      (any(p > body.price for _, p in gifts), "price"), (total > s["stars"], "stars")):
+        if bad:
+            raise HTTPException(status_code=409, detail=code)
+    live = {"conn": s["conn"], "gifts": [g for g, _ in gifts], "max_price": body.price, "max_stars": total,
+            "chance": numbers.chances(body.number, c["rate"])[body.shots - 1]}
+    try:
+        await asyncio.to_thread(hunts.dismiss, uid)
+        return await asyncio.to_thread(hunts.start, uid, c, body.number, body.shots, live)
     except hunts.Busy:
         raise HTTPException(status_code=409, detail="busy") from None
     except hunts.Full:
@@ -153,6 +198,8 @@ class Report(BaseModel):
     now: int = Field(..., ge=0)
     rate: float = Field(0, ge=0)
     numbers: list[int] = Field(default_factory=list, max_length=numbers.MAX_SHOTS)
+    spent: int = Field(0, ge=0)
+    why: str = Field("", pattern="^(refused|unsure)?$")
 
 
 class Live(BaseModel):
@@ -182,10 +229,23 @@ async def sync(body: SyncBody, x_internal_token: str | None = Header(None)):
 
 
 def end_text(h: dict) -> str:
+    if h.get("live"):
+        return _live_text(h)
     what = {"hit": "Cracked! You would have it.", "miss": "Missed this time. Your gifts would get "
             + ", ".join(f"#{n}" for n in h["numbers"]) + ".",
             "passed": "The number went by before we could shoot.", "failed": "Something broke, please start again."}[h["status"]]
     return f"🔐 NUMBER SNIPER · PRACTICE\n{h['title']} #{h['number']}\n{what}\nNothing was spent."
+
+
+def _live_text(h: dict) -> str:
+    got = ", ".join(f"#{n}" for n in h["numbers"])
+    what = {"hit": f"Caught! It is in your gifts. You got {got}.", "miss": f"Missed this time. You got {got}.",
+            "passed": "The number went by and we did not shoot.",
+            "failed": {"refused": "Telegram refused the upgrade.",
+                       "unsure": "Telegram did not confirm the upgrade. Please check your gifts and Stars."}.get(
+                           h["why"], "Something broke before the shot, please start again.")}[h["status"]]
+    end = "" if h["why"] == "unsure" else f"\nSpent: {h['spent']} Stars." if h["numbers"] else "\nNothing was spent."
+    return f"🔐 NUMBER SNIPER\n{h['title']} #{h['number']}\n{what}{end}"
 
 
 async def _tell(h: dict) -> None:

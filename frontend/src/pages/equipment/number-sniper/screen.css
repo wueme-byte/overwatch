@@ -34,7 +34,7 @@
 
 /* кнопки — клавиши банкомата (фото владельца): матовый колпачок с толщиной, утоплен в стальную панель.
    Зелёная — вперёд, красная — остановить, жёлтая — выбрать другое, погасшая — серая */
-.ns-key, .ns-cta, .ns-hero em {
+.ns-key, .ns-cta {
   --face: #23874f; --lit: #3b9c65; --edge: #0b4726; --ink: #02110a; --bare: #a9b0ae;
   position: relative; border: 0; border-radius: 6px; color: var(--ink); font: 800 18px/1.2 'Manrope Variable', Manrope, sans-serif;
   /* краска стёрта на углах до металла (--bare), середина отполирована пальцами, у краёв грязь */
@@ -51,9 +51,9 @@
 }
 /* царапины и сколы — только на лицевой стороне самой клавиши, у каждой свой кусок картинки: общий слой
    поверх клавиатуры смотрелся плёнкой. Надпись всегда выше них — выбита в металле и читается */
-.ns-key::after, .ns-cta::after, .ns-hero em::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; background: url(./keyWear.webp) var(--wx, 0) var(--wy, 0) / 360px 240px; opacity: .7; pointer-events: none; }
-.ns-key, .ns-cta, .ns-hero em { isolation: isolate; text-shadow: 0 1px 0 rgba(255,255,255,.28); }
-.ns-key::after, .ns-cta::after, .ns-hero em::after { z-index: -1; }
+.ns-key::after, .ns-cta::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; background: url(./keyWear.webp) var(--wx, 0) var(--wy, 0) / 360px 240px; opacity: .7; pointer-events: none; }
+.ns-key, .ns-cta { isolation: isolate; text-shadow: 0 1px 0 rgba(255,255,255,.28); }
+.ns-key::after, .ns-cta::after { z-index: -1; }
 .ns-pad .ns-key { font-weight: 900; }
 .ns .ns-key, .ns .ns-cta { min-height: 54px; margin-top: auto; padding: 0 14px; font-family: 'Manrope Variable', Manrope, sans-serif; }
 .ns-key.stop { --face: #bd4439; --lit: #d0655a; --edge: #5c1712; --ink: #170201; }
@@ -104,19 +104,23 @@
 .ns-score { margin: 9px 0 0; text-align: center; font-size: 13.5px; font-weight: 600; color: #a9bfbb; }
 
 /* вход в пристрелку: справа глаз, слева слова */
-.ns-hero { position: relative; isolation: isolate; display: block; height: 254px; padding: 0; overflow: hidden; text-align: left; color: #fff; border: 0; border-radius: 14px; }   /* сталь — в watchEye.css, вместе со щитком глаза */
-.ns-hero:active { filter: brightness(.9); }
-.ns-hero .we { position: absolute; right: -58px; top: 34px; }
-.ns-hero > span { position: absolute; left: 18px; bottom: 18px; top: 18px; width: 41%; display: flex; flex-direction: column; }
+.ns-hero { position: relative; isolation: isolate; display: block; flex: none; height: 296px; padding: 0; overflow: hidden; text-align: left; color: #fff; border: 0; border-radius: 14px; }   /* сталь — в watchEye.css, вместе со щитком глаза */
+.ns-hero .we { position: absolute; right: -58px; top: 14px; }
+.ns-hero > span { position: absolute; left: 18px; top: 18px; width: 41%; display: flex; flex-direction: column; }
 .ns-hero > span { text-shadow: 0 1px 3px rgba(0,0,0,.85); }
 .ns-hero > span b { font: 700 25px/1.05 'Chakra Petch', sans-serif; letter-spacing: .03em; text-transform: uppercase; }
-.ns-hero small { margin-top: 8px; color: #e4eaec; }
-.ns-hero em { align-self: flex-start; margin-top: auto; margin-left: 8px; margin-bottom: 11px; padding: 9px 15px; font-size: 15px; font-style: normal; }
+.ns-hero > span small { margin-top: 8px; color: #e4eaec; }
+.ns-doors { position: absolute; left: 18px; right: 18px; bottom: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.ns .ns-doors .ns-cta { width: auto; min-height: 60px; margin: 0; padding: 0 8px; font-size: 17px; line-height: 1.15; }
+.ns-doors .ns-cta span { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.ns-doors .ns-cta small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: inherit; }
+.ns-cta.plain { --face: #c59b2c; --lit: #d8b75a; --edge: #67500d; --ink: #171000; }
+.ns-cta.locked { --face: #868d91; --lit: #a0a7ab; --edge: #33383b; --ink: #101315; }
 
 /* подарки — теми же плитками, что инструменты в Equipment */
 .ns-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .ns-gift { position: relative; display: flex; flex-direction: column; padding: 10px 6px 10px; border: 1px solid rgba(46,230,200,.26); background: rgba(46,230,200,.05); color: #fff; text-align: center; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); transition: background .15s; }
-.ns-gift:active, .ns-strip button:active { background: rgba(46,230,200,.18); }
+.ns-gift:active { background: rgba(46,230,200,.18); }
 .ns-img { position: relative; width: 100%; aspect-ratio: 1.12; margin-top: 12px; display: grid; place-items: center; color: #8fb5ae; background: radial-gradient(circle at 50% 54%, rgba(46,230,200,.2), transparent 64%); }
 .ns-img img { width: auto; height: 74%; object-fit: contain; opacity: .68; }
 .ns-img svg { position: absolute; right: 4px; bottom: 0; width: 16px; height: 16px; }
@@ -127,13 +131,7 @@
 .ns-gift.ready img { opacity: 1; }
 .ns-gift.ready small { color: #2ee6c8; }
 .ns-empty { aspect-ratio: .85; border: 1px dashed rgba(46,230,200,.26); }
-.ns-try { margin-top: 14px; }
-.ns-try .ns-sub { margin: 3px 0 12px; }
 .ns-strip { display: flex; gap: 9px; margin: 0 -20px; padding: 0 20px 4px; overflow-x: auto; scrollbar-width: none; }
-.ns-strip button { flex: none; width: 122px; padding: 7px 7px 11px; border: 1px solid rgba(46,230,200,.26); background: rgba(46,230,200,.05); color: #fff; text-align: left; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.ns-strip img { display: block; width: 106px; height: 106px; object-fit: cover; }
-.ns-strip b { display: block; margin: 9px 3px 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ns-strip small { margin: 0 3px; font: 600 13px/1.4 'JetBrains Mono', ui-monospace, monospace; }
 
 /* пойманное: карточки трофеев; красивый номер — в золоте */
 .ns-catches { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
@@ -156,18 +154,11 @@
 .ns-set { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; transition: opacity .2s; }
 .ns-set:disabled { opacity: .4; }
 /* настройки: ползунок в виде шкалы радара */
-.ns-wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.ns-wheels.one { grid-template-columns: 1fr; }
-.ns-wheel { display: block; padding: 11px 12px 6px; border: 1px solid rgba(46,230,200,.26); background: rgba(46,230,200,.05); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.ns-wheel span { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.ns-wheel b { font-size: 14px; font-weight: 600; color: #c3dcd7; white-space: nowrap; }
-.ns-wheel em { font: 700 19px/1 'Chakra Petch', sans-serif; }
-.ns-wheel input {
-  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; cursor: ew-resize; touch-action: pan-y;
-  background: linear-gradient(90deg, #2ee6c8 calc(var(--v) * 100%), rgba(46,230,200,.22) 0) 0 50% / 100% 2px no-repeat, repeating-linear-gradient(90deg, rgba(46,230,200,.4) 0 1px, transparent 1px 7.7%) 0 50% / 100% 12px no-repeat;
-}
-.ns-wheel input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #2ee6c8; background: radial-gradient(circle, #c9fff6 0 3px, #071b18 3.6px); box-shadow: 0 0 10px rgba(46,230,200,.6); }
-.ns-wheel input::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #2ee6c8; background: radial-gradient(circle, #c9fff6 0 3px, #071b18 3.6px); }
+.ns-shots { padding: 12px; border: 1px solid rgba(46,230,200,.26); background: rgba(46,230,200,.05); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.ns-shots > b { font-size: 14px; font-weight: 600; color: #c3dcd7; }
+.ns-shots > div { display: flex; gap: 6px; margin-top: 10px; }
+.ns-shots button { flex: 1; min-width: 0; height: 46px; padding: 0; border: 1px solid rgba(46,230,200,.35); border-radius: 6px; background: rgba(46,230,200,.06); color: #a9bfbb; font: 700 19px/1 'Chakra Petch', sans-serif; }
+.ns-shots button.on { background: #2ee6c8; border-color: #2ee6c8; color: #03211c; }
 .ns-best { align-self: center; padding: 0; }
 
 /* выбор номера */
@@ -182,6 +173,7 @@
 .ns-sum dt { color: #a9bfbb; }
 .ns-sum dd { margin: 0; font-weight: 800; white-space: nowrap; }
 .ns-sum .good { color: #2ee6c8; }
+.ns-sum .bad { color: #ff9d6b; }
 
 /* подключение и правила */
 .ns-lead { text-align: center; } .ns-lead h1 { margin-bottom: 6px; }

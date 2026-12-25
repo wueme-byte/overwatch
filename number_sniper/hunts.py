@@ -1,8 +1,8 @@
 """Охоты людей. Хозяин заявок — эта таблица; гоняет их снайпер (gift-sniper, служба gift-watch):
 раз в пару секунд он забирает идущие охоты и докладывает счётчик и итог (sync).
 
-Пока все охоты — РЕПЕТИЦИЯ: счётчик настоящий, подарки и звёзды не тратятся. Боевого режима нет ни
-здесь, ни в той службе.
+Обычная охота — РЕПЕТИЦИЯ: счётчик настоящий, подарки и звёзды не тратятся. Настоящая несёт live: какие
+подарки человек разрешил улучшить и предел звёзд. Пустой live — тратить нечего.
 """
 import json
 import sqlite3
@@ -13,6 +13,7 @@ from . import store
 
 MAX_AGE = 7 * 86400          # с — дольше охоту не держим
 MAX_ACTIVE = 5               # охот сразу у всех вместе — столько ведёт снайпер (gift-sniper, serve.MAX_HUNTS)
+MAX_LIVE = 1                 # настоящих сразу у всех (serve.MAX_LIVE); место они не уступают
 TURN = 3600                  # с — мест нет: самая старая охота, идущая дольше, уступает место новой
 WATCH_KEEP = 12              # с — столько после последнего вопроса экрана снайпер ещё следит за коллекцией
 MAX_WATCH = 3                # столько коллекций сразу: каждая — вопросы Telegram раз в секунду
@@ -35,7 +36,10 @@ CREATE TABLE IF NOT EXISTS hunts (
     numbers TEXT    NOT NULL DEFAULT '[]',
     created REAL    NOT NULL,
     ended   REAL,
-    seen    INTEGER NOT NULL DEFAULT 0    -- итог человек уже посмотрел
+    seen    INTEGER NOT NULL DEFAULT 0,   -- итог человек уже посмотрел
+    live    TEXT    NOT NULL DEFAULT '',  -- настоящая охота: JSON {conn, gifts, max_price, max_stars, chance}
+    spent   INTEGER NOT NULL DEFAULT 0,   -- звёзд потрачено
+    why     TEXT    NOT NULL DEFAULT ''   -- почему сорвалась: refused — ничего не потрачено, unsure — ответа не было
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active ON hunts (user_id) WHERE status = 'active'"""
 
@@ -56,11 +60,19 @@ class Full(Exception):
 def _connect() -> sqlite3.Connection:
     con = store.connect()
     con.executescript(SCHEMA)
+    have = {r["name"] for r in con.execute("PRAGMA table_info(hunts)")}
+    for name, kind in (("live", "TEXT NOT NULL DEFAULT ''"), ("spent", "INTEGER NOT NULL DEFAULT 0"), ("why", "TEXT NOT NULL DEFAULT ''")):
+        if name not in have:                     # таблица создана до 26.12.2026
+            con.execute(f"ALTER TABLE hunts ADD COLUMN {name} {kind}")
     return con
 
 
 def _row(r: sqlite3.Row | None) -> dict | None:
-    return {**dict(r), "numbers": json.loads(r["numbers"])} if r else None
+    """Охота для экрана: live — только да/нет и предел, номер подключения наружу не отдаём."""
+    if not r:
+        return None
+    return {**dict(r), "numbers": json.loads(r["numbers"]), "live": bool(r["live"]),
+            "max_stars": json.loads(r["live"])["max_stars"] if r["live"] else 0}
 
 
 def alive() -> bool:
@@ -73,7 +85,7 @@ def silent_for() -> float:
 
 
 def _make_room(con: sqlite3.Connection) -> None:
-    active = con.execute("SELECT id, created FROM hunts WHERE status = 'active' ORDER BY id").fetchall()
+    active = con.execute("SELECT id, created FROM hunts WHERE status = 'active' AND live = '' ORDER BY id").fetchall()
     if len(active) < MAX_ACTIVE:
         return
     if time.time() - active[0]["created"] < TURN:
@@ -81,16 +93,19 @@ def _make_room(con: sqlite3.Connection) -> None:
     con.execute("UPDATE hunts SET status = 'stopped', ended = ? WHERE id = ?", (time.time(), active[0]["id"]))
 
 
-def start(user_id: int, counter: dict, number: int, shots: int) -> dict:
+def start(user_id: int, counter: dict, number: int, shots: int, live: dict | None = None) -> dict:
     with closing(_connect()) as con, con:
         if con.execute("SELECT 1 FROM hunts WHERE user_id = ? AND status = 'active'", (user_id,)).fetchone():
             raise Busy
-        _make_room(con)
+        if not live:
+            _make_room(con)
+        elif con.execute("SELECT COUNT(*) FROM hunts WHERE status = 'active' AND live != ''").fetchone()[0] >= MAX_LIVE:
+            raise Full
         try:
-            i = con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, start, now, rate, created)"
-                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            i = con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, start, now, rate, created, live)"
+                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (user_id, counter["id"], counter["title"], counter["slug"], number, shots,
-                             counter["now"], counter["now"], counter["rate"], time.time())).lastrowid
+                             counter["now"], counter["now"], counter["rate"], time.time(), json.dumps(live) if live else "")).lastrowid
         except sqlite3.IntegrityError as e:
             raise Busy from e
         return _row(con.execute("SELECT * FROM hunts WHERE id = ?", (i,)).fetchone())
@@ -106,7 +121,7 @@ def current(user_id: int) -> dict | None:
 def caught(user_id: int, count: int = 200) -> list[dict]:
     """Галерея: номера, которые человек поймал, новые первыми."""
     with closing(_connect()) as con:
-        return [dict(r) for r in con.execute("SELECT id, title, slug, number, ended FROM hunts"
+        return [dict(r) for r in con.execute("SELECT id, title, slug, number, ended, live != '' AS live FROM hunts"
                                              " WHERE user_id = ? AND status = 'hit' ORDER BY id DESC LIMIT ?",
                                              (user_id, count))]
 
@@ -157,24 +172,21 @@ def sync(reports: list[dict], fresh: list[dict] | None, live: list[dict] = ()) -
     with closing(_connect()) as con, con:
         for r in reports:
             status = r["status"] if r["status"] in ENDED else "active"
-            cur = con.execute("UPDATE hunts SET status = ?, now = MAX(now, ?), rate = ?, numbers = ?, ended = ?"
-                              " WHERE id = ? AND status = 'active'",
+            # Stop нажали, когда настоящий выстрел уже ушёл: итог всё равно записываем и показываем
+            late = " OR (status = 'stopped' AND live != '')" if r["numbers"] or r.get("why") == "unsure" else ""
+            cur = con.execute("UPDATE hunts SET status = ?, now = MAX(now, ?), rate = ?, numbers = ?, ended = ?, spent = ?, why = ?,"
+                              f" seen = 0 WHERE id = ? AND (status = 'active'{late})",
                               (status, r["now"], r["rate"], json.dumps(r["numbers"]),
-                               time.time() if status != "active" else None, r["id"]))
+                               time.time() if status != "active" else None, r.get("spent", 0), r.get("why", ""), r["id"]))
             if cur.rowcount and status != "active":
                 done.append(_row(con.execute("SELECT * FROM hunts WHERE id = ?", (r["id"],)).fetchone()))
         con.execute("UPDATE hunts SET status = 'stopped', ended = ? WHERE status = 'active' AND created < ?",
                     (time.time(), time.time() - MAX_AGE))
-        active = [_row(r) for r in con.execute("SELECT * FROM hunts WHERE status = 'active' ORDER BY id")]
+        active = [dict(r) for r in con.execute("SELECT * FROM hunts WHERE status = 'active' ORDER BY id")]
     for h in active:
         c = counters.get(h["gift_id"])
         if c and h["now"] > c["now"]:
             c["now"] = h["now"]
-    orders = [{k: h[k] for k in ("id", "slug", "gift_id", "number", "shots")} for h in active]
+    orders = [{k: h[k] for k in ("id", "slug", "gift_id", "number", "shots")}
+              | ({"title": h["title"], "live": json.loads(h["live"])} if h["live"] else {}) for h in active]
     return {"need_counters": not counters, "hunts": orders, "watch": _watching()}, done
-
-
-def busiest(count: int = 6) -> list[dict]:
-    """Где репетировать: коллекции, у которых номера сейчас идут быстрее всего. Скорость ещё не измерена
-    (снайпер только что запустился) — всё равно показываем: пустой раздел выглядит сломанным."""
-    return sorted((c for c in counters.values() if c["now"] < c["total"]), key=lambda c: -c["rate"])[:count]

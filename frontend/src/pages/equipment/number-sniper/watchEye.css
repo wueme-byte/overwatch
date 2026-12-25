@@ -40,12 +40,14 @@
 .we-n { position: absolute; left: 0; right: 0; top: 50%; height: var(--row); margin-top: calc(var(--row) / -2); display: grid; place-items: center; transform: translate3d(0, calc(var(--d) * var(--row)), 0); transition: transform .3s cubic-bezier(.25,.9,.3,1); }
 .we-tape.fast .we-n { transition: transform .09s linear; }
 .we-n b, .we-big { font: 700 calc(var(--w) * min(.135, .56 / var(--digits)))/1.12 'Chakra Petch', sans-serif; letter-spacing: .03em; color: #fff; }
-.we-n b { padding: 0 .22em; opacity: max(.25, calc(1 - .55 * max(var(--d), -1 * var(--d)))); }
+.we-n b { font-size: calc(var(--w) * min(.135, .445 / var(--digits))); padding: 0 .14em; opacity: max(.25, calc(1 - .55 * max(var(--d), -1 * var(--d)))); }
 .we-n.goal b, .we-n.own b, .we-n.taken b { opacity: 1; border-radius: .16em; }
 .we-n.goal b { color: #4dff9a; box-shadow: inset 0 0 0 2px #4dff9a; background: #04160c; }
 .we-n.own b { background: #4dff9a; color: #01150a; }
 .we-n.mine b { color: #4dff9a; }
 .we-n.taken b { background: #4a1722; color: #ffb3b3; text-decoration: line-through; }
+/* стрелки > < у текущего номера; от пяти цифр номер мельче, чтобы между ними поместиться */
+.we-marks { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #4dff9a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 /* веки — стальные шторки: стоят за краем глаза, съезжаются посередине */
 .we-lids { inset: 0; }
 .we-lids i { position: absolute; left: -12%; width: 124%; height: 100%; transition: transform .45s cubic-bezier(.3,1.3,.5,1); }
