@@ -111,7 +111,7 @@ export const rarityChip = pct => ({
 // Номер подарка — чёрная плашка, вдавленная в карточку (25.12.2026): тень внутри сверху, свет на нижней кромке.
 // Рядом выпуклая редкость — она нажимается, номер нет; и узор карточки под цифрами не мешает
 export const NUMBER_CHIP = {
-  flexShrink: 0, padding: '0 7px', borderRadius: 2, fontSize: 11, lineHeight: '18px', fontWeight: 700,
+  flexShrink: 0, padding: '0 6px', borderRadius: 2, fontSize: 11, lineHeight: '18px', fontWeight: 700,
   fontFamily: "'JetBrains Mono', ui-monospace, monospace", letterSpacing: '-0.2px',   // как серийный номер
   color: 'rgba(255,255,255,0.74)', textShadow: '0 -1px 0 #000',
   background: 'linear-gradient(180deg, #000 0%, #0b0a10 45%, #1c1a24 100%)',

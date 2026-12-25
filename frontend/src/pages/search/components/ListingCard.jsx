@@ -87,13 +87,14 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
 // слева: модель и номер, под ними редкость. Название коллекции не повторяем (25.12.2026): оно в шапке экрана
 function CardTitle({ item, rarity, onRarityClick }) {
   const isFragment = item.marketplace === 'Fragment'
-  const number = item.model && item.name.match(/#\d+$/)?.[0]
+  const number = item.model && item.name.match(/#(\d+)$/)?.[1]
   return (
     // строки 20 + 4 + 24 px; сдвиг ставит середину нижней ровно на ROW_DOWN
     <div style={{ position: 'relative', flex: 1, minWidth: 0, transform: `translateY(${ROW_DOWN - 12}px)` }}>
       {/* длинное название модели обрезается, номер виден всегда; под картинку модели строка не заходит */}
-      <p style={{ maxWidth: number ? ICON_LEFT - 16 : undefined, display: 'flex', alignItems: 'center', gap: 6, height: 20, fontSize: 13, fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', marginBottom: 4 }}>
+      <p style={{ maxWidth: number ? ICON_LEFT - 14 : undefined, display: 'flex', alignItems: 'center', gap: 3, height: 20, fontSize: 13, fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', marginBottom: 4 }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{number ? item.model : item.name}</span>
+        {number && <span>#</span>}
         {number && <span style={NUMBER_CHIP}>{number}</span>}
       </p>
       <div style={{ display: 'flex', alignItems: 'center', height: 24, fontSize: 11 }}>
