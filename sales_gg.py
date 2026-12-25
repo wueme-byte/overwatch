@@ -4,6 +4,7 @@
 (updates.py): проданный подарок в нём тоже появляется, уже со всеми признаками. Кто придёт первым, неизвестно,
 поэтому помним и то и другое: признаки недавних подарков и продажи, которые их ждут. Обе ленты — в процессе api,
 новых запросов к GetGems нет.
+Прошлое, до первого дня, — sales_gg_past.py.
 """
 import asyncio
 import logging
@@ -30,33 +31,42 @@ def _put(memo: OrderedDict, key: str, value: tuple) -> None:
         memo.popitem(last=False)
 
 
-async def on_sold(ev: dict, collection: str) -> None:
-    """Событие sold из ленты GetGems → история продаж."""
+def to_sale(ev: dict, collection: str, traits: tuple | None) -> Sale | None:
+    """Событие sold → продажа; None — не за TON или без номера."""
     td = ev.get("typeData") or {}
     number = _NUMBER.search(ev.get("name") or "")
     if td.get("currency") != "TON" or not number:
-        return
+        return None
     try:
         price = Decimal(str(td.get("price")))
     except InvalidOperation:
-        return
-    addr, number = ev["address"], int(number.group(1))
+        return None
     auction = (td.get("saleDescription") or {}).get("type") == "telemintAuction"      # аукционы Fragment
+    return Sale(collection, int(number.group(1)), price, (Marketplace.FRAGMENT if auction else Marketplace.GETGEMS).value,
+                int(ev.get("timestamp") or 0) / 1000, *(traits or ()))
+
+
+async def on_sold(ev: dict, collection: str) -> None:
+    """Событие sold из ленты GetGems → история продаж."""
+    addr = ev["address"]
     traits = _traits.get(addr)
-    await sales.record(Sale(
-        collection, number, price, (Marketplace.FRAGMENT if auction else Marketplace.GETGEMS).value,
-        int(ev.get("timestamp") or 0) / 1000, *(traits or ())))
-    if traits is None:
-        _put(_waiting, addr, (collection, number))
+    if sale := to_sale(ev, collection, traits):
+        await sales.record(sale)
+        if traits is None:
+            _put(_waiting, addr, (collection, sale.number))
+
+
+def traits_of(item: dict) -> tuple | None:
+    """Подарок из ответа GetGems → (модель, фон, узор)."""
+    a = {x.get("traitType"): x.get("value") for x in item.get("attributes") or []}
+    return (a["Model"], a.get("Backdrop"), a.get("Symbol")) if a.get("Model") else None
 
 
 async def on_item(item: dict) -> None:
     """Подарок из потока изменений: запомнить признаки; его продажа ждала их — дописать."""
-    a = {x.get("traitType"): x.get("value") for x in item.get("attributes") or []}
-    addr = item.get("address")
-    if not addr or not a.get("Model"):
+    addr, traits = item.get("address"), traits_of(item)
+    if not addr or not traits:
         return
-    traits = (a["Model"], a.get("Backdrop"), a.get("Symbol"))
     _put(_traits, addr, traits)
     if sold := _waiting.pop(addr, None):
         try:

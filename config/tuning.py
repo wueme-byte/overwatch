@@ -103,6 +103,9 @@ SMALL_NUMBERS = _num("SMALL_NUMBERS", 1000)   # Numbers: «#1–#100» толь�
 
 # ── история продаж и проверка находок (sales.py, sales_past.py, resale.py) ───
 SALES_KEEP_DAYS = _num("SALES_KEEP_DAYS", 90)  # сколько дней храним продажи
+GG_PAST_DAYS = _num("GG_PAST_DAYS", 30)      # за сколько дней взять прошлые продажи GetGems (sales_gg_past.py)
+GG_PAST_BELOW = _num("GG_PAST_BELOW", 200)   # …только пока за окно ушло меньше запросов к GetGems
+GG_PAST_EVERY = _num("GG_PAST_EVERY", 10.0)  # с — между страницами (по 2 запроса)
 SALES_MIN = _num("SALES_MIN", 5)              # разных проданных подарков модели, чтобы верить цене
 SALES_WAIT = _num("SALES_WAIT", 5.0)          # с — столько ждём прошлые продажи с Portals, дальше без них
 
