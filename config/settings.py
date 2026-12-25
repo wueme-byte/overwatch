@@ -60,8 +60,10 @@ class Settings:
     VAULT_URL: str = os.getenv("VAULT_URL", "http://cashier:8010")
     VAULT_SECRET: str = os.getenv("VAULT_SECRET", "")
     # Number Sniper (23.12.2026, number_sniper/): отдельный бот, которого люди подключают к аккаунту.
-    # Токена нет — раздела нет. Кто видит: id через запятую, по умолчанию владелец.
+    # Токена нет — раздела нет. С 26.12.2026 открыт всем (решение владельца; пока только репетиция);
+    # NUMBER_SNIPER_OPEN=0 — снова только NUMBER_SNIPER_USERS (id через запятую, по умолчанию владелец).
     SNIPER_BOT_TOKEN: str = os.getenv("SNIPER_BOT_TOKEN", "")
+    NUMBER_SNIPER_OPEN: bool = os.getenv("NUMBER_SNIPER_OPEN", "1").strip() != "0"
     NUMBER_SNIPER_USERS: frozenset = frozenset(
         int(x) for x in (os.getenv("NUMBER_SNIPER_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
     # Лента — быстрый сигнал слежке (13.12.2026, шаг 3): события, которых ещё нет в копии,

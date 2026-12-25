@@ -13,6 +13,7 @@ export default function Rules({ onDone }) {
   return (
     <>
       <h1>Five things to know</h1>
+      <p className="ns-sub">For now this is practice: real numbers, nothing is spent.</p>
       <div className="ns-rules">
         {RULES.map(([pic, title, text]) => (
           <div key={title}><span className="ns-pic" aria-hidden="true">{pic}</span><span><b>{title}</b><small>{text}</small></span></div>

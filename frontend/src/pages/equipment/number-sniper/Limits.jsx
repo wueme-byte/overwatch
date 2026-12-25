@@ -5,7 +5,7 @@ import WatchEye from './WatchEye'
 import Wheel from './Wheel'
 
 // Сколько подарков пустить: сразу видно, как меняется шанс и сколько это стоило бы
-const ERROR = { busy: 'A hunt is already running.', gone: 'This number just went by. Pick another one.', not_open: 'Upgrades are not open for this gift.' }
+const ERROR = { busy: 'A hunt is already running.', full: 'All practice spots are taken. Try again later or use the practice range.', gone: 'This number just went by. Pick another one.', not_open: 'Upgrades are not open for this gift.' }
 
 export default function Limits({ gift, number, onStarted, onGone }) {
   const [plan, setPlan] = useState(null)

@@ -79,7 +79,7 @@ function NotReady({ gift, onClose, onRange }) {
       <div className="ns-pop" role="alertdialog" aria-label="Not ready yet" onClick={e => e.stopPropagation()}>
         <img src={giftArt(gift.id)} alt="" width="84" height="84" />
         <b>{gift.name || 'This gift'} is not ready yet</b>
-        <span>Telegram has not opened upgrades for this gift. We will message you when it does.</span>
+        <span>Telegram has not opened upgrades for this gift. It lights up here as soon as that happens.</span>
         <button className="ns-cta" onClick={onRange} autoFocus>Practice now</button>
         <button className="ns-link" onClick={onClose}>Close</button>
       </div>

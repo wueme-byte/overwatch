@@ -13,7 +13,7 @@ export default function useEquipmentData() {
     setStrike({ ...d, at: now, armed: d.strikes.filter(x => isWorking(x, now)).length })
   })
   useEffect(() => { loadStrike().catch(() => setStrike(null)) }, [])
-  // Number Sniper (23.12): null — закрыт для этого человека или Telegram не ответил, плашки нет
+  // Number Sniper (23.12): null — закрыт или Telegram не ответил, плашки нет
   const [numbers, setNumbers] = useState(null)
   useEffect(() => { numberSniperMe().then(setNumbers).catch(() => setNumbers(null)) }, [])
   // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,

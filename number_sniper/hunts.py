@@ -12,6 +12,8 @@ from contextlib import closing
 from . import store
 
 MAX_AGE = 7 * 86400          # с — дольше охоту не держим
+MAX_ACTIVE = 5               # охот сразу у всех вместе — столько ведёт снайпер (gift-sniper, serve.MAX_HUNTS)
+TURN = 3600                  # с — мест нет: самая старая охота, идущая дольше, уступает место новой
 WATCH_KEEP = 12              # с — столько после последнего вопроса экрана снайпер ещё следит за коллекцией
 MAX_WATCH = 3                # столько коллекций сразу: каждая — вопросы Telegram раз в секунду
 SILENT = 30                  # с — снайпер молчит дольше: считаем, что его нет
@@ -47,6 +49,10 @@ class Busy(Exception):
     """У человека уже идёт охота."""
 
 
+class Full(Exception):
+    """Все места заняты, и никто ещё не отохотился свой час."""
+
+
 def _connect() -> sqlite3.Connection:
     con = store.connect()
     con.executescript(SCHEMA)
@@ -66,8 +72,20 @@ def silent_for() -> float:
     return time.time() - max(_beat, _born)
 
 
+def _make_room(con: sqlite3.Connection) -> None:
+    active = con.execute("SELECT id, created FROM hunts WHERE status = 'active' ORDER BY id").fetchall()
+    if len(active) < MAX_ACTIVE:
+        return
+    if time.time() - active[0]["created"] < TURN:
+        raise Full
+    con.execute("UPDATE hunts SET status = 'stopped', ended = ? WHERE id = ?", (time.time(), active[0]["id"]))
+
+
 def start(user_id: int, counter: dict, number: int, shots: int) -> dict:
     with closing(_connect()) as con, con:
+        if con.execute("SELECT 1 FROM hunts WHERE user_id = ? AND status = 'active'", (user_id,)).fetchone():
+            raise Busy
+        _make_room(con)
         try:
             i = con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, start, now, rate, created)"
                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -1,8 +1,7 @@
 """Number Sniper в приложении (23.12.2026, number_sniper/): подарки, выбор номера, охота-репетиция.
 
-Кто видит — settings.NUMBER_SNIPER_USERS (по умолчанию владелец). Ни один запрос отсюда не тратит
-подарки или звёзды: боевого режима пока нет. Перед тем как открыть всем: сообщение «улучшение открыли»
-пока приходит только владельцу (служба gift-watch), а окошко на экране обещает его каждому.
+Открыт всем (26.12.2026, settings.NUMBER_SNIPER_OPEN). Ни один запрос отсюда не тратит подарки или звёзды:
+боевого режима пока нет.
 """
 import asyncio
 import logging
@@ -37,7 +36,7 @@ class StartBody(PlanBody):
 
 def _allowed(body: Auth) -> int:
     uid = _user_id(body)
-    if not settings.SNIPER_BOT_TOKEN or uid not in settings.NUMBER_SNIPER_USERS:
+    if not settings.SNIPER_BOT_TOKEN or not (settings.NUMBER_SNIPER_OPEN or uid in settings.NUMBER_SNIPER_USERS):
         raise HTTPException(status_code=403, detail="Not available yet")
     return uid
 
@@ -101,6 +100,8 @@ async def start(body: StartBody):
         return await asyncio.to_thread(hunts.start, uid, c, body.number, body.shots)
     except hunts.Busy:
         raise HTTPException(status_code=409, detail="busy") from None
+    except hunts.Full:
+        raise HTTPException(status_code=409, detail="full") from None
 
 
 @router.post("/number-sniper/hunt")

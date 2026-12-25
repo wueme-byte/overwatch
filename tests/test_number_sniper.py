@@ -19,6 +19,7 @@ def ns(monkeypatch, tmp_path):
     monkeypatch.setattr(hunts, "counters", {})
     monkeypatch.setattr(hunts, "_beat", 0.0)
     monkeypatch.setattr(route.settings, "SNIPER_BOT_TOKEN", "t")
+    monkeypatch.setattr(route.settings, "NUMBER_SNIPER_OPEN", False)
     monkeypatch.setattr(route.settings, "NUMBER_SNIPER_USERS", frozenset({7}))
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
 
@@ -207,6 +208,28 @@ def test_hunt_from_start_to_message(ns, monkeypatch):
     assert hunts.current(7) is None
     assert [(c["title"], c["number"]) for c in hunts.caught(7)] == [("Vice Cream", 777)]      # закрытый итог остаётся в галерее
     assert hunts.caught(8) == []
+
+
+def test_open_to_everyone(ns, monkeypatch):
+    monkeypatch.setattr(route, "_user_id", lambda body: 999)
+    with pytest.raises(HTTPException):
+        route._allowed(None)
+    monkeypatch.setattr(route.settings, "NUMBER_SNIPER_OPEN", True)
+    assert route._allowed(None) == 999
+
+
+def test_places_are_shared(ns, monkeypatch):
+    """Снайпер ведёт 5 охот: шестой получает честный отказ, а не вечное ожидание; час прошёл — старая уступает."""
+    for uid in range(hunts.MAX_ACTIVE):
+        hunts.start(uid, counter(), 777, 1)
+    with pytest.raises(hunts.Busy):
+        hunts.start(0, counter(), 777, 1)
+    with pytest.raises(hunts.Full):
+        hunts.start(50, counter(), 777, 1)
+    later = hunts.time.time() + hunts.TURN + 1
+    monkeypatch.setattr(hunts.time, "time", lambda: later)
+    assert hunts.start(50, counter(), 777, 1)["status"] == "active"
+    assert hunts.current(0)["status"] == "stopped" and hunts.current(1)["status"] == "active"
 
 
 def test_stop_and_silent_sniper(ns, monkeypatch):
