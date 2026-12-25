@@ -113,6 +113,43 @@ def test_past_failure_is_retried_and_does_not_hide_the_other_market(past):
     assert [p for p, *_ in asked] == ["", "fragment:", "fragment:"]
 
 
+def test_screen_knows_what_is_still_loading(past, monkeypatch):
+    """25.12: Portals не успел за 5 секунд — экран писал «продаж нет», а их было 40."""
+    markets = past[1]
+    quick = sales_past.SOURCES["fragment:"]
+
+    async def run():
+        gate = asyncio.Event()
+
+        async def slow(*what):
+            await gate.wait()
+            return markets[""]
+        monkeypatch.setattr(sales_past, "SOURCES", {"": (lambda: True, slow), "fragment:": quick})
+        first = await sales_past.ensure(COL, "Aero", wait=0.05)
+        seen = [s.market for s in sales.last(COL, "Aero")]
+        gate.set()
+        return first, seen, await sales_past.ensure(COL, "Aero", wait=1, retry=False)
+    first, seen, second = asyncio.run(run())
+    assert first == (True, False) and seen == ["Fragment"]
+    assert second == (False, False) and len(sales.last(COL, "Aero")) == 2
+
+
+def test_waiting_screen_does_not_hammer_a_failed_market(past):
+    asked, markets = past
+    markets[""] = TimeoutError()
+    assert asyncio.run(sales_past.ensure(COL, "Aero")) == (False, True)
+    for _ in range(3):
+        assert asyncio.run(sales_past.ensure(COL, "Aero", retry=False)) == (False, True)
+    assert [p for p, *_ in asked].count("") == 1                  # переспросы экрана маркет не трогают
+    asyncio.run(sales_past.ensure(COL, "Aero"))                   # кнопка «Ещё раз» — трогает
+    assert [p for p, *_ in asked].count("") == 2
+
+
+def test_no_room_in_queue_is_not_no_sales(past, monkeypatch):
+    monkeypatch.setattr(sales_past, "MAX_JOBS", 0)
+    assert asyncio.run(sales_past.ensure(COL, "Aero")) == (True, False)
+
+
 def test_past_older_than_we_keep_is_not_saved(past):
     past[1]["fragment:"] = [sale(3, 12, 400 * sales.DAY, market="Fragment", now=time.time())]
     asyncio.run(sales_past.ensure(COL, "Aero"))

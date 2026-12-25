@@ -62,6 +62,14 @@
 
 .sh-none { padding: 32px 0; text-align: center; color: rgba(255,255,255,.6); }
 .sh-none button { display: block; margin: 12px auto 0; padding: 10px 18px; border-radius: 12px; background: rgba(139,92,246,.42); }
-.sh-wait { height: 200px; border-radius: 16px; background: rgba(255,255,255,.05); animation: sh-wait 1.2s ease-in-out infinite alternate; }
-@keyframes sh-wait { to { opacity: .4; } }
-@media (prefers-reduced-motion: reduce) { .sh-sheet, .sh-wait { animation: none; } }
+/* загрузка (SalesLoading.jsx); ответ за долю секунды — она не успевает мелькнуть */
+.sh-term { margin: 0; height: 22px; font: 600 14px/22px ui-monospace, Menlo, monospace; color: #a78bfa; white-space: nowrap; }
+.sh-term i { margin-left: 6px; font-style: normal; animation: sh-cursor .8s ease-in-out infinite; }
+.sh-term b { margin-left: 8px; color: #4ade80; }
+.sh-wait { display: flex; flex-direction: column; gap: 14px; animation: sh-come .3s .2s both; }
+.sh-wait svg { display: block; width: 100%; fill: #a78bfa; animation: sh-glow 1.3s ease-in-out infinite alternate; }
+.sh-dot { animation: sh-come .6s ease-out; }
+@keyframes sh-come { from { opacity: 0; } }
+@keyframes sh-glow { from { opacity: .15; } to { opacity: .75; } }
+@keyframes sh-cursor { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sh-sheet, .sh-wait, .sh-wait svg, .sh-term i, .sh-dot { animation: none; } }
