@@ -7,6 +7,9 @@ const LOOKS = 6                            // во столько подарко
 /** Коллекции работающих заявок без повторов, новые первыми. */
 export const wanted = (strikes, now) => [...new Set([...strikes].reverse().filter(s => isWorking(s, now)).map(s => s.collection))].slice(0, LOOKS)
 
+// нечего искать: глаз поглядывает и изредка показывает что-нибудь красивое (просьба владельца 26.12.2026)
+export const SHOWCASE = ['Electric Skulls', 'Heroic Helmets']
+
 const FRESH = 600                          // с — столько куплённое ещё новость
 const plain = s => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 /** Последняя настоящая покупка, если она свежая: { collection, gift, price }. Лот «Myth Mask #7» → заявка на «Myth Masks». */

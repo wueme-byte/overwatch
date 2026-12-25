@@ -11,8 +11,14 @@ const ROW = [...Array(40)].map((_, r) => {                      // узор бе
   return s
 })
 const RAMP = "'.:;=+*%#@@", OPEN = .582                         // от тёмного к яркому; высота глаза к полуширине
-export const HOLD_EYE = 4.6, HOLD_GIFT = 3.6, MOVE = 1.5         // с: смотрит глазом, держит подарок, превращается
+export const HOLD_EYE = 4.6, HOLD_IDLE = 10, HOLD_GIFT = 3.6, MOVE = 1.5         // с: смотрит глазом, держит подарок, превращается
 const lid = x => OPEN * max(0, cos(PI * x / 2)) ** .92
+
+/** Куда глаз поглядывает сам: быстро перевёл взгляд, задержался, посмотрел в другую сторону или на человека. */
+export function glance(t) {
+  const n = floor(t / 1.7 + .35 * sin(t * .5)), side = rnd(n + 11)
+  return side < .28 ? [0, 0] : [(rnd(n) < .5 ? -1 : 1) * (.20 + .16 * side), (rnd(n + 5) - .5) * .20]
+}
 
 /** Клетка глаза: [r, g, b, яркость, символ (0 — по яркости), подложка]. */
 function eyeCell(x, y, t, o, small) {
@@ -67,7 +73,7 @@ export function createEye(cv, { w, h, cy, eye, gift, small = false, onForm }) {
   const cw = small ? .082 : 2 / 54, ch = cw * 1.62
   const E = []
   for (let y = .6; y > -.6; y -= eh) for (let x = -1 + ew / 2; x < 1; x += ew) if (abs(y) < lid(x) + .004) E.push([x, y])
-  let forms = [], off = false, won = 0, want = null, look = null, lookAt = -9
+  let forms = [], rest = HOLD_EYE, off = false, won = 0, want = null, look = null, lookAt = -9
   let from = 0, to = 0, since = null, k = 0, told = '', gx = 0, gy = 0, px = 0, py = 0
   const size = i => (i ? forms[i - 1].length : E.length)
   const pickAt = (i, n, total) => min(size(i) - 1, floor(n * size(i) / total))
@@ -75,14 +81,15 @@ export function createEye(cv, { w, h, cy, eye, gift, small = false, onForm }) {
   function advance(t) {
     since ??= t - MOVE
     if (off || t - since < MOVE) return
-    const stay = to ? HOLD_GIFT : HOLD_EYE
+    const stay = to ? HOLD_GIFT : rest
     const next = want ?? (t - since > MOVE + stay ? (to + 1) % (forms.length + 1) : to)
     want = null
     if (next !== to) { from = to; to = next; since = t }
   }
 
   return {
-    set(next) {                                              // { shapes, off, won }
+    set(next) {                                              // { shapes, off, won, idle — заказов нет: больше смотрит, реже превращается }
+      if (next.idle !== undefined) rest = next.idle ? HOLD_IDLE : HOLD_EYE
       if (next.shapes) { forms = next.shapes.map(s => (small ? coarse(s, cw, ch) : s)); from = to = 0; since = want = null }
       if (next.off !== undefined && next.off !== off) { off = next.off; from = to = 0; since = null }
       if (next.won !== undefined) { won = next.won; if (won) want = won }
@@ -104,11 +111,12 @@ export function createEye(cv, { w, h, cy, eye, gift, small = false, onForm }) {
       const eyes = look && t - lookAt < 1.6, got = b > 0 && b === won && held > 0
       const news = `${p0 > .35 ? b : a}${got}`
       if (news !== told) { told = news; onForm?.(p0 > .35 ? b : a, got) }
-      gx = mix(gx, eyes ? look[0] * .42 : .30 * sin(t * .9) * sm(-1, .3, cos(t * .37)), .18)
-      gy = mix(gy, eyes ? look[1] * .13 : .07 * sin(t * 1.3), .18)
+      const [toX, toY] = eyes ? [look[0] * .42, look[1] * .13] : glance(t)
+      gx = mix(gx, toX, small ? .30 : .22)
+      gy = mix(gy, toY, small ? .30 : .22)
       px = mix(px, eyes ? look[0] : 0, .12)
       py = mix(py, eyes ? look[1] : 0, .12)
-      const o = { off, gx, gy, green: turning && !a ? sm(0, .2, p0) : !b && forms.length && held > HOLD_EYE - .6 ? sm(HOLD_EYE - .6, HOLD_EYE, held) : 0 }
+      const o = { off, gx, gy, green: turning && !a ? sm(0, .2, p0) : !b && forms.length && held > rest - .6 ? sm(rest - .6, rest, held) : 0 }
       const yaw = .52 * sin(t * 1.25) * (eyes ? .5 : 1) + px * .45, cs = cos(yaw), sn = sin(yaw)
       g.clearRect(0, 0, w, h)
       if (!off) {                                            // свет из глубины

@@ -8,7 +8,7 @@ import useBackButton from '../../../hooks/useBackButton'
 import { POPUP } from '../../../lib/backStack'
 
 // Неулучшенные подарки человека: готовые горят и ведут к выбору номера, на остальные — окошко.
-// Пристрелка (Range) открыта всегда. Ниже — репетиция на чужой открытой коллекции: счётчик живой, подарки не нужны.
+// Пристрелка (Range) открыта всегда. Ниже — пойманное и репетиция на чужой открытой коллекции: счётчик живой, подарки не нужны.
 
 const PRACTICE_GIFTS = 8
 const label = g => g.name || `${g.price} ⭐ gift`
@@ -30,10 +30,6 @@ export default function Gifts({ data, catches, onPick, onRules, onRange, onGalle
         <WatchEye size="hero" now={76} target={77} arc={70} />
         <span><b>Practice range</b><small>Watch the numbers, pick one, take the shot. Nothing is spent.</small><em>Take aim</em></span>
       </button>
-      <div className="ns-row"><h2>Your catches</h2>{catches.length > 0 && <button className="ns-link" onClick={onGallery}>See all {catches.length}</button>}</div>
-      {catches.length > 0
-        ? <div className="ns-strip">{catches.slice(0, SHOWN).map(x => <CatchCard key={x.key} item={x} />)}</div>
-        : <p className="ns-sub">Land a number and it stays here.</p>}
       <div className="ns-row"><h1 className="ns-h2">Your gifts</h1><button className="ns-link" onClick={onRules}>How it works</button></div>
       <p className="ns-sub">
         {hintOf(gifts.length > 0, anyReady)}
@@ -48,6 +44,10 @@ export default function Gifts({ data, catches, onPick, onRules, onRange, onGalle
           </button>
         ))}
       </div>
+      <div className="ns-row"><h2>Your catches</h2>{catches.length > 0 && <button className="ns-link" onClick={onGallery}>See all {catches.length}</button>}</div>
+      {catches.length > 0
+        ? <div className="ns-strip">{catches.slice(0, SHOWN).map(x => <CatchCard key={x.key} item={x} />)}</div>
+        : <p className="ns-sub">Land a number and it stays here.</p>}
       {practice.length > 0 && (
         <section className="ns-try">
           <h2>Live counters</h2>

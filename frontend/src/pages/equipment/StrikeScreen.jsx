@@ -13,7 +13,7 @@ import { INNER } from '../../lib/backStack'
 
 /* Bot Buy (в коде — прежний Strike; до 26.12 назывался AUTOBUY) — автовыкуп (21.12.2026). Единственный инструмент,
    который тратит деньги. Сверху живой глаз (strike/eye/): работает — смотрит на рынок и превращается в подарки из заявок,
-   нечего искать — спит. «Got it» — только после настоящей покупки.
+   нечего искать — поглядывает по сторонам. «Got it» — только после настоящей покупки.
    Два вида: заявки человека (куплено x/y, последние выстрелы) и настройка новой: подарок, модели, фоны, где покупать,
    правило цены, сколько штук, срок работы, итог «заплатишь не больше» и хватает ли Vault.
    Покупает кассир (vault/cashier.py + strike/engine.py); здесь — только заявки. */
@@ -26,7 +26,7 @@ const priceOf = s => (s.under_pct ? `${s.under_pct}% under floor` : `up to ${gra
 function say({ data, form, got, count, bought }) {
   if (data.paused) return ['> one moment', 'Nothing is being bought right now']
   if (got && bought) return ['> got it', `${bought.gift} for ${gram(bought.price)}`]
-  if (!count) return ['> sleeping', data.strikes.length ? 'No order is working' : 'Add an order to wake it up']
+  if (!count) return ['> looking around', data.strikes.length ? 'No order is working' : 'Add an order and it starts buying']
   const order = form && data.strikes.findLast(s => s.collection === form && isWorking(s, data.at))
   return order ? ['> looking for', `${form}, ${priceOf(order)}`] : ['> watching the market', 'New listings, every second']
 }
@@ -72,7 +72,7 @@ export default function StrikeScreen({ onClose }) {
         {view === 'list' && !error && (
           <>
             <div className="stk-eye" onClick={() => eye.current.show(null)}>
-              <LiveEye ref={eye} collections={shapes} off={!data || data.paused || !shapes.length} won={bought?.collection} onForm={(f, g) => setForm({ form: f, got: g })} />
+              <LiveEye ref={eye} collections={shapes} off={!!data?.paused} won={bought?.collection} onForm={(f, g) => setForm({ form: f, got: g })} />
             </div>
             <p className={`stk-say${got && bought ? ' hot' : ''}`}><b>{head}</b><span>{line}</span></p>
           </>

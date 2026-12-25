@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import { isAppActive } from '../../../../lib/appActive'
+import { SHOWCASE } from '../orders'
 import { createEye, drawMini } from './scene'
 import { loadShape } from './shapes'
 
@@ -8,7 +9,7 @@ const SMALL = { w: 132, h: 136, cy: 53.4, eye: 49, gift: 40, small: true }
 const FRAME = [24, 45]                      // мс между кадрами: на экране ~30 в секунду, на кнопке ~20 — бережём батарею
 const SLOW = 18                             // мс на кадр — телефону тяжело, рисуем менее резко
 
-/** collections — что ищет человек; off — глаз спит; won — коллекция только что купленного; still — нас сейчас не видно.
+/** collections — что ищет человек (пусто — глаз поглядывает и изредка показывает SHOWCASE); off — глаз спит; won — коллекция только что купленного; still — нас сейчас не видно.
     onForm(collection | null, got). ref: show(collection | null) — превратиться сейчас. */
 export default function LiveEye({ collections, off = false, won = null, still = false, small = false, onForm, ref }) {
   const canvas = useRef(null), eye = useRef(null), shown = useRef([]), told = useRef(onForm), stop = useRef(still), late = useRef(null)
@@ -56,19 +57,19 @@ export default function LiveEye({ collections, off = false, won = null, still = 
     }
   }, [small])
 
-  const key = collections.join('|')
+  const idle = !collections.length, key = (idle ? SHOWCASE : collections).join('|')
   useEffect(() => {
     let alive = true
-    const list = key ? key.split('|') : []
+    const list = key.split('|')
     Promise.all(list.map(loadShape)).then(all => {
       if (!alive) return
       const have = list.map((c, i) => [c, all[i]]).filter(([, s]) => s)
       shown.current = have.map(([c]) => c)
-      eye.current.set({ shapes: have.map(([, s]) => s), won: won ? shown.current.indexOf(won) + 1 : 0 })
+      eye.current.set({ shapes: have.map(([, s]) => s), idle, won: won ? shown.current.indexOf(won) + 1 : 0 })
       late.current?.()
     })
     return () => { alive = false }
-  }, [key, won])
+  }, [key, idle, won])
   useEffect(() => { eye.current.set({ off }); late.current?.() }, [off])
 
   return <canvas ref={canvas} aria-hidden="true" />
