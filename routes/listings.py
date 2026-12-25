@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 
 import badgifts
 import catalog
+import justnow
 import markets
 import ptfeed
+import tgfeed
 from common import listing_dict, orchestrator, redis
 from fetchers import portals
 from fetchers.telegram import telegram_market
@@ -161,6 +163,16 @@ async def _remember_tg_shown(collection: str, page_items: list) -> None:
         log.warning(f"tgseen: {type(e).__name__}: {e!r}")
 
 
+def _telegram_cards(items: list[dict], just: dict) -> list[dict]:
+    """Карточки маркета Telegram на экране, с самой свежей известной ценой."""
+    out = []
+    for it in items:
+        if it["address"].startswith("tg:"):
+            e = just.get(it["address"])
+            out.append({**it, "price_ton": str(e.lot.price_ton)} if e and e.lot else it)
+    return out
+
+
 class LiveItem(BaseModel):
     # статусы считаем только по адресу: имя, цену и модель сервер берёт из своих данных
     # (live.trusted_items), иначе чужим именем можно было «сжечь» любой лот у всех.
@@ -197,8 +209,10 @@ async def _portals_events(collection: str) -> dict | None:
 async def listings_live(body: LiveCheck):
     """Что случилось с карточками на экране:
     {"status": {адрес: "burned"|"sold"|"gone"}, "prices": {адрес: новая цена},
-     "new": [лот + "lag" — новые лоты Portals для экрана], "now": время сервера (since следующего опроса)}."""
+     "new": [лот + "lag" (с, None — неизвестно) — новые лоты для экрана], "now": время сервера (since следующего опроса)}."""
     body.collection, listings = await catalog.listings_of(body.collection)
+    now = time.time()          # до чтения лент: что придёт, пока отвечаем, отдадим в следующий раз
+    just = justnow.of(body.collection)
     try:
         tg_seen = set(await redis.smembers(f"nft:tgseen:{body.collection}"))
     except Exception:
@@ -210,17 +224,19 @@ async def listings_live(body: LiveCheck):
         crafted = set()
     on_screen = [i.model_dump() for i in body.items]
     trusted = await trusted_items(redis, listings, [i["address"] for i in on_screen])
+    if telegram_market.enabled and listings:
+        tgfeed.watching(body.collection, listings[0].collection_address, _telegram_cards(trusted, just))
     pt = await _portals_events(body.collection)
     status = await live_status(redis, listings, trusted, also_present=tg_seen, crafted=crafted,
-                               check_now=set(body.check_now), pt_events=pt)
-    prices = await live_prices(redis, listings, on_screen, skip=set(status), pt_events=pt)
-    now = time.time()
+                               check_now=set(body.check_now), pt_events=pt, just=just)
+    prices = await live_prices(redis, listings, on_screen, skip=set(status), pt_events=pt, just=just)
     shown_names = {i["name"] for i in trusted} | {i["name"] for i in on_screen}
     pick = partial(apply_filters, model=body.models or None, backdrop=body.backdrops or None, exact_model=True)
-    hidden = await hidden_set(redis) if pt else set()
-    fresh = [(lot, lag) for lot, lag in new_lots(listings, pt, body.since, shown_names, pick)
+    hidden = await hidden_set(redis)
+    fresh = [(lot, lag) for lot, lag in new_lots(listings, pt, body.since, shown_names, pick, just)
              if not (hidden and is_hidden(lot, hidden))]
     if fresh:
         await remember_shown(redis, [lot for lot, _ in fresh])   # живой опрос будет им доверять
+        await _remember_tg_shown(body.collection, [lot for lot, _ in fresh])
     return {"status": status, "prices": prices, "now": now,
-            "new": [{**listing_dict(lot), "lag": round(lag, 1)} for lot, lag in fresh]}
+            "new": [{**listing_dict(lot), "lag": None if lag is None else round(lag, 1)} for lot, lag in fresh]}

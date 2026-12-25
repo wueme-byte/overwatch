@@ -38,12 +38,13 @@
 import asyncio
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from contextlib import suppress
 
 import aiohttp
 
+import justnow
 import markets
 import net
 from net import GETGEMS_API
@@ -53,6 +54,7 @@ from jobs import start_once
 import logging
 import parsehealth
 from logsetup import rarely
+from models import Marketplace
 
 log = logging.getLogger("Live")
 
@@ -139,7 +141,7 @@ def lot_index(listings) -> dict:
 def _lot_info(listing) -> dict:
     """То, что живому опросу нужно знать о лоте, — из данных сервера."""
     return {"address": listing.nft_address, "name": listing.name,
-            "price_ton": str(listing.price_ton), "model": listing.model}
+            "price_ton": str(listing.price_ton), "model": listing.model, "backdrop": listing.attributes.get("Backdrop")}
 
 
 async def remember_shown(redis, lots: list) -> None:
@@ -280,6 +282,7 @@ class _Snapshot:
     also_present: set      # лоты маркета Telegram, показанные вне общей выдачи
     crafted: set           # крафтовые модели — они не сгорают
     check_now: set         # адреса, где нажали глазик
+    just: dict = field(default_factory=dict)   # адрес → что случилось только что (justnow.py)
     pt: dict | None = None  # лента Portals: подарок → последнее событие (ptfeed.pending)
 
 
@@ -290,6 +293,16 @@ def _feed_event(it: dict, present: dict, pt: dict | None) -> dict | None:
     lot = present.get(it["address"])
     e = pt.get(lot.name if lot is not None else it.get("name") or "")
     return e if e and markets.is_from(markets.event_market(e), it["address"], lot) else None
+
+
+def _just(addr: str, present: dict, just: dict) -> justnow.Event | None:
+    """Последнее событие карточки, если копия коллекции его ещё не знает и маркет тот же."""
+    e, lot = just.get(addr), present.get(addr)
+    if e is None or (lot is not None and (lot.fetched_at > e.at or (e.lot and e.lot.marketplace is not lot.marketplace))):
+        return None
+    if e.kind == justnow.LEFT and lot is not None and markets.has_feed(lot.marketplace):
+        return None                            # карточка маркета со своей лентой — поток ей не указ
+    return e
 
 
 def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
@@ -313,7 +326,17 @@ def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
             return GONE, None                  # сняли с Portals
         if addr not in snap.check_now:
             return None, None                  # в продаже по ленте: сгореть, лёжа на Portals, нельзя
-    missing = (addr not in snap.present or addr in snap.gone_now) and addr not in snap.also_present
+    now = _just(addr, snap.present, snap.just)
+    if now is not None and now.kind in (justnow.SOLD, justnow.GONE):
+        return now.kind, None                  # маркет сказал точно (tgfeed.py)
+    left = now is not None and now.kind == justnow.LEFT
+    if left and addr in snap.present and snap.present[addr].marketplace is Marketplace.GETGEMS:
+        # продан или снят — скажет история GetGems; ей нужно до HIST_TTL с, раньше не гадаем
+        if ev == "cancelSale":
+            return GONE, None
+        left = time.time() - now.at > HIST_TTL + 5
+    listed = now is not None and now.lot is not None      # в продаже, хотя в копии его может ещё не быть
+    missing = left or ((addr not in snap.present or addr in snap.gone_now) and addr not in snap.also_present and not listed)
     if missing:
         # крафтовые не сгорают — пропал, значит продан/снят; остальных проверим в t.me
         return (SOLD, None) if crafted else (None, MISSING)
@@ -379,7 +402,7 @@ async def _remember_hidden(redis, items: list[dict], result: dict[str, str]) -> 
 
 async def live_status(redis, listings, items: list[dict], also_present: set[str] | None = None,
                       crafted: set[str] | None = None, check_now: set[str] | None = None,
-                      pt_events: dict | None = None) -> dict[str, str]:
+                      pt_events: dict | None = None, just: dict | None = None) -> dict[str, str]:
     """{адрес: burned|sold|gone} для пропавших из показанных `items`.
 
     items: [{"address", "name", "price_ton", "model"?}] — карточки с экрана по данным
@@ -407,6 +430,7 @@ async def live_status(redis, listings, items: list[dict], also_present: set[str]
         crafted=crafted or set(),
         check_now=check_now or set(),
         pt=pt_events,
+        just=just or {},
     )
 
     result: dict[str, str] = {}
@@ -456,12 +480,12 @@ def _differs(new: str | None, shown: str) -> bool:
 
 
 async def live_prices(redis, listings, items: list[dict], skip: set[str],
-                      pt_events: dict | None = None) -> dict[str, str]:
+                      pt_events: dict | None = None, just: dict | None = None) -> dict[str, str]:
     """{адрес: новая цена} для карточек с экрана, у которых цена сменилась.
 
     skip — адреса, у которых уже есть статус (сгорел/продан/снят): им цена не нужна.
     Первая страница (firstpage) свежее полной выдачи, поэтому её цена важнее; у лотов Portals
-    главнее всего лента Portals (pt_events) — она свежее и страницы, и выдачи.
+    главнее всего лента Portals (pt_events) — она свежее и страницы, и выдачи; у остальных — justnow.py.
     """
     if not items or not listings:
         return {}
@@ -483,6 +507,8 @@ async def live_prices(redis, listings, items: list[dict], skip: set[str],
         pe = _feed_event(it, present, pt_events)
         if pe is not None and pe.get("k") == "put" and pe.get("price"):
             new = pe["price"]
+        elif (e := _just(addr, present, just or {})) is not None and e.lot is not None and e.lot.currency == "TON":
+            new = str(e.lot.price_ton)
         if _differs(new, it["price_ton"]):
             out[addr] = new
             if addr in fresh:
@@ -495,34 +521,46 @@ NEW_BACK = 30          # с — новые лоты не старше этого
 NEW_MAX = 5            # новых лотов за один ответ — не больше (падают на экране по очереди)
 
 
-def new_lots(listings, pt_events: dict | None, since: float, shown: set[str], pick) -> list[tuple]:
-    """Новые лоты Portals для экрана Search (15.12.2026, этап 3): выставлены после since (не
-    раньше NEW_BACK с назад), подходят под фильтры экрана (pick: список лотов → подходящие),
-    их подарка ещё нет на экране и нигде он не дешевле. → [(лот, через сколько с заметили)]
-    по возрастанию цены. Только новое выставление (listing), не смена цены."""
-    if not pt_events:
-        return []
-    from orchestrator import deserialize_listing
+def new_lots(listings, pt_events: dict | None, since: float, shown: set[str], pick, just: dict | None = None) -> list[tuple]:
+    """Новые лоты для экрана Search (15.12.2026, этап 3; с 25.12 — со всех маркетов): узнали о них после since
+    (не раньше NEW_BACK с назад), подходят под фильтры экрана (pick: список лотов → подходящие),
+    их подарка ещё нет на экране и нигде он не дешевле. → [(лот, через сколько с заметили или None — неизвестно)]
+    по возрастанию цены. Только новое выставление, не смена цены.
+    Считаем от «когда узнали», а не «когда выставили»: лента опаздывает на 3–5 с, экран спрашивает раз в 3 с —
+    почти все новые лоты оказывались «старыми» и терялись (25.12.2026)."""
     edge = max(since, time.time() - NEW_BACK)
-    cands = []
-    for gift, e in pt_events.items():
-        if e.get("k") != "put" or e.get("ev") != "listing" or float(e.get("ts") or 0) <= edge:
-            continue
-        if gift in shown or not e.get("lot"):
-            continue
-        try:
-            lot = deserialize_listing(e["lot"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        cands.append((lot, max(0.0, float(e.get("got") or 0) - float(e["ts"]))))
+    cands = _new_portals(pt_events or {}, edge) + [
+        (e.lot, None, e.sure) for e in (just or {}).values()
+        if e.kind == justnow.NEW and e.at > edge and e.lot.currency == "TON"]
+    cands = [c for c in cands if c[0].name not in shown]
+    ok = {id(x) for x in pick([c[0] for c in cands])} if cands else set()
+    cands = [c for c in cands if id(c[0]) in ok]
     if not cands:
         return []
-    ok = {id(x) for x in pick([lot for lot, _ in cands])}
-    cands = [(lot, lag) for lot, lag in cands if id(lot) in ok]
-    if not cands:
-        return []
-    new = {lot.name: lot for lot, _ in cands}
-    cheaper = {x.name for x in listings if (lot := new.get(x.name)) and x.marketplace is not lot.marketplace
-               and x.currency == "TON" and x.price_ton <= lot.price_ton}
-    out = [(lot, lag) for lot, lag in cands if lot.name not in cheaper]
+    new = {lot.name: (lot, sure) for lot, _, sure in cands}
+    skip = set()
+    for x in listings:
+        if x.name not in new:
+            continue
+        lot, sure = new[x.name]
+        if x.marketplace is lot.marketplace:
+            old = not sure                     # давно продаётся, просто поток вспомнил о нём впервые
+        else:
+            old = x.currency == "TON" and x.price_ton <= lot.price_ton      # есть дешевле на другом маркете
+        if old:
+            skip.add(x.name)
+    out = [(lot, lag) for lot, lag, _ in cands if lot.name not in skip]
     return sorted(out, key=lambda c: c[0].price_ton)[:NEW_MAX]
+
+
+def _new_portals(pt_events: dict, edge: float) -> list[tuple]:
+    """Выставленные на Portals (ptfeed.py): [(лот, через сколько с заметили, точно новый)]."""
+    from orchestrator import deserialize_listing
+    out = []
+    for e in pt_events.values():
+        got = float(e.get("got") or 0)
+        if e.get("k") != "put" or e.get("ev") != "listing" or got <= edge or not e.get("lot"):
+            continue
+        with suppress(TypeError, ValueError, KeyError):
+            out.append((deserialize_listing(e["lot"]), max(0.0, got - float(e["ts"])), True))
+    return out

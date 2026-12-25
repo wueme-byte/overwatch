@@ -284,8 +284,14 @@ def test_new_lot_cheaper_elsewhere_is_skipped(make_listing):
 
 def test_new_lots_only_after_since(make_listing):
     evs = {"Myth Mask #1": _listing_ev(make_listing, "Myth Mask #1", "9", ago=10)}
-    assert live.new_lots([], evs, time.time() - 5, set(), _pick()) == []          # уже отдавали в прошлый раз
+    assert live.new_lots([], evs, time.time() - 5, set(), _pick()) == []          # узнали 6 с назад — уже отдавали
     assert len(live.new_lots([], evs, time.time() - 20, set(), _pick())) == 1
+
+
+def test_lot_learned_late_is_not_lost(make_listing):
+    """25.12: выставлен 5 с назад, узнали о нём 1 с назад, прошлый опрос был 3 с назад — раньше терялся."""
+    evs = {"Myth Mask #1": _listing_ev(make_listing, "Myth Mask #1", "9", ago=5)}
+    assert len(live.new_lots([], evs, time.time() - 3, set(), _pick())) == 1
 
 
 def test_feed_remembers_what_happened_and_when_we_saw_it():

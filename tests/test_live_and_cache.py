@@ -198,8 +198,8 @@ def test_live_uses_server_names_not_client(monkeypatch, make_listing, fake_redis
 
     items = asyncio.run(run())
     assert items == [
-        {"address": "a1", "name": "Myth Mask #1", "price_ton": "5", "model": None},   # из выдачи
-        {"address": "a2", "name": "Myth Mask #2", "price_ton": "7", "model": None},   # из памяти показа
+        {"address": "a1", "name": "Myth Mask #1", "price_ton": "5", "model": None, "backdrop": None},   # из выдачи
+        {"address": "a2", "name": "Myth Mask #2", "price_ton": "7", "model": None, "backdrop": None},   # из памяти показа
     ]                                                          # «evil» и повтор a1 отброшены
 
 

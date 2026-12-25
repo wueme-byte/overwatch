@@ -2,6 +2,7 @@ import time
 from decimal import Decimal
 import pytest
 import giftnames
+import justnow
 import sales_past
 from kept import Kept
 from models import NFTListing, Marketplace
@@ -24,6 +25,12 @@ def gift_names(monkeypatch):
     """Список подарков (api.changes.tg) — без сети."""
     names = ("Myth Mask", "Plush Pepe", "Loot Bag", "Berry Box", "Jelly Bunny", "Jack-in-the-Box", "Fresh Socks", "Ginger Cookie")
     monkeypatch.setattr(giftnames, "_names", Kept(3600, {giftnames.norm(n): n for n in names}, time.time()))
+
+
+@pytest.fixture(autouse=True)
+def nothing_just_happened():
+    """Память «что случилось только что» — своя у каждого теста."""
+    justnow.reset()
 
 
 @pytest.fixture(autouse=True)

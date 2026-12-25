@@ -131,6 +131,24 @@ class TelegramMarket:
         log.info(f"{collection_name}: {len(listings)} лотов (всего на маркете {getattr(r, 'count', '?')})")
         return listings
 
+    async def newest(self, collection_address: str, collection_name: str, limit: int = 50) -> list[NFTListing]:
+        """Последние выставленные (или переоценённые) лоты, новые первыми: без сортировки Telegram отдаёт так."""
+        from pyrogram.raw import functions as F
+        gift_id = await self._gift_id(collection_name) if self.enabled else None
+        if gift_id is None:
+            return []
+        r = await self._invoke(F.payments.GetResaleStarGifts(gift_id=gift_id, offset="", limit=limit))
+        now = time.time()
+        return [lot for lot in (_to_listing(g, collection_name, collection_address, now) for g in r.gifts) if lot]
+
+    async def last_sale(self, slug: str) -> float | None:
+        """Когда подарок последний раз продали внутри Telegram (unix с); не продавали или продали на Fragment — None."""
+        from pyrogram.raw import functions as F
+        v = await self._invoke(F.payments.GetUniqueStarGiftValueInfo(slug=slug))
+        log.info(f"{slug}: последняя продажа {v.last_sale_date}, {v.last_sale_price} {v.currency}, "
+                 f"на Fragment: {bool(v.last_sale_on_fragment)}")
+        return None if v.last_sale_on_fragment or not v.last_sale_date else float(v.last_sale_date)
+
     async def _attr_index(self, gift_id: int) -> dict:
         """Номера моделей и фонов коллекции: фильтр Telegram принимает не имена, а id.
         Telegram отдаёт полный список атрибутов в ответе при attributes_hash=0."""

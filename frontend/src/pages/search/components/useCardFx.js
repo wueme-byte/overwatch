@@ -3,7 +3,7 @@
 //   _price   — цена сменилась: «хил»/«удар» и перелистывание цифр (priceFx.js);
 //   isBest   — стала Best Price, пока на экране: пробегает блик;
 //   entering — добралась снизу после пропажи другой: «въезд»;
-//   item._drop — новый лот Portals: падает сверху «трёхтонным блоком» (fate.playDrop, этап 3).
+//   item._drop — новый лот любого маркета: падает сверху «трёхтонным блоком» (fate.playDrop, этап 3).
 // Возвращает ref на саму карточку и на цену (туда кладётся слой перелистывания цифр).
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { FATE_ANIM, enter, playDrop } from './fate'

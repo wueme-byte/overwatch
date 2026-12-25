@@ -36,6 +36,7 @@ from decimal import Decimal
 import aiohttp
 
 import markets
+import justnow
 import mirror
 import net
 import ptfeed
@@ -124,11 +125,29 @@ async def to_mirror(redis, item: dict, names: dict[str, str], now: float) -> Non
     """Изменение → зеркало (mirror.py); новый лот или цена на GetGems и MRKT будит слежку коллекции.
     У Portals своя лента (ptfeed.py), она быстрее."""
     name, state = names.get(item.get("collectionAddress") or ""), state_of(item)
-    if not name or not item.get("address") or not await mirror.record(redis, name, item, now):
+    if not name or not item.get("address"):
         return
+    told, before = await mirror.last(redis, name, item["address"])
+    if not await mirror.record(redis, name, item, now):
+        return
+    to_screen(name, item, told, before, now)
     if state != GONE and not markets.has_feed(state.split("|")[0]):
         await redis.sadd(WAKE_KEY, name)
         await redis.expire(WAKE_KEY, 600)
+
+
+def to_screen(name: str, item: dict, told: bool, before: NFTListing | None, now: float) -> None:
+    """Изменение → экран Search (justnow.py). told, before — что поток говорил об этом подарке раньше."""
+    addr = item["address"]
+    lot = next(iter(api.GetGemsClient(net.session(), settings.GETGEMS_API_KEY).parse(
+        [item], name, item.get("collectionAddress") or "")), None)
+    if lot is None:
+        # лот маркета со своей лентой: он расскажет сам и точнее
+        if before is None or before.marketplace not in markets.fed():
+            justnow.note(name, addr, justnow.Event(justnow.LEFT, now))
+    elif lot.marketplace not in markets.fed():
+        same = before is not None and before.marketplace is lot.marketplace
+        justnow.note(name, addr, justnow.Event(justnow.PRICE if same else justnow.NEW, now, lot, sure=told))
 
 
 async def _lag(redis, name: str, item: dict, now: float) -> None:

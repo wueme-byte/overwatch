@@ -50,6 +50,12 @@ def reset() -> None:
     _recent.clear()
 
 
+async def last(redis, name: str, addr: str) -> tuple[bool, NFTListing | None]:
+    """Что поток говорил об этом подарке в прошлый раз: (говорил ли, лот или None)."""
+    raw = await redis.hget(NEW.format(name), addr)
+    return (True, _change(raw, "")[1]) if raw else (False, None)
+
+
 async def record(redis, name: str, item: dict, now: float) -> bool:
     """Изменение из потока. True — у коллекции есть зеркало, изменение записано."""
     lots = GetGemsClient(net.session(), settings.GETGEMS_API_KEY).parse([item], name, "")
