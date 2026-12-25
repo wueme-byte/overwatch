@@ -25,12 +25,12 @@ import { isAppActive } from '../../../lib/appActive'
 const RULES_SEEN = 'ow:ns:rules'
 const POLL_MS = 3000, HUNT_MS = 1500
 
-// какой экран показать: охота важнее всего, потом подключение, правила и выбор по шагам
+// какой экран показать: охота важнее всего, потом пристрелка, подключение, правила и выбор по шагам
 function viewOf({ hunt, connected, rules, number, gift, range, gallery }) {
   if (hunt) return 'hunt'
+  if (range) return 'range'                 // пристрелка не требует подключения
   if (!connected) return 'connect'
   if (rules) return 'rules'
-  if (range) return 'range'
   if (gallery) return 'gallery'
   if (number) return 'limits'
   return gift ? 'pick' : 'gifts'
@@ -114,7 +114,7 @@ export default function NumberSniper({ initial, onData, onClose }) {
           <b>OW://NUMBER-SNIPER</b>
         </div>
         {offline && <p className="ns-warn" role="status">No connection. Trying again.</p>}
-        {view === 'connect' && <Connect data={data} />}
+        {view === 'connect' && <Connect data={data} onRange={() => setRange(true)} />}
         {view === 'rules' && <Rules onDone={closeRules} />}
         {view === 'gifts' && <Gifts data={data} catches={allCatches(data.caught)} onGallery={() => setGallery(true)} onPick={setGift} onRules={() => setRulesOpen(true)} onRange={() => setRange(true)} />}
         {view === 'gallery' && <Gallery items={allCatches(data.caught)} />}
