@@ -117,7 +117,8 @@ def test_filtered_telegram_lots_are_merged_by_price(make_listing, monkeypatch):
 
 
 def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
-    """Лот Telegram, показанный по фильтру, отсутствует в общей выдаче — это не «продан»."""
+    """Лот Telegram, показанный по фильтру, отсутствует в общей выдаче — это не «продан».
+    С 25.12 — и когда память о показе (15 мин) кончилась: продан ли, говорит сам Telegram (tgfeed.py)."""
     import asyncio
 
     import live
@@ -128,10 +129,9 @@ def test_shown_telegram_lot_is_not_marked_sold(monkeypatch):
         async def zadd(self, *a): pass
         async def zremrangebyscore(self, *a): pass
     item = {"address": "tg:MythMask-3", "name": "Myth Mask #3", "price_ton": "200"}
-    sold_without = asyncio.run(live.live_status(R(), [], [item]))
+    forgotten = asyncio.run(live.live_status(R(), [], [item]))
     kept_with = asyncio.run(live.live_status(R(), [], [item], also_present={"tg:MythMask-3"}))
-    assert sold_without == {"tg:MythMask-3": "sold"}
-    assert kept_with == {}
+    assert forgotten == kept_with == {}
 
 
 def test_floor_skips_permanently_hidden_lot(monkeypatch):

@@ -143,11 +143,16 @@ class TelegramMarket:
 
     async def last_sale(self, slug: str) -> float | None:
         """Когда подарок последний раз продали внутри Telegram (unix с); не продавали или продали на Fragment — None."""
+        v = await self.value_info(slug)
+        log.info(f"{slug}: последняя продажа {v['sold_at']}, {v['paid']} {v['currency']}, в блокчейне: {v['on_chain']}")
+        return None if v["on_chain"] or not v["sold_at"] else float(v["sold_at"])
+
+    async def value_info(self, slug: str) -> dict:
+        """Последняя продажа подарка, как её помнит Telegram; цены — в копейках валюты аккаунта."""
         from pyrogram.raw import functions as F
         v = await self._invoke(F.payments.GetUniqueStarGiftValueInfo(slug=slug))
-        log.info(f"{slug}: последняя продажа {v.last_sale_date}, {v.last_sale_price} {v.currency}, "
-                 f"на Fragment: {bool(v.last_sale_on_fragment)}")
-        return None if v.last_sale_on_fragment or not v.last_sale_date else float(v.last_sale_date)
+        return {"sold_at": v.last_sale_date, "paid": v.last_sale_price, "currency": v.currency,
+                "on_chain": bool(v.last_sale_on_fragment), "floor": v.floor_price}
 
     async def _attr_index(self, gift_id: int) -> dict:
         """Номера моделей и фонов коллекции: фильтр Telegram принимает не имена, а id.

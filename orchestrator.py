@@ -15,6 +15,7 @@ import ptfeed
 import net
 from jobs import start_once
 import sources
+import tgsales
 import mirror
 import refresh
 import updates
@@ -260,6 +261,10 @@ class NFTOrchestrator:
             log.warning(f"Не удалось определить имя коллекции: {e}")
             return ""
 
+    async def _tg_missing(self, key: str, title: str, lots: list[NFTListing]) -> None:
+        if before := await self.redis.get(key):
+            tgsales.on_load(title, json.loads(before), lots)
+
     async def _with_last_good(self, short: str, source: str, slug: str, display_name: str,
                               result, asked: bool):
         """Удачный ответ источника запоминаем; при ошибке подставляем прошлый удачный."""
@@ -271,6 +276,8 @@ class NFTOrchestrator:
                 return [deserialize_listing(i) for i in json.loads(saved)]
             return result
         if asked:
+            if short == "tg":                 # какие лоты пропали с прошлого раза — проданы? (tgsales.py)
+                await _quietly(f"пропавшие с маркета Telegram ({display_name})", self._tg_missing(key, display_name, result))
             await self.redis.setex(key, STALE_TTL, json.dumps([vars(lot) for lot in result], default=str))
         return result
 

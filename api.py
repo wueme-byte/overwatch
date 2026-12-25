@@ -40,6 +40,7 @@ from routes import sales as sales_route
 from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from tgfeed import tgfeed_loop
+from tgsales import tgsales_loop
 from events import events_loop
 from fetchers import portals
 from ptfeed import feed_loop as portals_feed_loop
@@ -106,6 +107,7 @@ async def lifespan(app: FastAPI):
     pt_feed_task = asyncio.create_task(portals_feed_loop(redis, catalog.collections_list)) if portals.enabled() else None
     # маркет Telegram: что нового в коллекциях, открытых на экране (tgfeed.py)
     tgfeed_task = asyncio.create_task(tgfeed_loop())
+    tgsales_task = asyncio.create_task(tgsales_loop(redis))      # продажи маркета Telegram, проба (tgsales.py)
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     # Number Sniper: кто подключил бота @overwatch_sniper_bot и с какими правами
@@ -115,6 +117,7 @@ async def lifespan(app: FastAPI):
         ns_task.cancel()
     watchdog_task.cancel()
     tgfeed_task.cancel()
+    tgsales_task.cancel()
     await telegram_market.stop()
     supply_task.cancel()
     floor_task.cancel()

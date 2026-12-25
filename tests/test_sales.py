@@ -183,6 +183,8 @@ def test_fragment_is_asked_one_at_a_time(monkeypatch):
     monkeypatch.setattr(sales_past, "_fragment_lock", asyncio.Lock())
     monkeypatch.setattr(sales_past, "SOURCES", {"fragment:": (lambda: True, sales_past._fragment)})
 
+    sales.last(COL)                                  # файл базы уже есть, как на сервере
+
     async def many():
         await asyncio.gather(*(sales_past.ensure(COL, m) for m in "ABCD"))
     asyncio.run(many())

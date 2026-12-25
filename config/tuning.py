@@ -73,6 +73,7 @@ DETAILS_PER_MIN = _num("DETAILS_PER_MIN", 10)  # дозапросов новых
 COLLECTION_TIMEOUT = _num("COLLECTION_TIMEOUT", 25)  # с на одну коллекцию за проход
 WATCH_PATIENCE = _num("WATCH_PATIENCE", 2.0)  # с — слежка ждёт место в лимите GetGems не дольше, иначе без него
 TG_LIVE_EVERY = _num("TG_LIVE_EVERY", 20)     # с — открытую на экране коллекцию смотрим на маркете Telegram (tgfeed.py)
+TG_SALES_GAP = _num("TG_SALES_GAP", 10.0)     # с — между вопросами «продан ли пропавший лот» (tgsales.py)
 TG_LIVE_GAP = _num("TG_LIVE_GAP", 5.0)        # с — между разными коллекциями: аккаунт один
 TG_FRESH = _num("TG_FRESH", 300)              # с — лот маркета Telegram пишем, только если ответ свежее
 UPDATES_EVERY = _num("UPDATES_EVERY", 10)     # с — опрос потока изменений GetGems (updates.py)

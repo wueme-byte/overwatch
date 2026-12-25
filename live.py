@@ -337,6 +337,9 @@ def _classify(it: dict, snap: _Snapshot) -> tuple[str | None, int | None]:
         left = time.time() - now.at > HIST_TTL + 5
     listed = now is not None and now.lot is not None      # в продаже, хотя в копии его может ещё не быть
     missing = left or ((addr not in snap.present or addr in snap.gone_now) and addr not in snap.also_present and not listed)
+    if missing and addr.startswith("tg:"):
+        # в копии только самые дешёвые лоты Telegram: нет в ней — ещё не продан. Продан ли, скажет tgfeed.py
+        return (None, None) if crafted else (None, ROUTINE)
     if missing:
         # крафтовые не сгорают — пропал, значит продан/снят; остальных проверим в t.me
         return (SOLD, None) if crafted else (None, MISSING)
