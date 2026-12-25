@@ -35,6 +35,7 @@ export default function StartParam() {
       return
     }
     // 15.12: из ответа бота на Start (Portfolio ждал, пока человек нажмёт Start) — сразу в Portfolio
+    if (start === 'sniper') { navigate('/equipment', { state: { sniper: true } }); return }     // сигнал ALERT
     if (start === 'portfolio') { navigate('/hq'); return }
     const m = /^w(\d+)$/.exec(start)
     if (!m) return

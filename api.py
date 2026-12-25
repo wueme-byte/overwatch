@@ -35,6 +35,7 @@ from rarity import load_seed
 from config.settings import settings
 from routes import access, info, internal, listings, portfolio, status, themes, visits, watches
 from routes import clicks as clicks_route
+from routes import number_alerts as number_alerts_route
 from routes import number_sniper as number_sniper_route
 from routes import sales as sales_route
 from routes import vault as vault_route
@@ -170,5 +171,5 @@ async def health():
 
 
 for section in (listings, info, portfolio, visits, themes, watches, access, internal, status, clicks_route, vault_route,
-                number_sniper_route, sales_route):
+                number_sniper_route, number_alerts_route, sales_route):
     app.include_router(section.router)

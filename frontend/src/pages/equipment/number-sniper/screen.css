@@ -104,7 +104,7 @@
 .ns-score { margin: 9px 0 0; text-align: center; font-size: 13.5px; font-weight: 600; color: #a9bfbb; }
 
 /* вход в пристрелку: справа глаз, слева слова */
-.ns-hero { position: relative; isolation: isolate; display: block; flex: none; height: 296px; padding: 0; overflow: hidden; text-align: left; color: #fff; border: 0; border-radius: 14px; }   /* сталь — в watchEye.css, вместе со щитком глаза */
+.ns-hero { position: relative; isolation: isolate; display: block; flex: none; height: 372px; padding: 0; overflow: hidden; text-align: left; color: #fff; border: 0; border-radius: 14px; }   /* сталь — в watchEye.css, вместе со щитком глаза */
 .ns-hero .we { position: absolute; right: -58px; top: 14px; }
 .ns-hero > span { position: absolute; left: 18px; top: 18px; width: 41%; display: flex; flex-direction: column; }
 .ns-hero > span { text-shadow: 0 1px 3px rgba(0,0,0,.85); }
@@ -112,6 +112,7 @@
 .ns-hero > span small { margin-top: 8px; color: #e4eaec; }
 .ns-doors { position: absolute; left: 18px; right: 18px; bottom: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .ns .ns-doors .ns-cta { width: auto; min-height: 60px; margin: 0; padding: 0 8px; font-size: 17px; line-height: 1.15; }
+.ns .ns-doors .wide { grid-column: 1 / -1; font-size: 20px; }
 .ns-doors .ns-cta span { display: flex; align-items: center; justify-content: center; gap: 5px; }
 .ns-doors .ns-cta small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: inherit; }
 .ns-cta.plain { --face: #c59b2c; --lit: #d8b75a; --edge: #67500d; --ink: #171000; }
@@ -132,6 +133,18 @@
 .ns-gift.ready small { color: #2ee6c8; }
 .ns-empty { aspect-ratio: .85; border: 1px dashed rgba(46,230,200,.26); }
 .ns-strip { display: flex; gap: 9px; margin: 0 -20px; padding: 0 20px 4px; overflow-x: auto; scrollbar-width: none; }
+
+/* ALERT: номера, которых человек ждёт */
+.ns-alert { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 1px solid rgba(46,230,200,.26); border-radius: 14px; background: rgba(46,230,200,.05); color: #fff; text-align: left; }
+.ns-alert span { flex: 1; min-width: 0; }
+.ns-alert b { font: 700 18px/1.2 'Chakra Petch', sans-serif; }
+.ns-alert small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-alert em { max-width: 50%; font-style: normal; font-size: 13.5px; font-weight: 700; text-align: right; color: #8ff5e4; }
+.ns-alert.near { border-color: #4dff9a; background: rgba(77,255,154,.16); }
+.ns-alert.hit em, .ns .ns-good, .ns-ch-good { color: #4dff9a; }
+.ns-alert.miss em, .ns-alert.passed em, .ns .ns-bad, .ns-sum .ns-ch-low { color: #ff9d6b; }
+.ns-sum .ns-ch-fair { color: #ffb547; }
+.ns .ns-wide { width: calc(100% - 16px); min-height: 56px; margin: 4px 8px 11px; font-size: 18px; }
 
 /* пойманное: карточки трофеев; красивый номер — в золоте */
 .ns-catches { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }

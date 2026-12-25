@@ -66,7 +66,8 @@ export default function Equipment() {
   const [toast, setToast] = useState('')
   const { strike, loadStrike, numbers, setNumbers, watchItems, setWatchItems, watchMax, reloadWatches } = useEquipmentData()
   const [strikeOpen, setStrikeOpen] = useState(false)
-  const [numbersOpen, setNumbersOpen] = useState(false)
+  const location = useLocation()
+  const [numbersOpen, setNumbersOpen] = useState(() => Boolean(location.state?.sniper))     // пришли по кнопке из сообщения ALERT
   // 15.12.2026: «включён» в браузере (ow:eq:on) — только у инструментов без сервера. Друг владельца
   // включил Arbitrage ещё 11.12, когда инструменты были «скоро» и жили только в приложении; плитка
   // так и горела, а слежки на сервере не было — человек думал, что Arbitrage работает
@@ -113,8 +114,6 @@ export default function Equipment() {
     setTimeout(() => setToast(''), 2600)
   }
 
-  const location = useLocation()
-
   // в Portfolio и обратно (10.12): пришли оттуда — просто возвращаемся, чтобы «Назад» не ходил по кругу.
   // 11.12: на плашке — отпечаток с главной (поменьше и тоньше), Portfolio раскрывается кругом из него
   const fpRef = useRef(null)
@@ -123,6 +122,11 @@ export default function Equipment() {
     const r = fpRef.current?.getBoundingClientRect()
     const origin = r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : undefined
     navigate('/hq', { state: { origin, from: 'equipment' } })
+  }
+
+  function closeNumbers() {
+    setNumbersOpen(false)
+    if (location.state?.sniper) navigate('.', { replace: true, state: null })      // вернёмся сюда позже — сам не откроется
   }
 
   function goBack() {
@@ -218,9 +222,9 @@ export default function Equipment() {
           }} />
       )}
       {toast && <div className="eq-toast" role="status">{toast}</div>}
-      {numbersOpen && (
+      {numbersOpen && numbers && (
         <Suspense fallback={null}>
-          <NumberSniperScreen initial={numbers} onData={setNumbers} onClose={() => setNumbersOpen(false)} />
+          <NumberSniperScreen initial={numbers} onData={setNumbers} onClose={closeNumbers} />
         </Suspense>
       )}
       {strikeOpen && (

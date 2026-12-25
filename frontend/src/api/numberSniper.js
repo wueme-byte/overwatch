@@ -29,6 +29,12 @@ export const currentHunt = () => post('hunt')      // { hunt, alive }
 export const stopHunt = () => post('stop')
 export const dismissHunt = () => post('dismiss')
 
+// ALERT: бот зовёт, подарок человек улучшает сам. Ошибки: taken, many (своих уже 5), gone, no_chat (бот не может писать)
+export const alertPlan = (gift_id, number) => post('alert/plan', { gift_id, number })          // { now, left, rate, price, chance: good | fair | low }
+export const startAlert = (gift_id, number, lang) => post('alert/start', { gift_id, number, lang })
+export const listAlerts = () => post('alert/list')         // { items: [{ id, title, number, now, left, status, got, rate… }], alive }
+export const closeAlert = id => post('alert/close', { id })
+
 export const giftArt = id => `${BASE}/number-sniper/art/${id}`
 // у открытых коллекций есть настоящие улучшенные подарки — берём картинку одного из них;
 // номер бывает сожжён, поэтому несколько на выбор

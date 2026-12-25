@@ -70,7 +70,7 @@ def test_steps_of_connecting(ns, monkeypatch):
     telegram(monkeypatch, [[gift("1")]])
     assert me()["connected"] is False
     connect(rights=())
-    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "live": False, "practice": [], "caught": []}
+    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "live": False, "practice": [], "caught": [], "alerts": []}
     connect()
     assert me()["can_view"] and me()["stars"] == 74
     connect(enabled=False)

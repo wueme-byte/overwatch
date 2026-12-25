@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 import alert_send
 import apilink
 from config.settings import settings
-from number_sniper import bot, hunts, numbers, shelf
+from number_sniper import alert_tell, alerts, bot, hunts, numbers, shelf
 from routes.watches import Auth, _user_id
 
 log = logging.getLogger("NumberSniper")
@@ -64,6 +64,11 @@ def _reachable(c: dict, number: int) -> None:
         raise HTTPException(status_code=409, detail="gone")
 
 
+def _caught(uid: int) -> list[dict]:
+    """Галерея: пойманное по-настоящему — нашей охотой или рукой человека по сигналу ALERT."""
+    return sorted(hunts.caught(uid) + alerts.caught(uid), key=lambda c: -c["ended"])
+
+
 @router.post("/number-sniper/me")
 async def me(body: Auth):
     uid = _allowed(body)
@@ -73,7 +78,7 @@ async def me(body: Auth):
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
     return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "live": uid in settings.NUMBER_SNIPER_LIVE,
             "practice": [],      # practice читает сайт до 26.12.2026
-            "caught": await asyncio.to_thread(hunts.caught, uid)}
+            "caught": await asyncio.to_thread(_caught, uid), "alerts": await asyncio.to_thread(alerts.mine, uid)}
 
 
 @router.post("/number-sniper/numbers")
@@ -210,10 +215,16 @@ class Live(BaseModel):
     rate: float = Field(0, ge=0)
 
 
+class Seen(BaseModel):
+    gift_id: str = GIFT_ID
+    now: int = Field(..., ge=0)
+
+
 class SyncBody(BaseModel):
     hunts: list[Report] = Field(default_factory=list, max_length=100)
     counters: list[Counter] | None = Field(None, max_length=1000)
     live: list[Live] = Field(default_factory=list, max_length=20)
+    alerts: list[Seen] = Field(default_factory=list, max_length=1000)
 
 
 @router.post("/internal/number-sniper/sync", include_in_schema=False)
@@ -227,7 +238,9 @@ async def sync(body: SyncBody, x_internal_token: str | None = Header(None)):
         t = asyncio.create_task(_tell(h))
         _messages.add(t)
         t.add_done_callback(_messages.discard)
-    return orders
+    wanted, news = await asyncio.to_thread(alerts.sync, [r.model_dump() for r in body.alerts])
+    alert_tell.spread(news)
+    return orders | {"alerts": wanted}
 
 
 def end_text(h: dict) -> str:

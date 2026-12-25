@@ -50,11 +50,23 @@ async def state(user_id: int) -> dict:
     return out
 
 
-async def _all(conn_id: str) -> list[dict]:
+async def upgraded(user_id: int, title: str, after: int) -> list[int]:
+    """Номера улучшенных подарков этой коллекции у человека, выпущенные после номера after."""
+    conn = await asyncio.to_thread(store.get, user_id)
+    if not conn or not conn["enabled"] or VIEW not in conn["rights"]:
+        return []
+    raw = await _all(conn["conn_id"], exclude_limited_upgradable=True, exclude_limited_non_upgradable=True)
+    unique = [g["gift"] for g in raw if g.get("type") == "unique"]
+    return sorted(g["number"] for g in unique if g.get("base_name") == title and g["number"] > after)
+
+
+async def _all(conn_id: str, **which) -> list[dict]:
+    """Все подарки человека, по умолчанию — неулучшенные."""
+    which = which or {"exclude_unique": True}
     out, offset = [], ""
     for _ in range(MAX_PAGES):
-        r = await bot.call("getBusinessAccountGifts", business_connection_id=conn_id, exclude_unique=True,
-                           exclude_unlimited=True, limit=PAGE, offset=offset)
+        r = await bot.call("getBusinessAccountGifts", business_connection_id=conn_id, exclude_unlimited=True,
+                           limit=PAGE, offset=offset, **which)
         out += r.get("gifts", [])
         offset = r.get("next_offset")
         if not offset:
