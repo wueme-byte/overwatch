@@ -70,21 +70,23 @@ class FragmentClient:
         data = {"method": "searchAuctions", "type": "gifts", "query": "", **query}
         if offset is not None:
             data["offset_id"] = offset
+        # общая страница /gifts с 25.12.2026 перенаправляет на главную (800 КБ) — hash берём со страницы коллекции (10 КБ)
+        page = f"{GIFTS_PAGE}/{query['collection']}"
         known = _hash
         if known is None:
-            known = _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
+            known = _hash = await get_fragment_hash(self.cookies, HEADERS, page, DEFAULT_TIMEOUT)
             fresh = True
         else:
             fresh = False
         result = await fragment_request(session, known, HEADERS, data)
         if result.get("error") and result["error"] != BAD_HASH:
-            # «Server error» — сбой самого Fragment: hash ни при чём (новый стоит 17 КБ), ждём и повторяем
+            # «Server error» — сбой самого Fragment: hash ни при чём (новый стоит 10 КБ), ждём и повторяем
             await asyncio.sleep(RETRY_AFTER)
             result = await fragment_request(session, known, HEADERS, data)
         elif result.get("error") and not fresh:
             log.info(f"hash устарел ({result['error']}) — беру новый")
             if _hash == known:           # параллельная загрузка могла уже обновить
-                _hash = await get_fragment_hash(self.cookies, HEADERS, GIFTS_PAGE, DEFAULT_TIMEOUT)
+                _hash = await get_fragment_hash(self.cookies, HEADERS, page, DEFAULT_TIMEOUT)
             result = await fragment_request(session, _hash or known, HEADERS, data)
         if result.get("error"):
             if result["error"] == BAD_HASH:
