@@ -89,10 +89,10 @@ function CardTitle({ item, rarity, onRarityClick }) {
   const isFragment = item.marketplace === 'Fragment'
   const number = item.model && item.name.match(/#\d+$/)?.[0]
   return (
-    // строки 20 + 2 + 24 px; сдвиг ставит середину нижней ровно на ROW_DOWN
-    <div style={{ position: 'relative', flex: 1, minWidth: 0, transform: `translateY(${ROW_DOWN - 11}px)` }}>
+    // строки 20 + 4 + 24 px; сдвиг ставит середину нижней ровно на ROW_DOWN
+    <div style={{ position: 'relative', flex: 1, minWidth: 0, transform: `translateY(${ROW_DOWN - 12}px)` }}>
       {/* длинное название модели обрезается, номер виден всегда; под картинку модели строка не заходит */}
-      <p style={{ maxWidth: number ? ICON_LEFT - 16 : undefined, display: 'flex', alignItems: 'center', gap: 6, height: 20, fontSize: 13, fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', marginBottom: 2 }}>
+      <p style={{ maxWidth: number ? ICON_LEFT - 16 : undefined, display: 'flex', alignItems: 'center', gap: 6, height: 20, fontSize: 13, fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', marginBottom: 4 }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{number ? item.model : item.name}</span>
         {number && <span style={NUMBER_CHIP}>{number}</span>}
       </p>
