@@ -6,7 +6,8 @@ payments.getResaleStarGifts. Используется отдельный тех�
 
 Бережём аккаунт: один общий клиент на весь API, не чаще одного запроса раз в
 MIN_GAP секунд, FLOOD_WAIT до FLOOD_SLEEP секунд пережидаем, больше — отдаём ошибку
-(оркестратор тогда возьмёт прошлый удачный ответ).
+(оркестратор тогда возьмёт прошлый удачный ответ). Внутреннюю ошибку Telegram (500) повторяем только RETRIES
+раз: очередь одна на всех, и 10 повторов библиотеки держали её по 15 с (25.12.2026, Hoarse Horses).
 
 Берём только самые дешёвые лоты (MAX_LISTINGS): список в приложении отсортирован
 по цене, а у крупных коллекций лотов десятки тысяч.
@@ -28,6 +29,8 @@ MAX_LISTINGS = 300          # самых дешёвых лотов на колл
 PAGE = 100                  # лотов за один запрос
 MIN_GAP = 1.2               # секунд между запросами к Telegram (при 0.35 на подсчёте флора ловили FLOOD_WAIT 9–13 с)
 FLOOD_SLEEP = 60            # FLOOD_WAIT короче — подождать, длиннее — ошибка
+RETRIES = 2                 # повторов при ошибке 500 (у библиотеки — 10)
+BROKEN_FOR = 600            # с — страница после первой не отдаётся: столько не спрашиваем дальше первой
 CATALOG_TTL = 6 * 3600      # каталог подарков (название → id) обновляем раз в 6 ч
 
 
@@ -52,6 +55,7 @@ class TelegramMarket:
         self._catalog_at = 0.0
         # gift_id → {"models": {имя: document_id}, "backdrops": {имя: backdrop_id}, "at": время}
         self._attrs: dict[int, dict] = {}
+        self._broken: dict[int, float] = {}     # gift_id → до какого времени берём только первую страницу
         self.enabled = False
 
     async def start(self) -> None:
@@ -89,7 +93,7 @@ class TelegramMarket:
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
-                return await self._client.invoke(query)
+                return await self._client.invoke(query, retries=RETRIES)
             finally:
                 self._last = time.monotonic()
 
@@ -106,8 +110,10 @@ class TelegramMarket:
 
     async def get_listings(self, collection_address: str, collection_name: str,
                            limit: int = MAX_LISTINGS) -> list[NFTListing]:
+        """Самые дешёвые лоты. Дальние страницы Telegram иногда не отдаёт — тогда меньше limit, но свежие."""
         if not self.enabled:
             return []
+        from pyrogram.errors import InternalServerError
         from pyrogram.raw import functions as F
         gift_id = await self._gift_id(collection_name)
         if gift_id is None:
@@ -118,15 +124,22 @@ class TelegramMarket:
         offset = ""
         now = time.time()
         while len(listings) < limit:
-            r = await self._invoke(F.payments.GetResaleStarGifts(
-                gift_id=gift_id, offset=offset, limit=min(PAGE, limit - len(listings)), sort_by_price=True,
-            ))
+            try:
+                r = await self._invoke(F.payments.GetResaleStarGifts(
+                    gift_id=gift_id, offset=offset, limit=min(PAGE, limit - len(listings)), sort_by_price=True,
+                ))
+            except InternalServerError as e:
+                if not listings:
+                    raise
+                self._broken[gift_id] = time.time() + BROKEN_FOR
+                log.warning(f"{collection_name}: дальше {len(listings)} лотов Telegram не отдаёт ({type(e).__name__})")
+                break
             for g in r.gifts:
                 lst = _to_listing(g, collection_name, collection_address, now)
                 if lst:
                     listings.append(lst)
             offset = r.next_offset or ""
-            if not offset or not r.gifts:
+            if not offset or not r.gifts or self._broken.get(gift_id, 0) > time.time():
                 break
         log.info(f"{collection_name}: {len(listings)} лотов (всего на маркете {getattr(r, 'count', '?')})")
         return listings

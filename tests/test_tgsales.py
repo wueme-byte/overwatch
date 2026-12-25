@@ -28,10 +28,9 @@ def gone(before, lots):
     return [x["name"] for x in tgsales.missing(before, lots, time.time())]
 
 
-def test_only_lots_that_must_be_in_the_list_are_missing(lot, monkeypatch):
+def test_only_lots_that_must_be_in_the_list_are_missing(lot):
     before = saved(lot(1, "5"), lot(2, "6"), lot(3, "9"), lot(4, "5", ago=7 * 3600))
-    assert gone(before, [lot(2, "6")]) == ["Loot Bag #1", "Loot Bag #3"]     # список целый; №4 видели давно
-    monkeypatch.setattr(tgsales, "MAX_LISTINGS", 2)
+    assert gone(before, [lot(2, "6"), lot(7, "10")]) == ["Loot Bag #1", "Loot Bag #3"]     # №4 видели давно
     assert gone(before, [lot(2, "6"), lot(7, "8")]) == ["Loot Bag #1"]       # дороже 8 — мог просто не влезть
     assert gone(before, []) == []                                            # пустой ответ — не распродажа
 

@@ -19,7 +19,7 @@ from statistics import median
 
 import sales
 from config import tuning
-from fetchers.telegram import MAX_LISTINGS, telegram_market
+from fetchers.telegram import telegram_market
 from logsetup import rarely
 from models import Marketplace, NFTListing, Sale
 
@@ -36,13 +36,14 @@ _queue: dict[str, dict] = {}
 
 
 def missing(before: list[dict], lots: list[NFTListing], now: float) -> list[dict]:
-    """Лоты прошлого списка, которых нет в новом, хотя по цене они должны в нём быть."""
+    """Лоты прошлого списка, которых нет в новом, хотя по цене они должны в нём быть.
+    Дороже всех нынешних — не судим: список обрезан по числу лотов, а бывает и короче обычного (fetchers/telegram.py)."""
     if not lots:
         return []
     here = {x.nft_address for x in lots}
-    edge = max(x.price_ton for x in lots) if len(lots) >= MAX_LISTINGS else None
+    edge = max(x.price_ton for x in lots)
     return [x for x in before if x["nft_address"] not in here and now - x["fetched_at"] < OLD
-            and (edge is None or Decimal(x["price_ton"]) < edge)]
+            and Decimal(x["price_ton"]) < edge]
 
 
 def on_load(collection: str, before: list[dict], lots: list[NFTListing]) -> None:

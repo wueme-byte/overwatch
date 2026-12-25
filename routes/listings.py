@@ -29,6 +29,7 @@ log = logging.getLogger("api")
 router = APIRouter()
 
 TG_FILTER_TTL = 120     # ответ Telegram по фильтру держим 2 минуты: бережём аккаунт
+TG_FILTER_RETRY = 60    # с — Telegram ответил ошибкой: тот же фильтр не спрашиваем (аккаунт и очередь к нему одни)
 
 
 TG_SEEN_TTL = 15 * 60
@@ -45,6 +46,9 @@ async def telegram_filtered(collection: str, col_addr: str, models: list[str], b
         res = await asyncio.wait_for(telegram_market.get_filtered(col_addr, collection, models, backdrops), timeout=15)
     except Exception as e:
         log.warning(f"Telegram по фильтру ({collection}): {type(e).__name__}: {e!r}")
+        if not isinstance(e, TimeoutError):          # не дождались очереди — это не ответ, спросим снова
+            with suppress(Exception):
+                await redis.setex(key, TG_FILTER_RETRY, "[]")
         return []
     with suppress(Exception):
         await redis.setex(key, TG_FILTER_TTL, json.dumps([vars(lot) for lot in res], default=str))

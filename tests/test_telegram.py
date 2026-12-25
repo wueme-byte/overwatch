@@ -158,3 +158,79 @@ def test_floor_skips_permanently_hidden_lot(monkeypatch):
     monkeypatch.setattr(telegram_market, "_invoke", invoke)
     assert asyncio.run(telegram_market.floor_ton("Myth Masks")) == Decimal("10")
     assert asyncio.run(telegram_market.floor_ton("Myth Masks", frozenset({"tg:MythMask-2825"}))) == Decimal("12.5")
+
+
+def _pages(monkeypatch, fail_from):
+    """Маркет из трёх страниц по 100 лотов; страницы с номера fail_from Telegram не отдаёт. Возвращает журнал запросов."""
+    from pyrogram.errors import RpcCallFail
+
+    from fetchers import telegram
+    asked = []
+
+    class Client:
+        async def invoke(self, query, retries=None):
+            assert retries == telegram.RETRIES          # 10 повторов библиотеки держали очередь по 15 с
+            page = int(query.offset or 0)
+            asked.append(page)
+            if page >= fail_from:
+                raise RpcCallFail
+            gifts = [_gift(slug=f"MythMask-{page * 100 + n}", num=page * 100 + n) for n in range(100)]
+            return NS(gifts=gifts, next_offset=str(page + 1), count=1015)
+
+    async def gift_id(name):
+        return 1
+    market = telegram.TelegramMarket()
+    market.enabled, market._client = True, Client()
+    monkeypatch.setattr(market, "_gift_id", gift_id)
+    monkeypatch.setattr(telegram, "MIN_GAP", 0)
+    return market, asked
+
+
+def test_far_page_fails_keep_what_came(monkeypatch):
+    """25.12, Hoarse Horses: вторая сотня — ошибка 500, и свежие цены первой сотни терялись."""
+    import asyncio
+    market, asked = _pages(monkeypatch, fail_from=1)
+    assert len(asyncio.run(market.get_listings("EQcol", "Hoarse Horses"))) == 100
+    assert len(asyncio.run(market.get_listings("EQcol", "Hoarse Horses"))) == 100
+    assert asked == [0, 1, 0]                           # сломанную страницу сразу не переспрашиваем
+    market._broken[1] = 0                               # прошло BROKEN_FOR — пробуем снова
+    asyncio.run(market.get_listings("EQcol", "Hoarse Horses"))
+    assert asked == [0, 1, 0, 0, 1]
+
+
+def test_first_page_fails_is_an_error(monkeypatch):
+    """Не пришло ничего — ошибка: оркестратор возьмёт прошлый ответ, а не пустой список."""
+    import asyncio
+
+    import pytest
+    from pyrogram.errors import RpcCallFail
+    market, _ = _pages(monkeypatch, fail_from=0)
+    with pytest.raises(RpcCallFail):
+        asyncio.run(market.get_listings("EQcol", "Hoarse Horses"))
+    market, asked = _pages(monkeypatch, fail_from=9)
+    assert len(asyncio.run(market.get_listings("EQcol", "Myth Masks"))) == 300 and asked == [0, 1, 2]
+
+
+def test_failed_filter_is_not_asked_again_at_once(monkeypatch, fake_redis):
+    import asyncio
+
+    from pyrogram.errors import RpcCallFail
+
+    from routes import listings
+    asked = []
+
+    async def fails(*a):
+        asked.append(a)
+        raise error
+    monkeypatch.setattr(listings, "redis", fake_redis)
+    monkeypatch.setattr(listings.telegram_market, "get_filtered", fails)
+
+    async def twice(model):
+        asked.clear()
+        for _ in range(2):
+            assert await listings.telegram_filtered("Hoarse Horses", "EQcol", [model], []) == []
+        return len(asked)
+    error = RpcCallFail()
+    assert asyncio.run(twice("Emerald")) == 1
+    error = TimeoutError()                              # не дождались очереди — это не ответ Telegram
+    assert asyncio.run(twice("Void")) == 2
