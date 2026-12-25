@@ -19,6 +19,8 @@ from strike.markets import mrkt as mk
 from strike.markets import relayer
 from strike.markets.base import NO_CHAT, NOT_HERE, TROUBLE, Delivery
 from strike.offer import STREAM_KEY, Offer
+from strike.prices import unseal
+from tests.test_strike import prices
 from tests.test_strike_getgems import RIVAL, US, FakeChain, FakeRedis, sync
 from vault.cashier import Cashier
 from models.money import NANO
@@ -181,7 +183,7 @@ async def test_strike_end_to_end_with_manual_withdrawal(env, tmp_path):
     led.credit_deposit("d1", led.account(1)["code"], 100 * NANO, "UQx")    # кошелёк не подключён — и не нужен
     led.add_strike(1, "Pretty Posies", 12 * NANO, markets=["mrkt"])
     eng = Engine(led, {"mrkt": m}, tell, alarm, lambda: False)
-    eng.floors = {"pretty posies": 12 * NANO}
+    prices(eng, 12, col="Pretty Posies")
     o = Offer("mrkt", st["lot"], st["price"], GIFT, "Pretty Posies")
     assert await eng.on_offer(o) == "bought" and await eng.on_offer(o) is None
     await eng.resolve()
@@ -284,7 +286,7 @@ class Bus:
         self.out = []
 
     async def publish(self, ch, msg):
-        self.out.append(Offer.loads(msg))
+        self.out.append(Offer.loads(unseal(msg)))
 
 
 @sync

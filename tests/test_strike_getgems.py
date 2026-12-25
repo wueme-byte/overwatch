@@ -11,6 +11,7 @@ from pytoniq_core import Address, begin_cell
 import net
 from fetchers import getgems as api
 from strike.engine import Engine
+from tests.test_strike import prices
 from strike.getgems_feed import Feed
 from strike.markets import getgems as gg
 from models.money import NANO
@@ -47,6 +48,7 @@ class FakeChain:
 
     def __init__(self):
         self.bal, self.seq, self.owner, self.sent = 50 * NANO, 5, SALE, []
+        self.code, self.holds = next(iter(gg.SALE_CODES)), True      # настоящий контракт продажи с нашим подарком
         self.rival = self.dead = self.dropped = False
 
     async def balance(self):
@@ -59,6 +61,9 @@ class FakeChain:
 
     async def nft_owner(self, nft):
         return self.owner
+
+    async def contract(self, address, nft):
+        return self.code, self.holds
 
     async def send(self, to, amount, body, seqno, valid_until, bounce=False):
         assert seqno == self.seq
@@ -198,7 +203,8 @@ def feed(env, tmp_path, monkeypatch):
     async def say(*a, **k):
         return None
     eng = Engine(led, {"getgems": m}, say, say, lambda: False)
-    eng.fair.similar = lambda o, floor: o.price_nano      # цены такие же — здесь проверяем не их
+    prices(eng, 100)
+    eng.fair.similar = lambda o: o.price_nano      # цены такие же — здесь проверяем не их
     st["events"], st["read"] = [], []
 
     async def history(**p):
@@ -275,3 +281,16 @@ def test_autobuy_has_its_own_class_in_the_limit():
         net.gg_strike.set(True)
         return net._klass()
     assert asyncio.run(run_()) == "s"
+
+
+@sync
+async def test_unknown_sale_contract_is_not_paid(env):
+    """Объявление ведёт на чужой контракт или контракт продаёт другой подарок — деньги не уходят."""
+    ch = FakeChain()
+    m = gg.GetGems(ch)
+    ch.code = "ab" * 32
+    fill = await m.buy(LOT, "10")
+    assert not fill.ok and "незнакомый контракт" in fill.reason
+    ch.code, ch.holds = next(iter(gg.SALE_CODES)), False
+    fill = await m.buy(LOT, "10")
+    assert not fill.ok and "другой подарок" in fill.reason and ch.sent == []

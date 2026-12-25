@@ -11,6 +11,8 @@
 #   2. вне сервера: приватный GitHub wueme-byte/overwatch-backups, файлы history.db.gz,
 #      stats.db.gz, watches.db.gz и vault.db.gz — на случай потери сервера. Там всегда ОДИН коммит с последними копиями
 #      (ветка перезаписывается), иначе репозиторий рос бы на полную копию каждый день.
+#      Файлы там ЗАШИФРОВАНЫ (<имя>.db.gz.gpg, с 26.12.2026): открытый ключ — ops/backup-key.pub.asc,
+#      закрытого на сервере нет, он только у владельца. Без него копии с GitHub не открыть.
 #      Пушит ключ /root/.ssh/overwatch_backup (deploy key только этого репозитория).
 #
 # Копия снимается через sqlite backup API — целая, даже если API в этот момент пишет.
@@ -19,12 +21,14 @@
 #
 # Восстановление:
 #   cd /root/overwatch && docker compose stop api bot
+#   (копия с GitHub — сначала на компьютере владельца: gpg -d history.db.gz.gpg > history.db.gz)
 #   gunzip -c /root/backups/history/history-ГГГГ-ММ-ДД.db.gz > data/history.db   # или history.db.gz из GitHub
 #   chown 1000:1000 data/history.db && docker compose start api bot
 #   (stats.db — так же: stats-ГГГГ-ММ-ДД.db.gz → data/stats.db)
 #   (watches.db — так же, но остановить и watcher: docker compose stop api bot watcher)
 #   (vault.db — в /root/overwatch-vault/vault.db, остановить cashier. ОСТОРОЖНО: выводов и покупок
-#    после копии в ней нет, балансы будут завышены — сначала сверить с переводами казны)
+#    после копии в ней нет, балансы будут завышены — поэтому кассир
+#    запустится остановленным. Сверить с переводами казны, потом: docker compose exec cashier python -m vault.admin go)
 set -eu
 
 DATA=/root/overwatch/data
@@ -49,6 +53,9 @@ import sqlite3, sys
 src = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 dst = sqlite3.connect(sys.argv[2])
 src.backup(dst)
+if sys.argv[1].endswith("vault.db"):      # восстановленный кассир сначала СТОИТ: в копии нет последних выводов
+    dst.execute("INSERT INTO state VALUES ('halt','1') ON CONFLICT(key) DO UPDATE SET value='1'")
+    dst.commit()
 dst.close()
 src.close()
 PY
@@ -62,8 +69,9 @@ export GIT_SSH_COMMAND="ssh -i /root/.ssh/overwatch_backup -o IdentitiesOnly=yes
 rm -rf "$REPO_DIR" && mkdir -p "$REPO_DIR" && cd "$REPO_DIR"
 git init -q -b main
 for name in $saved; do
-  cp "$DIR/$name-$day.db.gz" "$name.db.gz"
-  git add "$name.db.gz"
+  gpg --batch --yes --trust-model always --recipient-file /root/overwatch/ops/backup-key.pub.asc \
+      -o "$name.db.gz.gpg" -e "$DIR/$name-$day.db.gz"
+  git add "$name.db.gz.gpg"
 done
 printf 'Overwatch: последние копии истории флора, статистики, слежек и Vault (%s UTC).\nВосстановление — см. ops/backup-history.sh в репозитории overwatch.\n' "$day" > README.md
 git add README.md

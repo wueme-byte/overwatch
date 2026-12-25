@@ -160,6 +160,16 @@ class Chain:
         a = Cell.one_from_boc(base64.b64decode(d["stack"][3]["value"])).begin_parse().load_address()
         return a.to_str() if a else None
 
+    async def contract(self, address: str, nft: str) -> tuple[str, bool]:
+        """(хеш кода контракта, упомянут ли в его данных этот подарок) — прямо из блокчейна."""
+        d = await self._get("/accountStates", address=address, include_boc="true")
+        a = d["accounts"][0]
+        want = format(int.from_bytes(Address(nft).hash_part, "big"), "0256b")
+
+        def inside(cell: Cell) -> bool:
+            return want in cell.bits.to01() or any(inside(r) for r in cell.refs)
+        return base64.b64decode(a["code_hash"]).hex(), inside(Cell.one_from_boc(base64.b64decode(a["data_boc"])))
+
     async def send(self, to: str, amount: int, comment: str | Cell, *, seqno: int, valid_until: int,
                    bounce: bool = False, state_init: StateInit | None = None) -> None:
         """Подписать и отправить перевод; comment — текст или готовое тело сообщения для контракта,

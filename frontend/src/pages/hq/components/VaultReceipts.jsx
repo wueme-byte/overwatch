@@ -15,6 +15,7 @@ function title(h) {
 function stateText(h) {
   if (h.status === 'failed') return ' · returned'
   if (h.kind === 'deposit' || h.status === 'done') return ''
+  if (h.status === 'confirm') return ' · press Yes in the bot chat'
   return h.kind === 'buy' ? ' · buying…' : ' · sending…'
 }
 

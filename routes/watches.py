@@ -27,7 +27,7 @@ from common import redis
 from config.settings import settings
 from alerts_text import lang_of
 from stats import record as record_visit
-from tgauth import verify_init_data
+from tgauth import signed_by_telegram, verify_init_data
 from logsetup import rarely
 
 log = logging.getLogger("api")
@@ -65,11 +65,18 @@ class ToolState(Auth):
     active: bool
 
 
+_signs: set[tuple[int, bool]] = set()
+
+
 def _user(body: Auth) -> dict:
     if body.init_data:
         user = verify_init_data(body.init_data, settings.BOT_TOKEN)
         if not user:
             raise HTTPException(status_code=401, detail="Open from Telegram")
+        good = signed_by_telegram(body.init_data, settings.BOT_TOKEN)      # пока только смотрим: у всех ли есть подпись
+        if (user["id"], good) not in _signs:
+            _signs.add((user["id"], good))
+            log.info("подпись Telegram: %s (людей: %d)", "есть" if good else "НЕТ", len(_signs))
         return user
     if settings.HQ_DEV_USER:          # локальная разработка без Telegram (на сервере не задан)
         return {"id": settings.HQ_DEV_USER}

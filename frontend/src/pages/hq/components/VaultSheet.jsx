@@ -25,6 +25,11 @@ const ERRORS = {
   hold: 'new wallet — withdrawals not open yet',
   'Vault is offline': 'vault is offline — try again in a minute',
   wallet_changed: 'wallet changed — reopen vault',
+  expired: 'close Overwatch and open it again',
+  day_limit: 'daily limit reached — try tomorrow',
+  slow_down: 'too many tries — wait a minute',
+  no_chat: 'open the bot chat, press Start, try again',
+  treasury_changed: 'top up is off for now — nothing was sent',
 }
 
 export default function VaultSheet({ address, initial, startMode = null, onClose }) {
@@ -67,8 +72,8 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
       await sendToTreasury(v.treasury, nano, v.payload)
       go(null)
       setMsg({ ok: true, text: 'signed — lands on balance in a few seconds' })
-    } catch {
-      setMsg({ ok: false, text: 'cancelled in wallet' })
+    } catch (e) {
+      setMsg({ ok: false, text: ERRORS[e?.code] || 'cancelled in wallet' })
     } finally { setBusy(false) }
   }
 
@@ -77,9 +82,11 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     setBusy(true); setMsg(null)
     try {
       // тот же номер, пока та же сумма: нажал ещё раз после обрыва связи — второго вывода не будет
-      setV(await vaultWithdraw(nano, target, requestId(rid, nano)))
+      const next = await vaultWithdraw(nano, target, requestId(rid, nano))
+      setV(next)
       go(null)
-      setMsg({ ok: true, text: 'withdrawal queued — on its way to your wallet' })
+      const ask = next.history?.some(h => h.kind === 'withdraw' && h.status === 'confirm')
+      setMsg({ ok: true, text: ask ? 'one more tap — press Yes in the bot chat' : 'withdrawal queued — on its way to your wallet' })
     } catch (e) {
       setMsg({ ok: false, text: ERRORS[e.code] || 'error — try again' })
     } finally { setBusy(false) }

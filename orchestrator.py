@@ -23,7 +23,7 @@ from fetchers import GetGemsClient
 from filters import backdrop_floors, cheapest_peers, model_floors
 from lotcodec import copy_text, deserialize_listing, pack_copy
 from models import NFTListing
-from strike.fair import PEERS_KEY
+from strike.prices import PEERS_KEY
 from config.settings import settings
 import logging
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env

@@ -25,9 +25,10 @@ from contextlib import suppress
 from decimal import Decimal
 
 from strike.book import Book, Strike, norm
-from strike.fair import MAX_OVER, PEERS_KEY, WANTED_KEY, Fair
-from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Market
+from strike.fair import MAX_OVER, Fair
+from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Fill, Market
 from strike.offer import Offer
+from strike.prices import FAIR_KEY, WANTED_KEY, unseal
 from models.money import NANO
 from vault.ledger import Ledger, NotEnough
 
@@ -96,7 +97,7 @@ class Engine:
         cands = self.book.match(o, floors)
         if not cands:
             return None
-        similar = self.fair.similar(o, self.floors.get(col))
+        similar = self.fair.similar(o)
         if similar is None or o.price_nano > similar * MAX_OVER:
             await self._pricey(cands[0], o, similar)
             return "pricey"
@@ -128,13 +129,13 @@ class Engine:
             return
         self._told[s.id] = time.time()
         await self.tell(s.uid, f"⚡ BOT BUY · SKIPPED\n{o.gift} for {o.price_nano / NANO:,.2f}\n"
-                               f"Similar gifts start at {similar / NANO:,.2f}. Bot Buy never pays more than {MAX_OVER}× that.")
+                               f"Similar gifts go for about {similar / NANO:,.2f}. Bot Buy never pays more than {MAX_OVER}× that.")
 
     async def _fire(self, s: Strike, o: Offer, m: Market, entry: int) -> str:
         fired = time.time()
         shot = self.led.shot(strike_id=s.id, uid=s.uid, market=o.market, lot_id=o.lot_id, gift=o.gift,
                              price=o.price_nano, listed_at=o.listed_at or None, seen_at=o.seen_at, fired_at=fired)
-        fill = await m.buy(o.lot_id, o.price)
+        fill = await m.buy(o.lot_id, o.price) if await self._honest(m, o) else Fill(False, "error: not the lot we were told about")
         if fill.unsure:
             self._open.add(o.lot_id)             # запись остаётся pending: деньги и место в qty заняты
             log.warning("strike #%s %s %s — исход неизвестен (%s), проверю", s.id, o.gift, o.price, fill.reason)
@@ -147,6 +148,7 @@ class Engine:
                 await self.alarm(f"nofunds:{o.market}", f"касса {o.market} пуста — Autobuy не купил {o.gift} за {o.price}")
             return fill.reason
         self.led.settle_buy(entry, True, gift_id=fill.gift_id, spent=fill.spent)
+        self.led.spend_away(m.desk or o.market, s.uid, o.price_nano + m.delivery_fee)
         self.led.shot_done(shot, "bought")
         s.bought += 1
         self.book.put(s)
@@ -155,7 +157,27 @@ class Engine:
         left = f" · {s.left} left" if s.left else " · done"
         await self._deliver(m, entry, s.uid, fill.gift_id, gift=o.gift, price=o.price_nano, fee=m.delivery_fee,
                             left=left, about=f"{o.model or ''} · {o.backdrop or ''}\n")
+        await self._was_right(m, o)
         return "bought"
+
+    async def _honest(self, m: Market, o: Offer) -> bool:
+        """Тот ли это лот, что обещала лента: спрашиваем у самой площадки до оплаты (где это не стоит скорости)."""
+        try:
+            return await m.honest(o)
+        except Exception as e:
+            log.warning("%s: лот не проверился: %s", o.gift, type(e).__name__)
+            return False
+
+    async def _was_right(self, m: Market, o: Offer) -> None:
+        """Portals проверяем после покупки: до неё — потеряли бы лот. Купили не то — лента врёт, стоп всему."""
+        try:
+            right = await m.was_right(o)
+        except Exception as e:
+            log.info("%s: покупка не сверилась: %s", o.gift, type(e).__name__)
+            return
+        if right is False:
+            self.led.set_state("halt", "1")
+            await self.alarm(f"wrong:{o.lot_id}", f"СТОП: вместо {o.gift} куплен другой лот {o.lot_id}. Bot Buy и выводы остановлены.", 0)
 
     async def _deliver(self, m: Market, entry: int, uid: int, gift_id: str, *, gift: str, price: int, fee: int,
                        left: str = "", about: str = "", waited: str = "") -> None:
@@ -195,6 +217,8 @@ class Engine:
                 if not ok and time.time() - e["created"] < m.give_up:
                     continue                           # ещё может появиться — деньги пока отложены
                 self.led.settle_buy(e["id"], ok, gift_id=lot, reason="" if ok else "not bought")
+                if ok:
+                    self.led.spend_away(m.desk or x["market"], e["uid"], x["price"] + x["fee"])
                 shot = self.led.open_shot(x["strike"], lot)
                 if shot:
                     self.led.shot_done(shot, "bought" if ok else "error", "" if ok else "no answer")
@@ -209,7 +233,10 @@ class Engine:
 
     # ── касса площадки ──
     def need(self, market: str) -> int:
-        """Сколько должно лежать на кассе площадки под включённые Strike: по каждому человеку —
+        return sum(self.shares(market).values())
+
+    def shares(self, market: str) -> dict[int, int]:
+        """Чьих денег сколько должно лежать на кассе площадки под включённые Strike: по каждому человеку —
         сумма (цена+доставка)×сколько осталось купить, но не больше его баланса. Касса на две площадки
         (GetGems и MRKT) считает Strike один раз, даже если в нём выбраны обе.
 
@@ -227,10 +254,10 @@ class Engine:
                     per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
             got = {uid: min(v, left[uid]) for uid, v in per_user.items()}
             if name == market:
-                return sum(got.values())
+                return got
             for uid, v in got.items():
                 left[uid] -= v
-        return 0
+        return {}
 
     def floor_now(self, col: str) -> int | None:
         """Флор для правила «ниже флора»: меньшее из Redis-флора и самых дешёвых свежих лотов ленты."""
@@ -263,7 +290,12 @@ class Engine:
         cols = sorted({s.collection for s in self.book.all()})
         await redis.set(WANTED_KEY, json.dumps(cols), ex=PRICES_EVERY * 4)       # warm.py держит их свежими
         for col in cols:
-            self.fair.put(col, await redis.hgetall(PEERS_KEY.format(col)) or {})
+            raw = await redis.get(FAIR_KEY.format(col))
+            if raw:
+                try:
+                    self.fair.put(unseal(raw))
+                except ValueError as e:                  # подменили в Redis — остаёмся с прежними, пока не устареют
+                    log.warning("цены %s: %s", col, e)
 
     async def keepwarm_loop(self) -> None:
         while True:

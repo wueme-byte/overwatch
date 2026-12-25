@@ -41,6 +41,12 @@ class Market:
     give_up: int = 120        # с — столько площадка не показывает покупку → её точно не было, деньги назад
     keep: int = 0             # нано-GRAM: столько всегда должно лежать на кассе сверх денег под покупки
 
+    async def honest(self, o) -> bool:                        # до оплаты: лот тот самый (модель, фон, имя)
+        return True
+
+    async def was_right(self, o) -> bool | None:              # после покупки: False — купили не то, None — не узнали
+        return None
+
     async def buy(self, lot_id: str, price: str) -> Fill: ...
     async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)
     async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery: ...

@@ -44,8 +44,18 @@ class Mrkt(GetGems):
         self._asked: dict[str, float] = {}           # подарок → когда оплатили вывод
 
     # ── покупка ──
+    async def honest(self, o) -> bool:
+        """Лента пришла через Redis: имя, модель и фон спрашиваем у GetGems сами. Объявление заодно пригодится buy."""
+        item = await api.nft(o.lot_id)
+        a = {x.get("traitType"): x.get("value") for x in item.get("attributes") or []}
+        self.quote(o.lot_id, item.get("sale") or {})
+        return (item.get("name") or o.gift, a.get("Model"), a.get("Backdrop")) == (o.gift, o.model, o.backdrop)
+
     def sells(self, sale: dict) -> bool:
         return api.is_mrkt_sale(sale)
+
+    async def _known(self, lot_id: str, sale: dict) -> None:
+        """Контракт создаётся самой покупкой — его сверяет relayer.purchase."""
 
     async def _prepare(self, tx: dict, lot_id: str, sale: dict) -> tuple:
         return relayer.purchase(tx, lot_id, sale)

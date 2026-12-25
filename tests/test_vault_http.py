@@ -9,6 +9,8 @@ import time
 from urllib.parse import urlencode
 
 import pytest
+
+import tgauth
 from aiohttp.test_utils import TestClient, TestServer
 from nacl.signing import SigningKey
 from pytoniq_core import Address, begin_cell
@@ -31,11 +33,21 @@ def sync(fn):
     return wrapper
 
 
-def signed(uid, token=BOT):
-    f = {"auth_date": str(int(time.time())), "user": json.dumps({"id": uid})}
+TELEGRAM = SigningKey(b"T" * 32)            # «ключ Telegram» для тестов
+
+
+@pytest.fixture(autouse=True)
+def telegram_key(monkeypatch):
+    monkeypatch.setattr(tgauth, "TELEGRAM_KEY", bytes(TELEGRAM.verify_key).hex())
+
+
+def signed(uid, token=BOT, age=0, key=TELEGRAM):
+    f = {"auth_date": str(int(time.time()) - age), "user": json.dumps({"id": uid})}
+    text = "\n".join([f"{token.split(':')[0]}:WebAppData", *(f"{k}={v}" for k, v in sorted(f.items()))])
+    f["signature"] = base64.urlsafe_b64encode(key.sign(text.encode()).signature).decode().rstrip("=")
     check = "\n".join(f"{k}={v}" for k, v in sorted(f.items()))
-    key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
-    return urlencode({**f, "hash": hmac.new(key, check.encode(), hashlib.sha256).hexdigest()})
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    return urlencode({**f, "hash": hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()})
 
 
 class Wallet:
@@ -56,34 +68,53 @@ class Wallet:
         return {"proof": proof, "public_key": self.pub.hex(), "state_init": base64.b64encode(self.state.to_boc()).decode()}
 
 
+KEY = b"k" * 32
+
+
 class FakeChain:
     address = "UQtreasury"
 
 
 class Client:
-    def __init__(self, http, said):
-        self.http, self.said = http, said
+    def __init__(self, http, said, led=None, asked=None):
+        self.http, self.said, self.led, self.asked = http, said, led, asked
 
-    async def __call__(self, path, uid=1, **body):
-        r = await self.http.post(path, json={"init_data": signed(uid), **body}, headers=H)
+    async def __call__(self, path, uid=1, age=0, **body):
+        r = await self.http.post(path, json={"init_data": signed(uid, age=age), **body}, headers=H)
         return r.status, await r.json()
 
     async def connect(self, w, uid=1):
         _, p = await self("/proof", uid)
         return await self("/wallet", uid, address=w.address, proof=w.answer(p["payload"]))
 
+    async def own(self, w, uid=1):
+        """Кошелёк, которым человек пользуется давно: пауза прошла."""
+        await self.connect(w, uid)
+        self.led.db.execute("UPDATE accounts SET hold_until=NULL, safe_wallet=wallet WHERE uid=?", (uid,))
+        self.said.clear()
+        self.asked.clear()
+
+    async def tap(self, what, number, uid=1, yes=True, secret="b0t"):
+        r = await self.http.post("/confirm", json={"what": what, "id": number, "uid": uid, "yes": yes}, headers={"X-Bot-Secret": secret})
+        return r.status, await r.json()
+
 
 def with_cashier(fn):
     async def wrapper(tmp_path):
         led = Ledger(str(tmp_path / "v.db"))
-        c = Cashier(led, FakeChain(), bot_token=BOT, secret="s3", users=frozenset({1, 2}))
-        said = []
+        c = Cashier(led, FakeChain(), bot_token=BOT, secret="s3", users=frozenset({1, 2}), bot_secret="b0t")
+        said, asked = [], []
 
         async def tell(chat, text):
             said.append((chat, text))
-        c.tell = tell
+            return True
+
+        async def ask(chat, text, what, number):
+            asked.append((chat, what, number))
+            return True
+        c.tell, c.ask = tell, ask
         async with TestClient(TestServer(build_app(c))) as http:
-            await fn(led, c, Client(http, said))
+            await fn(led, c, Client(http, said, led, asked))
     wrapper.__name__ = fn.__name__
     return wrapper
 
@@ -108,15 +139,20 @@ async def test_person_comes_from_signature_only(led, c, call):
 
 @sync
 @with_cashier
-async def test_first_wallet_needs_proof_and_withdraws_at_once(led, c, call):
+async def test_first_wallet_needs_proof_and_waits_a_day(led, c, call):
     w = Wallet(1)
     assert await call("/withdraw", amount=NANO) == (400, {"error": "no_wallet"})
     assert await call("/wallet", address=w.address) == (409, {"error": "proof"})
-    assert (await call.connect(w))[0] == 200 and call.said == []
+    status, v = await call.connect(w)                                          # атака аудита 26.12: подложенный первый кошелёк
+    assert status == 200 and v["hold_until"] > time.time() + 23 * 3600
+    assert len(call.said) == 1 and "is connected" in call.said[0][1]           # человек об этом узнал
+    put(led, 1, 1)
+    assert await call("/withdraw", amount=NANO // 2, to=w.address) == (409, {"error": "hold"})
+    led.db.execute("UPDATE accounts SET hold_until=?", (time.time() - 1,))
     assert await call("/withdraw", amount=NANO) == (400, {"error": "not_enough"})
     put(led, 1, 3)
     status, v = await call("/withdraw", amount=NANO, to=w.address)
-    assert status == 200 and v["balance"] == 2 * NANO - WITHDRAW_FEE and v["hold_until"] is None
+    assert status == 200 and v["balance"] == 3 * NANO - WITHDRAW_FEE and v["hold_until"] is None
     assert (await call("/wallet", address=w.address))[0] == 200                # тот же кошелёк — подпись не нужна
 
 
@@ -124,7 +160,7 @@ async def test_first_wallet_needs_proof_and_withdraws_at_once(led, c, call):
 @with_cashier
 async def test_changed_wallet_waits_and_person_is_told(led, c, call):
     old, new = Wallet(1), Wallet(2)
-    await call.connect(old)
+    await call.own(old)
     put(led, 1, 5)
     status, v = await call.connect(new)
     assert status == 200 and v["wallet"] == new.address and v["hold_until"] > time.time() + 23 * 3600
@@ -151,7 +187,7 @@ async def test_hold_ends_by_itself(led, c, call):
 @sync
 @with_cashier
 async def test_same_request_twice_is_one_withdrawal(led, c, call):
-    await call.connect(Wallet(1))
+    await call.own(Wallet(1))
     put(led, 1, 5)
     a = await call("/withdraw", amount=NANO, rid="r1")
     b = await call("/withdraw", amount=NANO, rid="r1")
@@ -163,7 +199,7 @@ async def test_same_request_twice_is_one_withdrawal(led, c, call):
 @sync
 @with_cashier
 async def test_withdraw_limits_and_bad_input(led, c, call):
-    await call.connect(Wallet(1))
+    await call.own(Wallet(1))
     put(led, 1, 100)
     assert (await call("/withdraw", amount=1))[1] == {"error": "amount"}
     assert (await call("/withdraw", amount=51 * NANO))[1] == {"error": "amount"}
@@ -197,10 +233,120 @@ async def test_strike_rules(led, c, call):
     again = await call("/strike/add", **s, rid="r9")                               # повтор — та же заявка, даже на пределе
     assert again[0] == 200 and again[1]["id"] == v["id"] and len(again[1]["strikes"]) == 11
     assert (await call("/strike/add", **s))[1] == {"error": "limit"}
+    first = again[1]["strikes"][0]["id"]
+    assert (await call("/strike/active", id=first, active=True))[1] == {"error": "limit"}   # и включением старых предел не обойти
+    assert len(led.strikes(1, active_only=True)) == 10
+
+
+# ── аудит 26.12.2026: каждая атака, которая тогда проходила ──
+@sync
+@with_cashier
+async def test_bot_token_alone_does_not_open_vault(led, c, call):
+    """Токен бота есть у всех наших процессов: подпись им верна, но Telegram этого не подписывал."""
+    forged = signed(1, key=SigningKey(b"E" * 32))
+    no_sign = signed(1, key=SigningKey(b"E" * 32)).replace("signature=", "sig=")
+    for bad in (forged, no_sign):
+        assert (await call.http.post("/account", json={"init_data": bad}, headers=H)).status == 401
+
+
+@sync
+@with_cashier
+async def test_old_sign_in_only_looks(led, c, call):
+    """Подпись входа, украденная час назад: смотреть можно, трогать деньги — нет."""
+    w = Wallet(1)
+    await call.own(w)
+    put(led, 1, 5)
+    old = 2 * 3600
+    assert (await call("/account", age=old))[0] == 200 and (await call("/strikes", age=old))[0] == 200
+    assert (await call("/withdraw", age=old, amount=NANO, to=w.address))[1] == {"error": "expired"}
+    assert (await call("/wallet", age=old, address=Wallet(2).address, proof=None))[1] == {"error": "expired"}
+    assert (await call("/wallet", age=old, address=w.address))[0] == 200        # свой прежний кошелёк — просто показать баланс
+    assert (await call("/strike/active", age=old, id=1, active=True))[1] == {"error": "expired"}
+    assert led.balance(1) == 5 * NANO
+
+
+@sync
+@with_cashier
+async def test_big_withdraw_waits_for_the_button(led, c, call):
+    w = Wallet(1)
+    await call.own(w)
+    put(led, 1, 200)
+    for _ in range(2):
+        assert (await call("/withdraw", amount=30 * NANO, to=w.address, rid="big"))[0] == 200
+    assert len(call.asked) == 1 and led.next_withdraw() is None                 # не отправляем и второй раз не спрашиваем
+    _, what, n = call.asked[0]
+    assert (await call.tap(what, n, secret="s3"))[0] == 403                     # api со своим секретом «да» не скажет
+    assert (await call.tap(what, n, uid=2))[1] == {"ok": False}
+    assert (await call.tap(what, n))[1] == {"ok": True} and led.next_withdraw()["id"] == n
+    assert (await call.tap(what, n, yes=False))[1] == {"ok": False}             # уже решено
+    await call("/withdraw", amount=NANO, to=w.address, rid="tail")              # мелкими частями кнопку не обойти
+    _, what, n = call.asked[1]
+    assert (await call.tap(what, n, yes=False))[1] == {"ok": True}
+    assert led.balance(1) == 170 * NANO - WITHDRAW_FEE
+
+
+@sync
+@with_cashier
+async def test_unanswered_withdraw_returns(led, c, call):
+    w = Wallet(1)
+    await call.own(w)
+    put(led, 1, 40)
+    await call("/withdraw", amount=30 * NANO, to=w.address)
+    led.db.execute("UPDATE entries SET created=created-1000 WHERE kind='withdraw'")
+    assert (await call.tap("w", call.asked[0][2]))[1] == {"ok": False}
+    led.drop_unconfirmed()
+    assert led.balance(1) == 40 * NANO
+
+    async def silent(*a):
+        return False
+    c.ask = silent                                                              # бот не может написать человеку
+    assert (await call("/withdraw", amount=30 * NANO, to=w.address, rid="z"))[1] == {"error": "no_chat"}
+    assert led.balance(1) == 40 * NANO
+
+
+@sync
+@with_cashier
+async def test_day_limit(led, c, call):
+    w = Wallet(1)
+    await call.own(w)
+    put(led, 1, 1000)
+    got = [(await call("/withdraw", amount=49 * NANO, to=w.address, rid=f"r{i}"))[0] for i in range(10)]
+    assert got.count(200) == 2 and led.balance(1) > 900 * NANO
+
+
+@sync
+@with_cashier
+async def test_too_many_money_requests(led, c, call):
+    await call.own(Wallet(1))
+    got = [(await call("/withdraw", amount=1))[0] for _ in range(25)]
+    assert got[:20] == [400] * 20 and got[20:] == [429] * 5 and (await call("/account"))[0] == 200
+
+
+@sync
+@with_cashier
+async def test_big_strike_waits_for_the_button(led, c, call):
+    class Eng:
+        def reload(self): ...
+    c.engine, c.markets = Eng(), {"portals": type("M", (), {"delivery_fee": 5})()}
+    s = {"collection": "Hoarse Horses", "max_price": 20 * NANO}
+    a = (await call("/strike/add", **s, rid="a"))[1]["id"]
+    assert len(led.strikes(1, active_only=True)) == 1 and "is on" in call.said[-1][1]        # о каждой новой заявке — сообщение
+    b = (await call("/strike/add", **s, rid="b"))[1]["id"]                       # вместе уже больше предела
+    assert [x["id"] for x in led.strikes(1, active_only=True)] == [a] and call.asked == [(1, "s", b)]
+    await call("/strike/active", id=b, active=False)
+    await call("/strike/active", id=b, active=True)                             # выключить и включить — не обход
+    assert len(led.strikes(1, active_only=True)) == 1
+    assert (await call.tap("s", b, uid=2))[1] == {"ok": False} and (await call.tap("s", b))[1] == {"ok": True}
+    assert len(led.strikes(1, active_only=True)) == 2
+
+
+def test_proof_works_once():
+    w, used = Wallet(1), {}
+    good = w.answer(walletproof.payload(KEY, 1))
+    assert walletproof.check(KEY, 1, w.address, good, used) and not walletproof.check(KEY, 1, w.address, good, used)
 
 
 # ── подпись кошелька ──
-KEY = b"k" * 32
 
 
 @pytest.mark.parametrize("at", walletproof.KEY_AT)
@@ -210,14 +356,14 @@ def test_proof_of_every_wallet_kind(at):
 
 
 def test_proof_forgeries():
-    me, other = Wallet(1), Wallet(2)
+    me, other, late = Wallet(1), Wallet(2), f"{int(time.time()) - 5}.aa"
     good = me.answer(walletproof.payload(KEY, 1))
     ok = functools.partial(walletproof.check, KEY)
     assert not ok(2, me.address, good)                                         # подписано для другого человека
     assert not ok(1, other.address, good)                                      # для другого адреса
     assert not ok(1, me.address, {**good, "public_key": other.pub.hex()})      # чужой ключ
     assert not ok(1, me.address, me.answer(walletproof.payload(KEY, 1), "evil.com"))
-    assert not ok(1, me.address, me.answer(f"{int(time.time()) - 5}.{walletproof._mark(KEY, 1, int(time.time()) - 5)}"))
+    assert not ok(1, me.address, me.answer(f"{late}.{walletproof._mark(KEY, 1, late)}"))
     assert not ok(1, me.address, {**good, "proof": {**good["proof"], "timestamp": 1}})
     for junk in (None, {}, "x", {**good, "state_init": "!!"}, {**good, "public_key": "zz"}):
         assert not ok(1, me.address, junk)

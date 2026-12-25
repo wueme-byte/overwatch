@@ -4,8 +4,15 @@ import pytest
 import giftnames
 import justnow
 import sales_past
+from config.settings import settings
 from kept import Kept
 from models import NFTListing, Marketplace
+
+
+@pytest.fixture(autouse=True)
+def shared_secret(monkeypatch):
+    """Лоты и цены для Autobuy подписаны (strike/prices.py)."""
+    monkeypatch.setattr(settings, "VAULT_SECRET", "s3")
 
 
 @pytest.fixture

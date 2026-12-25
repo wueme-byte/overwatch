@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from 'react'
 import { TonConnect, isTelegramUrl, isWalletInfoRemote, toUserFriendlyAddress } from '@tonconnect/sdk'
 
+export const TREASURY = 'UQAfj2KY7X38d6JZ0pFD4Wz9Knke8ofQApbHK80_Oi_dc3Gx'      // казна Vault
 const MANIFEST = 'https://overwatchgifts.help/tonconnect-manifest.json'
 
 // Порядок в окне: сначала эти (Telegram Wallet — первым), остальные — под «More wallets»
@@ -127,6 +128,8 @@ async function openConnected() {
 // Пополнить Vault: перевод nano GRAM на казну с личным кодом в комментарии (payload с сервера).
 // Возвращается, когда человек подтвердил в кошельке; отказ — ошибка.
 export function sendToTreasury(treasury, nano, payload) {
+  // адрес казны вшит в приложение: взломанный сервер не подставит свой (аудит, 26.12.2026)
+  if (treasury !== TREASURY) return Promise.reject(Object.assign(new Error('treasury'), { code: 'treasury_changed' }))
   sending = true
   return ton().sendTransaction({
     validUntil: Math.floor(Date.now() / 1000) + 300,

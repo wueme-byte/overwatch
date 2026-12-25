@@ -17,12 +17,13 @@ import time
 import aiohttp
 from aiohttp import web
 
-from vault.chain import Chain, comment_payload, friendly, VALID_FOR
+from vault.chain import Chain, comment_payload, friendly, same_address, VALID_FOR
 from vault.http import build_app
 from models.money import NANO
 from vault.ledger import Ledger
 from config.settings import settings
 from strike.offer import CHANNEL, Offer
+from strike.prices import unseal
 from logsetup import rarely
 
 log = logging.getLogger("vault.cashier")
@@ -40,17 +41,26 @@ FUND_MIN = NANO // 2                    # довоз на кассу площа�
 FUND_PAD = NANO                         # +1 GRAM сверху: следующий выстрел не ждёт довоза
 FAILS_ALARM = 3                         # сбоев подряд, после которых пишем владельцу
 WALLET_HOLD = int(float(os.getenv("VAULT_WALLET_HOLD_H", "24")) * 3600)   # пауза вывода после смены кошелька
+DAY_LIMIT = int(float(os.getenv("VAULT_DAY_LIMIT", "100")) * NANO)          # столько за сутки может вывести один человек…
+HOUSE_DAY_LIMIT = int(float(os.getenv("VAULT_HOUSE_DAY_LIMIT", "300")) * NANO)   # …и все вместе; больше — «да» владельца
+CONFIRM_FROM = int(float(os.getenv("VAULT_CONFIRM_FROM", "25")) * NANO)     # вывод и заявка от этой суммы ждут кнопку в чате с ботом
+HOT_MAX = int(float(os.getenv("VAULT_HOT_MAX", "200")) * NANO)              # больше держать на сервере незачем — напомним владельцу
+SLACK = NANO // 2                       # комиссии сети: на столько казна может отстать от долга людям
+OFFER_MAX_AGE = 60                      # с — предложение из ленты старше не берём (повтор старого сообщения)
 DUST = NANO // 20                       # 0.05 GRAM: мельче и без кода — пыль
 TRANSIT_S = 600                         # с — довоз «в пути», пока площадка не зачислит (для сверки)
 
 
 class Cashier:
     withdraw_fee, min_withdraw, max_withdraw = WITHDRAW_FEE, MIN_WITHDRAW, MAX_WITHDRAW
+    day_limit, confirm_from = DAY_LIMIT, CONFIRM_FROM
 
     def __init__(self, ledger: Ledger, chain: Chain, *, bot_token: str = "", owner: int = 0, secret: str = "",
-                 markets: dict | None = None, users: frozenset = frozenset(), dev_user: int = 0):
+                 markets: dict | None = None, users: frozenset = frozenset(), dev_user: int = 0, bot_secret: str = ""):
         self.led, self.chain = ledger, chain
         self.bot_token, self.owner, self.secret = bot_token, owner, secret
+        self.bot_secret = bot_secret              # им представляется бот, передавая нажатие кнопки (vault/http.py)
+        self.used_proofs: dict[str, float] = {}   # подписи кошельков, которые уже пригодились
         self.users, self.dev_user = users, dev_user        # кому открыт Vault; dev_user — локально без Telegram
         self.proof_key = secrets.token_bytes(32)  # отметка на подтверждениях кошелька (walletproof)
         self._said: dict[str, float] = {}         # о чём уже писали владельцу (не спамить)
@@ -62,15 +72,23 @@ class Cashier:
             self.engine = Engine(ledger, self.markets, self.tell, self.alarm, self.halted)
 
     # ── сообщения ──
-    async def tell(self, chat: int, text: str) -> None:
+    async def tell(self, chat: int, text: str, **extra) -> bool:
         if not (self.bot_token and chat):
-            return
+            return False
         try:
-            async with aiohttp.ClientSession() as s:
-                await s.post(f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
-                             json={"chat_id": chat, "text": text}, timeout=aiohttp.ClientTimeout(total=15))
+            async with aiohttp.ClientSession() as s, s.post(
+                    f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
+                    json={"chat_id": chat, "text": text, **extra}, timeout=aiohttp.ClientTimeout(total=15)) as r:
+                return r.status == 200
         except Exception as e:
-            log.warning("tell %s: %s", chat, e)
+            log.warning("tell %s: %s", chat, type(e).__name__)      # в тексте ошибки может быть адрес с токеном
+            return False
+
+    async def ask(self, chat: int, text: str, what: str, number: int) -> bool:
+        """Вопрос с кнопками «да / нет»: what — w вывод, s заявка, a разрешение владельца. Ответ приносит бот (/confirm)."""
+        row = [{"text": "✅ Yes", "callback_data": f"v:{what}:1:{number}", "style": "success"},
+               {"text": "✖ Cancel", "callback_data": f"v:{what}:0:{number}", "style": "danger"}]
+        return await self.tell(chat, text, reply_markup={"inline_keyboard": [row]})
 
     async def alarm(self, key: str, text: str, every: int = 3600) -> None:
         if time.time() - self._said.get(key, 0) > every:
@@ -120,16 +138,17 @@ class Cashier:
         if f and f.get("status") == "sent":
             await self._confirm_fund(f)
             return
+        self.led.drop_unconfirmed()
         if self.halted():
             return
-        w = self.led.next_withdraw()
+        w = await self._payable()
         if not w:
             await self.fund()
             return
-        payout, to = w["meta"]["payout"], w["meta"]["to"]
-        if await self.chain.balance() < payout + RESERVE:
-            await self.alarm("low", f"в казне не хватает на вывод {payout / NANO:,.2f} GRAM — пополни казну {self.chain.address}")
+        await self.check()                       # сошлось ли всё — перед КАЖДОЙ выплатой (26.12); не узнали — не платим
+        if self.halted():
             return
+        payout, to = w["meta"]["payout"], w["meta"]["to"]
         seqno = await self.chain.seqno()
         valid_until = int(time.time()) + VALID_FOR
         # сначала запись «отправлен» (с seqno и сроком), потом отправка: если процесс упадёт
@@ -139,6 +158,45 @@ class Cashier:
             await self.chain.send(to, payout, "Overwatch Vault", seqno=seqno, valid_until=valid_until)
         except Exception as e:
             log.warning("send #%s: %s", w["id"], e)     # не дошло до сети — истечёт и вернётся само
+
+    async def _payable(self) -> dict | None:
+        """Первый вывод, который можно отправить, не залезая в чужие деньги. Чьи деньги сейчас на кассе площадки,
+        тот ждёт их возвращения, а остальные проходят вперёд (26.12: один человек мог остановить всех)."""
+        queue = self.led.waiting_withdraws()
+        if not queue:
+            return None
+        bal, home, day = await self.chain.balance(), self.led.at_home(), self.led.withdrawn(time.time() - 86400)
+        for w in queue:
+            payout, own = w["meta"]["payout"], home.get(w["uid"], 0)
+            others = sum(home.values()) - own
+            if day + payout > HOUSE_DAY_LIMIT and not w["meta"].get("approved"):
+                if not w["meta"].get("asked"):
+                    self.led.mark(w["id"], "pending", asked=True)
+                    await self.ask(self.owner, f"🏦 Vault: за сутки уже выведено {day / NANO:,.2f} GRAM. Отправить вывод "
+                                               f"#{w['id']} на {payout / NANO:,.2f}?", "a", w["id"])
+                continue
+            if bal >= payout + RESERVE and bal - payout + SLACK >= others + max(0, own - payout):
+                return w
+            if not w["meta"].get("late"):
+                self.led.mark(w["id"], "pending", late=True)
+                await self.tell(w["uid"], "Vault: your GRAM is on its way back from the market. We'll send it as soon as it's here.")
+            await self.alarm("low", f"вывод {payout / NANO:,.2f} GRAM ждёт: деньги на кассе площадки. Верни их в казну {self.chain.address}")
+        return None
+
+    async def answer(self, what: str, number: int, uid: int, ok: bool) -> bool:
+        """Нажали кнопку под вопросом (ask). False — не твоё, уже решено или поздно."""
+        if what == "w":
+            return self.led.confirm_withdraw(uid, number, ok)
+        if what == "s":
+            done = self.led.confirm_strike(uid, number, ok)
+            if done and self.engine:
+                self.engine.reload()
+            return done
+        w = next((w for w in self.led.waiting_withdraws() if w["id"] == number), None)
+        if what != "a" or uid != self.owner or not w:
+            return False
+        self.led.mark(number, "pending" if ok else "failed", approved=ok, reason="" if ok else "declined")
+        return True
 
     async def _confirm(self, w: dict) -> None:
         m = w["meta"]
@@ -173,7 +231,7 @@ class Cashier:
     def transit(self) -> int:
         """Довоз, отправленный из казны, который площадка, возможно, ещё не зачислила."""
         f = self._fund_state()
-        if not f or f.get("status") == "failed":
+        if not f or f.get("status") in ("failed", "arrived"):
             return 0
         if f.get("status") == "sent" or time.time() - f.get("done_at", 0) < TRANSIT_S:
             return int(f["amount"])
@@ -183,33 +241,69 @@ class Cashier:
         if not self.engine:
             return
         for name, m in self.desks().items():
-            need = self.engine.need(name)
-            have = await m.balance() + self.transit()
-            short = need + m.keep - have
+            shares, have = self.engine.shares(name), await m.balance() + self.transit()
+            away, missing = self._share_out(name, shares, have - m.keep)
+            short = sum(shares.values()) + m.keep - have
             if short < FUND_MIN:
                 continue
-            amount = short + (FUND_PAD if need else 0)
-            free = await self.chain.balance() - RESERVE
-            if not need:
-                # включённых Strike нет — возвращаем только запас кассы (keep) после покупки, и только
-                # из того, что сверх долга людям: их деньги должны оставаться доступны для вывода
-                free -= self.led.total()
-            if free < FUND_MIN:
+            bal, own = await self.chain.balance() - RESERVE, sum(missing.values())
+            # из казны увозим деньги тех, чьи заявки включены, и запас самого Overwatch; чужие остаются для вывода
+            spare = max(0, bal - sum(self.led.at_home().values()))
+            left = max(0, bal)
+            for u, v in missing.items():                          # записываем за людьми ровно то, что уедет
+                missing[u] = min(v, left)
+                left -= missing[u]
+            amount = sum(missing.values()) + min(max(0, short - own) + (FUND_PAD if shares else 0), spare)
+            if amount < FUND_MIN:
                 await self.alarm(f"fundlow:{name}", f"в казне нет денег довезти на кассу {name} ({short / NANO:,.2f} GRAM)", 6 * 3600)
                 continue
-            amount = min(amount, free)
+            await self.check()
+            if self.halted():
+                return
             to, memo = await m.deposit_target()
+            known = self.led.get_state(f"pin:{name}")      # меняет только владелец: vault/admin.py
+            if not known:                           # первый довоз: запоминаем адрес, дальше — только он
+                self.led.set_state(f"pin:{name}", to)
+            elif not same_address(known, to) and known != to:
+                await self.alarm(f"pin:{name}", f"СТОП довоз: {name} прислал ДРУГОЙ адрес пополнения {to}. Был {known}. "
+                                                f"Проверь на площадке; верно — python -m vault.admin pin {name} {to}", 6 * 3600)
+                continue
             seqno = await self.chain.seqno()
             valid_until = int(time.time()) + VALID_FOR
             self.led.set_state("fund", json.dumps({"market": name, "to": to, "memo": memo, "amount": amount,
                                                    "seqno": seqno, "valid_until": valid_until, "at": time.time(),
-                                                   "status": "sent"}))
-            log.info("fund %s +%.2f GRAM (need %.2f, have %.2f)", name, amount / NANO, need / NANO, have / NANO)
+                                                   "status": "sent", "before": await m.funds(), "people": missing}))
+            self.led.set_away(name, {u: away.get(u, 0) + missing.get(u, 0) for u in {*away, *missing}})
+            log.info("fund %s +%.2f GRAM (need %.2f, have %.2f)", name, amount / NANO, sum(shares.values()) / NANO, have / NANO)
             try:
                 await self.chain.send(to, amount, memo, seqno=seqno, valid_until=valid_until)
             except Exception as e:
                 log.warning("fund send: %s", e)
             return                                  # один перевод за раз
+
+    def _share_out(self, desk: str, shares: dict[int, int], cash: int) -> tuple[dict[int, int], dict[int, int]]:
+        """Кому сейчас принадлежат деньги на кассе: сначала включённым заявкам, что осталось — тем, чьё там лежало.
+        → (записано за людьми, кому сколько ещё довезти)."""
+        away = self.led.away(desk)
+        gone = max(0, sum(away.values()) - max(0, cash))                # владелец вернул деньги в казну — они снова дома
+        for u in sorted(away, key=lambda u: u in shares):
+            back = min(gone, away[u])
+            away[u] -= back
+            gone -= back
+        free = max(0, cash - sum(away.values()))                       # ничьё: запас Overwatch
+        missing = {u: v - away.get(u, 0) for u, v in shares.items() if v > away.get(u, 0)}
+        for u in list(missing):
+            take = min(free, missing[u])
+            free, got = free - take, take
+            for v in away:                                             # заявку выключили — деньги пригодятся другому
+                extra = min(max(0, away[v] - shares.get(v, 0)), missing[u] - got)
+                away[v] -= extra
+                got += extra
+            if got:
+                away[u] = away.get(u, 0) + got
+                missing[u] -= got
+        self.led.set_away(desk, away)
+        return away, {u: v for u, v in missing.items() if v > 0}
 
     async def _confirm_fund(self, f: dict) -> None:
         if await self.chain.seqno() > f["seqno"]:
@@ -217,6 +311,8 @@ class Cashier:
             log.info("fund %s done", f["market"])
         elif time.time() > f["valid_until"] + 30:
             f.update(status="failed")
+            away = self.led.away(f["market"])                          # не уехали — снова дома
+            self.led.set_away(f["market"], {u: a - (f.get("people") or {}).get(str(u), 0) for u, a in away.items()})
             log.warning("fund %s expired", f["market"])
         else:
             return
@@ -230,10 +326,17 @@ class Cashier:
     # ── сверка ──
     async def check(self) -> None:
         """Казна + кассы площадок + довоз в пути ≥ сколько должны людям. Нет — стоп всего."""
-        have = await self.chain.balance() + self.transit()
-        for m in self.desks().values():
-            have += await m.funds()
-        owe = self.led.total()
+        treasury = await self.chain.balance()
+        if treasury > HOT_MAX:
+            await self.alarm("hot", f"в казне на сервере {treasury / NANO:,.2f} GRAM. Перенеси лишнее на холодный кошелёк.", 86400)
+        have, f = treasury, self._fund_state()
+        for name, m in self.desks().items():
+            cash = await m.funds()
+            have += cash
+            if f and f.get("status") == "done" and f["market"] == name and "before" in f and cash >= f["before"] + f["amount"] - DUST:
+                self.led.set_state("fund", json.dumps({**f, "status": "arrived"}))      # дошёл — второй раз не считаем
+        have += self.transit()
+        owe = self.led.total() + self.led.unpaid()
         if have + NANO // 100 < owe:
             self.led.set_state("halt", "1")
             await self.alarm("short", f"СТОП: в казне и на кассах {have / NANO:,.2f}, должны людям {owe / NANO:,.2f} GRAM. Выводы и Autobuy остановлены.", 0)
@@ -248,7 +351,9 @@ class Cashier:
                     if msg.get("type") != "message":
                         continue
                     try:
-                        o = Offer.loads(msg["data"])
+                        o = Offer.loads(unseal(msg["data"]))       # подпись api: чужой лот в Redis не подсунуть
+                        if o.market == "getgems" or time.time() - o.seen_at > OFFER_MAX_AGE:
+                            raise ValueError("не из этой ленты или старое")
                     except Exception as e:
                         rarely(log, "лот из ленты не прочитался", e)
                         continue
@@ -268,7 +373,7 @@ class Cashier:
         return {"code": a["code"], "wallet": a["wallet"], "balance": self.led.balance(uid),
                 "history": self.led.history(uid), "totals": self.led.totals(uid), "treasury": self.chain.address,
                 "payload": comment_payload(a["code"]), "fee": WITHDRAW_FEE,
-                "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "paused": self.halted(),
+                "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "confirm_from": CONFIRM_FROM, "paused": self.halted(),
                 "hold_until": None if self.led.payout_wallet(uid) else a["hold_until"]}
 
     def strike_view(self, uid: int) -> dict:
@@ -279,9 +384,13 @@ class Cashier:
 
     async def change_wallet(self, uid: int, wallet: str) -> None:
         """Новый подтверждённый кошелёк. Был другой — вывод на паузе, и человек об этом узнаёт."""
+        first = not self.led.account(uid)["wallet"] and not self.led.account(uid)["safe_wallet"]
         until = self.led.set_wallet(uid, wallet, WALLET_HOLD)
         log.info("wallet uid=%s changed, hold=%s", uid, bool(until))
-        if until:
+        if until and first:
+            await self.tell(uid, f"🔐 Vault: wallet {wallet[:4]}…{wallet[-4:]} is connected.\nWithdrawals open in {WALLET_HOLD // 3600} h.\n"
+                                 "Wasn't you? Connect your own wallet in Overwatch and don't top up until then.")
+        elif until:
             await self.tell(uid, f"🔐 Vault: your withdrawal wallet was changed to {wallet[:4]}…{wallet[-4:]}\n"
                                  f"Withdrawals to it open in {WALLET_HOLD // 3600} h.\n"
                                  "Wasn't you? Reconnect your old wallet in Overwatch — this cancels the change.")
@@ -338,7 +447,8 @@ async def main() -> None:
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, bot_token=os.getenv("BOT_TOKEN", ""), owner=int(os.getenv("ADMIN_CHAT_ID") or 0),
-                secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER)
+                secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER,
+                bot_secret=os.getenv("VAULT_BOT_SECRET", ""))
     log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
     runner = web.AppRunner(build_app(c))
     await runner.setup()

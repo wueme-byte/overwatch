@@ -47,6 +47,7 @@ from fetchers import getgems as api
 from events import WAKE_KEY
 from models import Marketplace, NFTListing
 from strike.offer import CHANNEL, NANO, STREAM_KEY, Offer
+from strike.prices import seal
 
 log = logging.getLogger("Updates")
 
@@ -116,9 +117,9 @@ async def publish(redis, item: dict, names: dict[str, str]) -> None:
     if not name or not item.get("address") or not api.is_mrkt_sale(item.get("sale")):
         return
     a = {x.get("traitType"): x.get("value") for x in item.get("attributes") or []}
-    await redis.publish(CHANNEL, Offer(
+    await redis.publish(CHANNEL, seal(Offer(
         "mrkt", item["address"], format(Decimal(item["sale"]["fullPrice"]) / NANO, "f"), item.get("name") or name,
-        name, a.get("Model"), a.get("Backdrop"), a.get("Symbol")).dumps())
+        name, a.get("Model"), a.get("Backdrop"), a.get("Symbol")).dumps()))
 
 
 async def to_mirror(redis, item: dict, names: dict[str, str], now: float) -> None:

@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
-from number_sniper import alert_tell, alert_text, alerts, hunts
+from number_sniper import alert_tell, alert_text, alerts, bot, hunts, shelf
 from routes import number_sniper as sniper
 from routes.watches import Auth
 
@@ -40,6 +40,12 @@ async def start(body: AlertBody):
     sniper._reachable(c, body.number)
     if not hunts.alive():
         raise HTTPException(status_code=503, detail="Sniper is resting")
+    try:                                         # номер занимает только тот, кому есть что улучшать (аудит, 26.12.2026)
+        mine = (await shelf.state(uid))["gifts"]
+    except (bot.Offline, bot.BotError) as e:
+        raise HTTPException(status_code=503, detail="Telegram is not answering") from e
+    if not any(g["id"] == body.gift_id and g["ready"] for g in mine):
+        raise HTTPException(status_code=409, detail="no_gift")
     lang = body.lang if body.lang in alert_text.LANGS else "en"
     try:
         a = await asyncio.to_thread(alerts.add, uid, c, body.number, lang)

@@ -24,6 +24,9 @@ def said(ns, monkeypatch):  # noqa: F811
         return {"ok": True}
     monkeypatch.setattr(alert_tell.alert_send, "_bot", send)
     monkeypatch.setattr(alert_tell, "LOOK", (0, 0))
+    async def state(uid):
+        return {"gifts": [{"id": "1", "ready": True}]}
+    monkeypatch.setattr(shelf, "state", state)
     counter()
     hunts.sync([], None)
     return out
@@ -43,6 +46,18 @@ def test_calls_come_once_and_in_order(said):
     assert at(1005) == ([{"gift_id": "1", "slug": "ViceCream", "number": 1020}], [])
     heard = [[k for k, _ in at(n)[1]] for n in (1014, 1015, 1017, 1017, 1019, 1019, 1020, 1021)]
     assert heard == [["soon"], [], ["ready"], [], ["now"], [], ["passed"], []]
+
+
+def test_number_is_held_only_by_those_who_have_the_gift(said, monkeypatch):
+    """Атака аудита 26.12: пустые аккаунты заняли бы все номера и все места."""
+    for gifts in ([], [{"id": "1", "ready": False}], [{"id": "2", "ready": True}]):
+        async def state(uid, gifts=gifts):
+            return {"gifts": gifts}
+        monkeypatch.setattr(shelf, "state", state)
+        with pytest.raises(HTTPException) as e:
+            start(1020)
+        assert e.value.detail == "no_gift"
+    assert said == [] and alerts.mine(7) == []
 
 
 def test_a_jump_says_only_the_latest(said):

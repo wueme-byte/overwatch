@@ -25,7 +25,7 @@ export const vaultProof = () => post('/vault/proof').then(r => r.payload)
 // Кошелёк новый, а подписи нет или она устарела (code 'proof') — Vault открыт, но выводить можно
 // только на прежний кошелёк (v.wallet), пока человек не подключит новый заново
 export const vaultWallet = (address, proof) => post('/vault/wallet', { address, proof })
-  .catch(e => { if (e.code === 'proof') return vaultMe(); throw e })
+  .catch(e => { if (e.code === 'proof' || e.code === 'expired') return vaultMe(); throw e })
 // rid — номер запроса: пропала связь, человек нажал ещё раз — вывод всё равно один
 export const vaultWithdraw = (amount, to, rid) => post('/vault/withdraw', { amount, to, rid })
 

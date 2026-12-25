@@ -8,6 +8,7 @@
 import base64
 import hashlib
 import hmac
+import secrets
 import time
 
 from nacl.exceptions import BadSignatureError
@@ -20,18 +21,20 @@ TTL = 30 * 60                       # с — сколько ждём подпи�
 KEY_AT = (32, 64, 65)               # бит, с которого лежит ключ в данных кошелька: v1–v2, v3–v4, v5
 
 
-def _mark(key: bytes, uid: int, until: int) -> str:
-    return hmac.new(key, f"{uid}:{until}".encode(), hashlib.sha256).hexdigest()[:32]
+def _mark(key: bytes, uid: int, head: str) -> str:
+    return hmac.new(key, f"{uid}.{head}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
 def payload(key: bytes, uid: int) -> str:
-    until = int(time.time()) + TTL
-    return f"{until}.{_mark(key, uid, until)}"
+    """Каждый раз новая строка: срок, случайная часть и наша отметка."""
+    head = f"{int(time.time()) + TTL}.{secrets.token_hex(8)}"
+    return f"{head}.{_mark(key, uid, head)}"
 
 
 def _payload_ok(key: bytes, uid: int, text: str) -> bool:
-    until, _, mark = text.partition(".")
-    return until.isdigit() and int(until) >= time.time() and hmac.compare_digest(mark, _mark(key, uid, int(until)))
+    head, _, mark = text.rpartition(".")
+    until = head.partition(".")[0]
+    return until.isdigit() and int(until) >= time.time() and hmac.compare_digest(mark, _mark(key, uid, head))
 
 
 def _key_in_state(address: Address, state_init: str, public_key: bytes) -> bool:
@@ -55,8 +58,9 @@ def signed_digest(address: Address, proof: dict) -> bytes:
     return hashlib.sha256(b"\xff\xff" + b"ton-connect" + hashlib.sha256(message).digest()).digest()
 
 
-def check(key: bytes, uid: int, address: str, answer: dict | None) -> bool:
-    """answer — {proof, public_key, state_init} из приложения. Любая неточность — False."""
+def check(key: bytes, uid: int, address: str, answer: dict | None, used: dict[str, float] | None = None) -> bool:
+    """answer — {proof, public_key, state_init} из приложения. Любая неточность — False.
+    used — строки, которые уже пригодились: второй раз та же не подойдёт."""
     try:
         proof, public_key, addr = answer["proof"], bytes.fromhex(answer["public_key"]), Address(address)
         if proof["domain"]["value"] != DOMAIN or not _payload_ok(key, uid, proof["payload"]):
@@ -64,6 +68,13 @@ def check(key: bytes, uid: int, address: str, answer: dict | None) -> bool:
         if not _key_in_state(addr, answer["state_init"], public_key):
             return False
         VerifyKey(public_key).verify(signed_digest(addr, proof), base64.b64decode(proof["signature"]))
+        if used is not None:
+            now = time.time()
+            for old in [k for k, until in used.items() if until < now]:
+                del used[old]
+            if proof["payload"] in used:
+                return False
+            used[proof["payload"]] = now + TTL
         return True
     except (BadSignatureError, KeyError, TypeError, ValueError, AttributeError):
         return False

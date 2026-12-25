@@ -36,6 +36,11 @@ QUOTE_TTL = 20               # с — объявление, принесённо
 BOUNCE_S = 90                # с — деньги за перехваченный лот ещё летят назад (для сверки)
 
 
+# Код контрактов продажи GetGems (hex), увиденных вживую 26.12.2026. Появится новый — откажемся, а не поверим
+SALE_CODES = frozenset(base64.b64decode(x).hex() for x in ("8k0Y8Bj2bsonmo84WeXCgQ2xUkCsKnQpJf/2jWVCtJA=",
+                                                           "a5WmQYucnSNZBF0edVm41UmuDlBvJMqrWPowyPsf64Y="))
+
+
 class Unknown(Exception):
     """Перевод отправлен, но сеть не отвечает — прошёл ли он, неизвестно."""
 
@@ -133,7 +138,7 @@ class GetGems(Market):
                 return Fill(False, f"error: not a {self.name} sale")
             if int(sale["fullPrice"]) != want:
                 return Fill(False, "price_changed")
-            tx = await api.buy_tx(lot_id, sale["version"], self.chain.address)
+            tx, _ = await asyncio.gather(api.buy_tx(lot_id, sale["version"], self.chain.address), self._known(lot_id, sale))
             to, amount, body, init = await self._prepare(tx, lot_id, sale)
         except api.ApiError as e:
             return Fill(False, "price_changed" if e.code == "SALE_PRICE_CHANGED" else f"error: {e}")
@@ -152,6 +157,14 @@ class GetGems(Market):
             except Unknown as e:
                 return Fill(False, f"error: {e}", unsure=True)
         return await self._result(tx, lot_id, sale, amount)
+
+    async def _known(self, lot_id: str, sale: dict) -> None:
+        """Контракт продажи — настоящий: код из известных, внутри — наш подарок. ValueError — нет."""
+        code, holds = await self.chain.contract(sale["contractAddress"], lot_id)
+        if code not in SALE_CODES:
+            raise ValueError(f"незнакомый контракт продажи {code}")
+        if not holds:
+            raise ValueError("контракт продаёт другой подарок")
 
     async def _prepare(self, tx: dict, lot_id: str, sale: dict) -> tuple:
         """Проверенный перевод: (получатель, сумма, тело, новый контракт или None)."""

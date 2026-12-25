@@ -12,7 +12,9 @@ import { useStrikeFloors } from './useStrikeFloors'
 
 // Настройка новой заявки Bot Buy: подарок, где покупать, сколько платить, сколько работать
 const RUNS = [['1H', 1], ['24H', 24], ['7D', 168], ['∞', 0]]
-const ERRORS = { limit: 'Up to 10 orders at once', amount: 'Check the price' }
+const ERRORS = { limit: 'Up to 10 orders at once', amount: 'Check the price',
+  expired: 'Close Overwatch and open it again', slow_down: 'Too many tries, wait a minute',
+  no_chat: 'Open the bot chat, press Start and try again' }
 
 let colsCache = null
 

@@ -14,6 +14,7 @@ function left(ts, now) {
 function statusOf({ done, ended, armed }, s, now) {
   if (done) return 'DONE'
   if (ended) return 'ENDED'
+  if (s.active && s.confirm) return 'PRESS YES IN THE BOT CHAT'
   if (!armed) return 'PAUSED'
   return s.expires ? `WORKING · ${left(s.expires, now)}` : 'WORKING'
 }

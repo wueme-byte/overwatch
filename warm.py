@@ -24,7 +24,7 @@ import time
 
 import net
 from config import tuning   # «ручки» — в одном месте (п.10)
-from strike.fair import WANTED_KEY
+from strike.prices import WANTED_KEY
 log = logging.getLogger("Warm")
 
 NEW_COLLECTIONS = ["Hoarse Horses", "Resistance Dogs", "Myth Masks"]

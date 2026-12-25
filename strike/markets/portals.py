@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 import aiohttp
 
+from fetchers.portals import slug_of
 from strike.markets.base import NO_WALLET, Delivery, Fill, Market
 from models.money import NANO
 
@@ -115,6 +116,12 @@ class Portals(Market):
         if "balance" in low or "fund" in low:
             return Fill(False, "no_funds")
         return Fill(False, f"taken: {reason}" if reason else "taken")
+
+    async def was_right(self, o) -> bool | None:
+        """Номер подарка в Telegram → его id у Portals: тот ли, что мы купили."""
+        d = await self._call("GET", "/nfts/search", params={"tg_ids": slug_of(o.gift), "limit": "1"})
+        found = (d.get("results") or [{}])[0]
+        return found["id"] == o.lot_id if found.get("id") and found.get("tg_id") == slug_of(o.gift) else None
 
     async def bought(self, lot_id: str, since: float) -> bool:
         """Есть ли среди наших последних действий покупка этого лота. initiator_user_id Portals

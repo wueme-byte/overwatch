@@ -41,6 +41,7 @@ from routes import sales as sales_route
 from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from sales_gg_past import gg_past_loop
+from strike.prices import prices_loop
 from tgfeed import tgfeed_loop
 from tgsales import tgsales_loop
 from events import events_loop
@@ -111,6 +112,7 @@ async def lifespan(app: FastAPI):
     tgfeed_task = asyncio.create_task(tgfeed_loop())
     gg_past_task = asyncio.create_task(gg_past_loop(redis, catalog.collections_list))   # прошлые продажи GetGems, один раз
     tgsales_task = asyncio.create_task(tgsales_loop(redis))      # продажи маркета Telegram (tgsales.py)
+    strike_prices_task = asyncio.create_task(prices_loop(redis))      # цены для Autobuy — кассиру, с подписью
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     # Number Sniper: кто подключил бота @overwatch_sniper_bot и с какими правами
@@ -119,6 +121,7 @@ async def lifespan(app: FastAPI):
     if ns_task:
         ns_task.cancel()
     watchdog_task.cancel()
+    strike_prices_task.cancel()
     tgfeed_task.cancel()
     tgsales_task.cancel()
     gg_past_task.cancel()
@@ -139,7 +142,8 @@ async def lifespan(app: FastAPI):
     await redis.aclose()
 
 
-app = FastAPI(title="Overwatch API", lifespan=lifespan)
+# описание API наружу не показываем (аудит, 26.12.2026)
+app = FastAPI(title="Overwatch API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 app.add_middleware(

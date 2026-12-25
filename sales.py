@@ -27,6 +27,7 @@ import time
 from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from decimal import Decimal
+from statistics import median_low
 
 import markets
 from config import tuning
@@ -136,6 +137,21 @@ def last(collection: str, model: str | None = None, backdrop: str | None = None,
             f"WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?", (*args, limit)).fetchall()
     return [Sale(collection, number, Decimal(price) / 1000, MARKET_NAMES.get(market, "?"), ts, m, b, y)
             for number, price, market, ts, m, b, y in rows]
+
+
+def typical(collection: str, since: float) -> dict[str, tuple[int, float]]:
+    """Обычная цена продаж моделей («m|Zorro») и фонов («b|Black») коллекции: (сколько РАЗНЫХ подарков продано,
+    средняя по счёту цена в GRAM). Один подарок, проданный десять раз, — это одна продажа (strike/fair.py)."""
+    with closing(_connect()) as con:
+        rows = con.execute("SELECT s.number, s.price_mton, m.name, b.name FROM sales s JOIN names c ON c.id = s.collection "
+                           "LEFT JOIN names m ON m.id = s.model LEFT JOIN names b ON b.id = s.backdrop "
+                           "WHERE c.name = ? AND s.ts >= ? ORDER BY s.price_mton DESC", (collection, int(since))).fetchall()
+    seen: dict[str, dict[int, int]] = {}
+    for number, price, model, backdrop in rows:                  # от дорогих к дешёвым: остаётся самая низкая цена подарка
+        for key in (f"m|{model}" if model else "", f"b|{backdrop}" if backdrop else ""):
+            if key:
+                seen.setdefault(key, {})[number] = price
+    return {k: (len(v), median_low(v.values()) / 1000) for k, v in seen.items()}
 
 
 def past_asked(key: str) -> float:

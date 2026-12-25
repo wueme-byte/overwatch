@@ -65,6 +65,12 @@ class FakeMarket(Market):
         return ("UQportals", f"dep-{self.deposits}")
 
 
+def prices(eng, floor, sold=None, asks=None, col="Hoarse Horses", at=None):
+    """Что api знает о ценах: флор; sold — {«m|модель»: (сколько продано, обычная цена)}; asks — {ключ: [[подарок, цена]]}."""
+    eng.fair.put(json.dumps({"at": at or time.time(), "col": col.lower(), "floor": floor and str(floor),
+                             "sold": sold or {}, "peers": asks or {}}))
+
+
 @pytest.fixture
 def env(tmp_path):
     led = Ledger(str(tmp_path / "v.db"))
@@ -77,7 +83,8 @@ def env(tmp_path):
     async def alarm(*a, **k):
         said.append(("alarm", a[1] if len(a) > 1 else ""))
     eng = Engine(led, {"portals": m}, tell, alarm, lambda: False)
-    eng.floors = {"hoarse horses": 100 * NANO}      # есть с чем сравнить цену (strike/fair.py)
+    eng.floors = {"hoarse horses": 100 * NANO}
+    prices(eng, 100)                                # есть с чем сравнить цену (strike/fair.py)
     return led, m, eng, said
 
 
@@ -335,6 +342,7 @@ async def test_restart_in_the_middle_of_a_buy(env):
     async def quiet(*a, **k):
         return None
     eng = Engine(led, {"portals": m}, quiet, quiet, lambda: False)    # кассир поднялся заново
+    prices(eng, 100)
     eng.floors = {"hoarse horses": 100 * NANO}
     m.really = True
     assert await eng.on_offer(offer("9", lot="L1")) is None          # лот без итога второй раз не берём

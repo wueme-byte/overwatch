@@ -7,11 +7,15 @@ services:
     # (~90 дней). Ключи без срока — nft:hidden, nft:rarity:*, nft:floor, nft:supply,
     # hq:collections — не вытесняются никогда (аудит, шаг 3, 09.12.2026). Новый кэш
     # обязан ставить срок жизни, иначе он станет «вечным».
-    command: redis-server --maxmemory 200mb --maxmemory-policy volatile-ttl
+    # пароль — REDIS_PASSWORD в .env (26.12.2026): через Redis идут лоты для Autobuy и команды слежек
+    # тот же пароль — в REDIS_URL: redis://:ПАРОЛЬ@redis:6379. Пусто — без пароля (локально)
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "volatile-ttl", "--requirepass", "${REDIS_PASSWORD:-}"]
     restart: always
 
   api:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # ОДИН процесс — так задумано: потолок запросов к GetGems, пауза t.me, «одна работа на
     # ключ» (jobs.py) и память коллекций живут в памяти процесса. С --workers N у каждого
     # процесса был бы свой потолок, и лимит GetGems (400 / 5 мин) превышался бы в N раз.
@@ -39,6 +43,7 @@ services:
       # не его секреты: блокчейн читает только кассир (аудит, 24.12.2026)
       - TONCENTER_KEY=
       - TONAPI_KEY=
+      - VAULT_BOT_SECRET=
     depends_on:
       - redis
     restart: always
@@ -48,6 +53,8 @@ services:
   # Лимит GetGems с api общий (Redis), коллекции и маркет Telegram грузит api (apilink.py).
   watcher:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: python -m watch_main
     volumes:
       - ${DATA_DIR:-./data}:/data
@@ -55,6 +62,7 @@ services:
     environment:
       # не его секреты: Fragment и Number Sniper — у api, касса — у кассира (аудит, 24.12.2026)
       - VAULT_SECRET=
+      - VAULT_BOT_SECRET=
       - SNIPER_BOT_TOKEN=
       - TONCENTER_KEY=
       - TONAPI_KEY=
@@ -68,6 +76,8 @@ services:
 
   bot:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: python -m bot.main
     # статистика посетителей (stats.py) — data/stats.db: API пишет, бот читает для сводки
     volumes:
@@ -97,6 +107,10 @@ services:
   #   docker compose --profile vault up -d cashier
   cashier:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true          # писать может только в /vault
+    tmpfs: [/tmp]
     command: python -m vault.cashier
     profiles: ["vault"]
     # Strike: ключ кассы Portals — файл portals.key в той же папке (только здесь); предложения

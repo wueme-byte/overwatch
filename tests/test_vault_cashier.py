@@ -5,6 +5,8 @@ import json
 import time
 import pytest
 from strike.offer import Offer
+from strike.prices import seal
+from vault import admin
 from vault.cashier import Cashier, WITHDRAW_FEE
 from models.money import NANO
 from vault.ledger import Ledger
@@ -289,7 +291,8 @@ async def test_listen_survives_garbage_and_lost_redis(setup, monkeypatch):
         async def on_offer(self, o):
             got.append(o.lot_id)
     c.engine = Eng()
-    good = Offer("portals", "L1", "10", "Gift #1", "Col", "M", "B", 0).dumps()
+    good = Offer("portals", "L1", "10", "Gift #1", "Col", "M", "B")
+    late = Offer("portals", "OLD", "10", "Gift #1", "Col", seen_at=time.time() - 600)
 
     class PubSub:
         n = 0
@@ -302,7 +305,9 @@ async def test_listen_survives_garbage_and_lost_redis(setup, monkeypatch):
                 raise asyncio.CancelledError
 
         async def listen(self):
-            for m in ({"type": "subscribe"}, {"type": "message", "data": "{"}, {"type": "message", "data": good}):
+            for m in ({"type": "subscribe"}, {"type": "message", "data": "{"},
+                      {"type": "message", "data": good.dumps()}, {"type": "message", "data": seal(late.dumps())},   # без подписи; старый
+                      {"type": "message", "data": seal(good.dumps())}):
                 yield m
             await real_sleep(0)
 
@@ -315,3 +320,171 @@ async def test_listen_survives_garbage_and_lost_redis(setup, monkeypatch):
         await c.listen(Redis())
     await real_sleep(0)
     assert got == ["L1"]
+
+
+# ── аудит 26.12.2026 ──
+class Desk:
+    """Касса площадки: деньги приходят, когда их довезли."""
+    desk, keep, delivery_fee = "", 0, 0
+
+    def __init__(self):
+        self.bal, self.to = 0, ME
+
+    async def balance(self):
+        return self.bal
+
+    funds = balance
+
+    async def deposit_target(self):
+        return self.to, "memo"
+
+
+def with_desk(tmp_path):
+    led, ch, m = Ledger(str(tmp_path / "v.db")), FakeChain(), Desk()
+    c = Cashier(led, ch, owner=99, secret="s3", markets={"portals": m})
+    told = []
+
+    async def tell(chat, text, **kw):
+        told.append((chat, text))
+        return True
+
+    async def arrive():
+        """Последний перевод дошёл: из казны ушло, у кассы появилось (если вёз ей)."""
+        to, amount, _ = ch.sent[-1]
+        ch.bal -= amount
+        ch.seq += 1
+        if to == m.to:
+            m.bal += amount
+        await c.pay()
+    c.tell, c.told, c.arrive = tell, told, arrive
+    return led, ch, m, c
+
+
+def put(led, uid, grams):
+    led.credit_deposit(f"d{uid}{grams}{time.time()}", led.account(uid)["code"], int(grams * NANO), ME)
+
+
+THEM = "UQThem"
+
+
+@sync
+async def test_one_person_cannot_freeze_the_others(tmp_path):
+    """Заявка увезла деньги на кассу, человек передумал и просит вывод: ждёт он один, а не все."""
+    led, ch, m, c = with_desk(tmp_path)
+    put(led, 1, 90)
+    put(led, 2, 90)
+    ch.bal = 181 * NANO
+    sid = led.add_strike(1, "Col", 89 * NANO)
+    c.engine.reload()
+    await c.pay()
+    await c.arrive()
+    assert m.bal >= 89 * NANO
+    led.set_strike_active(1, sid, False)
+    c.engine.reload()
+    led.request_withdraw(1, 50 * NANO, WITHDRAW_FEE, ME)
+    led.request_withdraw(2, 50 * NANO, WITHDRAW_FEE, THEM)
+    n = len(ch.sent)
+    await c.pay()
+    assert len(ch.sent) == n + 1 and ch.sent[-1][0] == THEM                 # второй прошёл вперёд, деньги — его
+    assert any(chat == 1 and "on its way back" in text for chat, text in c.told)
+    await c.arrive()
+    ch.bal, m.bal = ch.bal + m.bal, 0                                       # владелец вернул деньги с кассы
+    await c.pay()                                                           # учёт это видит…
+    await c.pay()
+    assert ch.sent[-1][:2] == (ME, 50 * NANO)                               # …и первый тоже получил своё
+
+
+@sync
+async def test_fund_takes_only_the_money_of_those_who_buy(tmp_path):
+    led, ch, _m, c = with_desk(tmp_path)
+    put(led, 1, 20)
+    put(led, 2, 80)
+    ch.bal = 100 * NANO                                                     # запаса Overwatch нет
+    led.add_strike(1, "Col", 20 * NANO)
+    c.engine.reload()
+    await c.pay()
+    assert ch.sent[-1][1] <= 20 * NANO and led.away("portals") == {1: ch.sent[-1][1]}
+    await c.arrive()
+    assert sum(led.at_home().values()) <= ch.bal                                          # 80 второго на месте
+    led.spend_away("portals", 1, 20 * NANO)
+    assert led.away("portals") == {}
+
+
+@sync
+async def test_check_runs_before_every_payout(setup):
+    """Индексатор солгал о пополнении — вывод не уходит, всё стоит."""
+    led, ch, c = setup
+    put(led, 2, 100)
+    led.set_state("lt", "1")
+    ch.txs = [dep(led.account(1)["code"], 40 * NANO, 5)]                    # в казне ровно 100 чужих
+    await c.scan()
+    led.request_withdraw(1, 39 * NANO, WITHDRAW_FEE, ME)
+    await c.pay()
+    assert ch.sent == []                                                    # на это ушли бы деньги второго
+    put(led, 3, 2)
+    led.request_withdraw(3, NANO, WITHDRAW_FEE, ME)
+    ch.bal = 1418 * NANO // 10                                              # чужое цело, но в сумме не сходится
+    await c.pay()
+    assert ch.sent == [] and c.halted()
+
+
+@sync
+async def test_money_waiting_in_the_queue_is_not_spent_on_others(tmp_path):
+    """Двое попросили вывод, деньги первого на кассе: за счёт второго первый не уйдёт."""
+    led, ch, _m, c = with_desk(tmp_path)
+    put(led, 1, 50)
+    put(led, 2, 50)
+    ch.bal = 51 * NANO
+    led.set_away("portals", {1: 50 * NANO})
+    c.engine.shares = lambda name: {}
+    led.request_withdraw(1, 40 * NANO, WITHDRAW_FEE, ME)
+    led.request_withdraw(2, 49 * NANO, WITHDRAW_FEE, THEM)
+
+    async def fine():
+        pass
+    c.check = fine                                                          # здесь важна только очередь
+    await c.pay()
+    assert [to for to, _, _ in ch.sent] == [THEM]
+
+
+@sync
+async def test_house_day_limit_asks_the_owner(tmp_path, monkeypatch):
+    led, ch, _m, c = with_desk(tmp_path)
+    monkeypatch.setattr("vault.cashier.HOUSE_DAY_LIMIT", 60 * NANO)
+    asked = []
+
+    async def ask(chat, text, what, number):
+        asked.append((chat, what, number))
+        return True
+    c.ask, ch.bal = ask, 201 * NANO
+    for uid in (1, 2):
+        put(led, uid, 100)
+        led.request_withdraw(uid, 40 * NANO, WITHDRAW_FEE, ME)
+    await c.pay()
+    await c.arrive()
+    await c.pay()
+    await c.pay()
+    assert len(ch.sent) == 1 and len(asked) == 1 and asked[0][:2] == (99, "a")
+    assert not await c.answer("a", asked[0][2], 1, True)                     # не владелец
+    assert await c.answer("a", asked[0][2], 99, True)
+    await c.pay()
+    assert len(ch.sent) == 2
+
+
+@sync
+async def test_changed_desk_address_stops_funding(tmp_path):
+    led, ch, m, c = with_desk(tmp_path)
+    put(led, 1, 90)
+    ch.bal = 200 * NANO
+    led.set_state("pin:portals", ME)
+    m.to = "UQattacker"
+    led.add_strike(1, "Col", 80 * NANO)
+    c.engine.reload()
+    await c.pay()
+    assert ch.sent == [] and any("ДРУГОЙ адрес" in t for _, t in c.told)
+
+
+def test_owner_commands(tmp_path):
+    led = Ledger(str(tmp_path / "v.db"))
+    assert "СТОИТ" in admin.run(led, "halt") and "работает" in admin.run(led, "go")
+    assert ME in admin.run(led, "pin", "portals", ME) and "docker" in admin.run(led, "чушь")
