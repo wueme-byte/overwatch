@@ -117,7 +117,7 @@ export default function WatchSheet({ collection, models, backdrops, cheapest, wa
                 <div style={{ padding: '0 14px 12px 44px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                   <label className="eq-select" style={{ width: 100, height: 36, boxSizing: 'border-box' }}>
                     <input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={tx.price[0]} />
-                    <span>TON</span>
+                    <span>GRAM</span>
                   </label>
                   {quick.map(([t, k]) => (
                     <button key={t} onClick={() => setPrice(fmt(cheapest * k))} className="eq-chip">{t}</button>

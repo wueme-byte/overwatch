@@ -30,7 +30,7 @@ export default function GiftList({ slices, gifts, colors, total, regular, select
             </span>
             <small>{numbers(byKey.get(s.key))}</small>
           </span>
-          <span className="hqg-v"><b>{(s.value / total * 100).toFixed(1)}%</b><small>{fmtTon(s.value)} TON</small></span>
+          <span className="hqg-v"><b>{(s.value / total * 100).toFixed(1)}%</b><small>{fmtTon(s.value)} GRAM</small></span>
           <span className="hqg-v c"><b>{(s.count / all * 100).toFixed(1)}%</b><small>×{s.count}</small></span>
         </button>
       ))}

@@ -21,8 +21,8 @@ function rarityText(p) {
 }
 
 function priceText(w) {
-  if (w.mode === 'price') return `≤ ${fmt(w.price)} TON`
-  return w.mode === 'cheaper' && w.price ? `under ${fmt(w.price)} TON` : 'any new lot'
+  if (w.mode === 'price') return `≤ ${fmt(w.price)} GRAM`
+  return w.mode === 'cheaper' && w.price ? `under ${fmt(w.price)} GRAM` : 'any new lot'
 }
 
 // инструмент → условие словами (w — слежка, p — её настройки)
@@ -30,14 +30,14 @@ const LINES = {
   target: (w, p) => {
     const events = p.events || []
     return `${(p.name || '').replace(/^.* (#\d+)$/, '$1')} · ${events.length >= 5 ? 'every move' : events.join(', ')}`
-      + (p.under ? ` · cuts under ${fmt(p.under)} TON` : '')
+      + (p.under ? ` · cuts under ${fmt(p.under)} GRAM` : '')
   },
   model: (w, p) => `${listText(w.models || [], 'any model')} · ${p.under ?? 10}%+ under its model floor`,
   black: (w, p) => `${w.backdrops.join(', ')} · ${p.under ?? 15}%+ under other blacks`,
   rares: (w, p) => `${rarityText(p)} · ≤ floor +${p.over ?? 30}%`,
-  numbers: (w, p) => `${(p.patterns || []).join(', ')} · ≤ ${fmt(p.max_price ?? 0)} TON`,
+  numbers: (w, p) => `${(p.patterns || []).join(', ')} · ≤ ${fmt(p.max_price ?? 0)} GRAM`,
   dip: (w, p) => `floor drops ${p.drop ?? 10}% within ${DIP_WINDOWS[p.window] || '1 hour'}`,
-  arb: (w, p) => `buy on ${listText(w.markets, 'any market')} · +${p.gap ?? 8}% after fees${p.min_price ? ` · from ${p.min_price} TON` : ''}`,
+  arb: (w, p) => `buy on ${listText(w.markets, 'any market')} · +${p.gap ?? 8}% after fees${p.min_price ? ` · from ${p.min_price} GRAM` : ''}`,
 }
 const searchLine = w => `${listText(w.models, 'any model')} · ${listText(w.backdrops, 'any backdrop')} · ${priceText(w)}`
 

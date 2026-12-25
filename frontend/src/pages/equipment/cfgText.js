@@ -30,14 +30,14 @@ const EN = {
   arb: {
     gap: { label: 'Profit at least', labels: { '5%': '+5%', '8%': '+8%', '12%': '+12%' }, hint: v => `Buy for 10 → resells for ${ex(10, pc(v))}+ after fees` },
     minPrice: {
-      label: 'Skip cheap gifts', labels: { Any: 'Don’t skip', '5 TON': 'under 5 TON', '20 TON': 'under 20 TON' },
-      hint: v => (v === 'Any' ? '+8% of 1 TON is pennies — skip them for bigger wins' : `Only gifts from ${v} — +8% is ${(num(v) * 0.08).toFixed(1)} TON or more`),
+      label: 'Skip cheap gifts', labels: { Any: 'Don’t skip', '5 TON': 'under 5 GRAM', '20 TON': 'under 20 GRAM' },
+      hint: v => (v === 'Any' ? '+8% of 1 GRAM is pennies — skip them for bigger wins' : `Only gifts from ${num(v)} GRAM — +8% is ${(num(v) * 0.08).toFixed(1)} GRAM or more`),
     },
     markets: 'Buy on',
   },
   rares: {
     rarest: { label: 'It catches the rarest models' },
-    over: { label: 'Pay up to: cheapest +', labels: { '20%': '20%', '40%': '40%', '60%': '60%' }, hint: v => `Cheapest is 42 → rares up to ${ex(42, pc(v))} TON` },
+    over: { label: 'Pay up to: cheapest +', labels: { '20%': '20%', '40%': '40%', '60%': '60%' }, hint: v => `Cheapest is 42 → rares up to ${ex(42, pc(v))} GRAM` },
   },
   black: {
     backdrops: { label: 'Backdrops' },
@@ -52,7 +52,7 @@ const EN = {
       label: 'Which numbers', labels: { '#1–#100': '#1 – #100', '777-style': '777 · 1111', 'Round 1000s': '1000 · 5000', 'Mirror 1221': '1221 · 70007', 'Double 301301': '301301 · 218218' },
       hint: '1221 · 70007 — same both ways. 301301 — two equal halves.',
     },
-    maxPrice: { label: 'Pay up to', hint: v => (num(v) > 0 ? `#61 for ${num(v)} TON or less pings you; pricier — no` : 'E.g. 80 TON → #61 for 68 pings you, for 95 it doesn’t') },
+    maxPrice: { label: 'Pay up to', hint: v => (num(v) > 0 ? `#61 for ${num(v)} GRAM or less pings you; pricier — no` : 'E.g. 80 GRAM → #61 for 68 pings you, for 95 it doesn’t') },
   },
 }
 
@@ -83,14 +83,14 @@ const RU = {
   arb: {
     gap: { label: 'Прибыль не меньше', labels: EN.arb.gap.labels, hint: v => `Купил за 10 → продашь за ${ex(10, pc(v))}+ после комиссий` },
     minPrice: {
-      label: 'Пропускать дешёвые', labels: { Any: 'Не пропускать', '5 TON': 'дешевле 5 TON', '20 TON': 'дешевле 20 TON' },
-      hint: v => (v === 'Any' ? '+8% от 1 TON — копейки. Пропустите мелочь ради крупных' : `Только от ${v} — +8% это ${(num(v) * 0.08).toFixed(1)} TON и больше`),
+      label: 'Пропускать дешёвые', labels: { Any: 'Не пропускать', '5 TON': 'дешевле 5 GRAM', '20 TON': 'дешевле 20 GRAM' },
+      hint: v => (v === 'Any' ? '+8% от 1 GRAM — копейки. Пропустите мелочь ради крупных' : `Только от ${num(v)} GRAM — +8% это ${(num(v) * 0.08).toFixed(1)} GRAM и больше`),
     },
     markets: 'Где покупать',
   },
   rares: {
     rarest: { label: 'Ловит самые редкие модели' },
-    over: { label: 'Платить до: самый дешёвый +', labels: EN.rares.over.labels, hint: v => `Самый дешёвый 42 → редкие до ${ex(42, pc(v))} TON` },
+    over: { label: 'Платить до: самый дешёвый +', labels: EN.rares.over.labels, hint: v => `Самый дешёвый 42 → редкие до ${ex(42, pc(v))} GRAM` },
   },
   black: {
     backdrops: { label: 'Фоны' },
@@ -102,7 +102,7 @@ const RU = {
   },
   numbers: {
     patterns: { label: 'Какие номера', labels: EN.numbers.patterns.labels, hint: '1221 · 70007 — одинаково с обеих сторон. 301301 — две равные половины.' },
-    maxPrice: { label: 'Платить до', hint: v => (num(v) > 0 ? `#61 за ${num(v)} TON или дешевле — напишем; дороже — нет` : 'Например 80 TON → #61 за 68 — напишем, за 95 — нет') },
+    maxPrice: { label: 'Платить до', hint: v => (num(v) > 0 ? `#61 за ${num(v)} GRAM или дешевле — напишем; дороже — нет` : 'Например 80 GRAM → #61 за 68 — напишем, за 95 — нет') },
   },
 }
 
@@ -126,14 +126,14 @@ const UK = {
   arb: {
     gap: { label: 'Прибуток не менше', labels: EN.arb.gap.labels, hint: v => `Купив за 10 → продаси за ${ex(10, pc(v))}+ після комісій` },
     minPrice: {
-      label: 'Пропускати дешеві', labels: { Any: 'Не пропускати', '5 TON': 'дешевше 5 TON', '20 TON': 'дешевше 20 TON' },
-      hint: v => (v === 'Any' ? '+8% від 1 TON — копійки. Пропустіть дрібницю заради великих' : `Тільки від ${v} — +8% це ${(num(v) * 0.08).toFixed(1)} TON і більше`),
+      label: 'Пропускати дешеві', labels: { Any: 'Не пропускати', '5 TON': 'дешевше 5 GRAM', '20 TON': 'дешевше 20 GRAM' },
+      hint: v => (v === 'Any' ? '+8% від 1 GRAM — копійки. Пропустіть дрібницю заради великих' : `Тільки від ${num(v)} GRAM — +8% це ${(num(v) * 0.08).toFixed(1)} GRAM і більше`),
     },
     markets: 'Де купувати',
   },
   rares: {
     rarest: { label: 'Ловить найрідкісніші моделі' },
-    over: { label: 'Платити до: найдешевший +', labels: EN.rares.over.labels, hint: v => `Найдешевший 42 → рідкісні до ${ex(42, pc(v))} TON` },
+    over: { label: 'Платити до: найдешевший +', labels: EN.rares.over.labels, hint: v => `Найдешевший 42 → рідкісні до ${ex(42, pc(v))} GRAM` },
   },
   black: {
     backdrops: { label: 'Фони' },
@@ -145,7 +145,7 @@ const UK = {
   },
   numbers: {
     patterns: { label: 'Які номери', labels: EN.numbers.patterns.labels, hint: '1221 · 70007 — однаково з обох боків. 301301 — дві рівні половини.' },
-    maxPrice: { label: 'Платити до', hint: v => (num(v) > 0 ? `#61 за ${num(v)} TON або дешевше — напишемо; дорожче — ні` : 'Наприклад 80 TON → #61 за 68 — напишемо, за 95 — ні') },
+    maxPrice: { label: 'Платити до', hint: v => (num(v) > 0 ? `#61 за ${num(v)} GRAM або дешевше — напишемо; дорожче — ні` : 'Наприклад 80 GRAM → #61 за 68 — напишемо, за 95 — ні') },
   },
 }
 

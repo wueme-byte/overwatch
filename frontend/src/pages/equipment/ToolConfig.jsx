@@ -132,7 +132,7 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
               {f.type === 'price' && (
                 <label className="eq-select" style={{ maxWidth: 160 }}>
                   <input value={v[f.key]} onChange={e => set(f.key, e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={ft.label} />
-                  <span>TON</span>
+                  <span>GRAM</span>
                 </label>
               )}
               {/* 21.12: пример под выбором виден всегда (раньше — по кнопке «i») */}

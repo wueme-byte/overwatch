@@ -6,7 +6,7 @@
 //   example — пример срабатывания (как придёт в боте): номер и цена, без перевода
 //   config  — поля настройки: collection (выбор одной коллекции), models (модели коллекции из of),
 //             rarest (что поймает Rares в коллекции из of — RarePreview, только показ),
-//             chips (одно из), multi (несколько из), price (своя цена в TON)
+//             chips (одно из), multi (несколько из), price (своя цена в GRAM)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
 //   server  — у инструмента есть наблюдатель на сервере (12.12: Under model, Black hunter,
 //             Rares, Numbers, Floor drop, Arbitrage — комиссии маркетов в watch_match.SELL_NET).
@@ -18,10 +18,10 @@ import { MARKETS } from '../../lib/markets'
 const markets = { key: 'markets', type: 'multi', options: MARKETS, value: MARKETS }
 
 export const TOOL_INFO = {
-  sniper: { example: ['Durov’s Cap #1204 · Pink', '112 TON · your price 120'], search: true },
-  target: { example: ['Hoarse Horse #8527 · MRKT', '▼ 15.2 → 13.9 TON (−9%)'], search: true },
+  sniper: { example: ['Durov’s Cap #1204 · Pink', '112 GRAM · your price 120'], search: true },
+  target: { example: ['Hoarse Horse #8527 · MRKT', '▼ 15.2 → 13.9 GRAM (−9%)'], search: true },
   model: {
-    example: ['Hoarse Horse #8527', '11.6 TON · same model from 14.6 (−20%)'],
+    example: ['Hoarse Horse #8527', '11.6 GRAM · same model from 14.6 (−20%)'],
     server: true,
     config: [
       { key: 'collection', type: 'collection' },
@@ -38,12 +38,13 @@ export const TOOL_INFO = {
     config: [
       { key: 'collection', type: 'collection' },
       { key: 'gap', type: 'chips', options: ['5%', '8%', '12%'], value: '8%' },
+      // значения «5 TON» понимает сервер (routes/watches.py); на экране — GRAM (labels в cfgText.js)
       { key: 'minPrice', type: 'chips', options: ['Any', '5 TON', '20 TON'], value: 'Any' },
       markets,
     ],
   },
   rares: {
-    example: ['Hoarse Horse #2210 · model 0.5%', '48 TON · this model usually 100'],
+    example: ['Hoarse Horse #2210 · model 0.5%', '48 GRAM · this model usually 100'],
     server: true,
     config: [
       { key: 'collection', type: 'collection' },
@@ -55,7 +56,7 @@ export const TOOL_INFO = {
     ],
   },
   black: {
-    example: ['Vice Cream #4810 · Onyx Black', '28.0 TON · other blacks from 33.1'],
+    example: ['Vice Cream #4810 · Onyx Black', '28.0 GRAM · other blacks from 33.1'],
     server: true,
     config: [
       { key: 'collection', type: 'collection' },
@@ -75,7 +76,7 @@ export const TOOL_INFO = {
     ],
   },
   numbers: {
-    example: ['Durov’s Cap #777', '240 TON · your max 300'],
+    example: ['Durov’s Cap #777', '240 GRAM · your max 300'],
     server: true,
     config: [
       { key: 'collection', type: 'collection' },

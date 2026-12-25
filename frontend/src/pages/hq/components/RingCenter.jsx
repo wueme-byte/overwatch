@@ -22,7 +22,7 @@ function PickedGifts({ sel, mode, nAll, total, points }) {
       <b className="hqr-nm"><Dec text={one ? `${top.title} #${top.number}` : sel.name} />{!one && <> <em>×{sel.count}</em></>}</b>
       {mode === 'count'
         ? <span><Dec text={`×${sel.count} · ${pctOf(sel.count, nAll)}`} delay={90} /> <em>of gifts</em></span>
-        : <span><Dec text={`${one && top.price_by === 'collection' ? '≈ ' : ''}${fmtTon(sel.value)} TON · ${pctOf(sel.value, total)}`} delay={90} /> <em>of value</em></span>}
+        : <span><Dec text={`${one && top.price_by === 'collection' ? '≈ ' : ''}${fmtTon(sel.value)} GRAM · ${pctOf(sel.value, total)}`} delay={90} /> <em>of value</em></span>}
       {/* один подарок на Black: рядом флор той же модели на обычном фоне */}
       {one && top.backdrop === 'Black' && top.model_floor > 0 && (
         <div className="hqr-cmp">
@@ -51,7 +51,7 @@ function Picked({ selected, slices, regular, mode, total, series }) {
 }
 
 // как в кошельках: сумма прибыли цветом и залитая плашка с процентом; период всегда 7D.
-// Прибыль в TON: процент — по флору коллекций за неделю (hq.py), применяем его
+// Прибыль в GRAM: процент — по флору коллекций за неделю (hq.py), применяем его
 // к нынешней сумме: неделю назад она была total / (1 + pct)
 function WeekChange({ pct, total }) {
   const up = pct >= 0, sign = up ? '+' : '−'

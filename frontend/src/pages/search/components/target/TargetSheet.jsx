@@ -54,7 +54,7 @@ export default function TargetSheet({ item, count = 0, max = 5, onClose, onLock 
         </div>
         <div className="tg-now">
           <span className="tg-now-l">{tx.now}</span>
-          <b>{fmt(item.price_ton)}</b><span className="tg-cur">TON</span>
+          <b>{fmt(item.price_ton)}</b><span className="tg-cur">GRAM</span>
           <span style={{ marginLeft: 'auto' }}><MarketBadge name={item.marketplace} /></span>
         </div>
 
@@ -69,8 +69,8 @@ export default function TargetSheet({ item, count = 0, max = 5, onClose, onLock 
               {ev === 'drop' && on.has('drop') && (
                 <label className="tg-under">
                   <span>{tx.under}</span>
-                  <input value={under} onChange={e => setUnder(e.target.value)} inputMode="decimal" placeholder={fmt(item.price_ton)} aria-label={`${tx.under}, TON`} />
-                  <span>TON</span>
+                  <input value={under} onChange={e => setUnder(e.target.value)} inputMode="decimal" placeholder={fmt(item.price_ton)} aria-label={`${tx.under}, GRAM`} />
+                  <span>GRAM</span>
                 </label>
               )}
             </div>

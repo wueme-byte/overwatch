@@ -32,7 +32,7 @@ function BigModel({ collection, name, icons, size = BIG }) {
   )
 }
 
-const fmtTon = v => v == null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(2)} TON`
+const fmtTon = v => v == null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(2)} GRAM`
 
 // подсказка под моделью под пальцем
 function hoverHint(selected, available) {

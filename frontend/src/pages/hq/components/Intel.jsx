@@ -2,7 +2,7 @@ import { fmtTon, fmtUsd } from '../fmt'
 
 /* Сводка по инвентарю (лист «More info») — по разделам, только то, что честно считается из
    настоящих данных: подарки и их цены (hq.py), редкость от Telegram, история флора (series),
-   курс TON. Строка, для которой данных нет, просто не показывается. */
+   курс GRAM. Строка, для которой данных нет, просто не показывается. */
 
 const pct = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`
 const permille = p => `${(p / 10).toFixed(p < 10 ? 2 : 1)}%`   // промилле Telegram → проценты
@@ -47,7 +47,7 @@ function inventoryRows(data, priced, colCount) {
     ['NFT', `${data.gifts.length}`],
     ['COLLECTIONS', `${colCount}`],
     data.regular > 0 && ['REGULAR', `${data.regular}`, 'not upgraded · no market price'],
-    priced.length > 1 && ['AVG PER NFT', `${fmtTon(total / priced.length)} TON`, usd ? `≈ ${fmtUsd(total / priced.length * usd)}` : null],
+    priced.length > 1 && ['AVG PER NFT', `${fmtTon(total / priced.length)} GRAM`, usd ? `≈ ${fmtUsd(total / priced.length * usd)}` : null],
   ]
 }
 
@@ -60,12 +60,12 @@ function valueRows({ gifts, total_ton: total }, priced, cols) {
   const premium = gifts.filter(g => g.backdrop === 'Black' && g.price_by === 'black' && g.model_floor)
     .reduce((a, g) => a + (g.floor_ton - g.model_floor), 0)
   return [
-    ['TOP GIFT', nameOf(top), top.floor_ton ? `${fmtTon(top.floor_ton)} TON · ${top.backdrop || ''}` : null],
-    cheap && cheap !== top && ['CHEAPEST', nameOf(cheap), `${fmtTon(cheap.floor_ton)} TON · ${cheap.backdrop || ''}`],
+    ['TOP GIFT', nameOf(top), top.floor_ton ? `${fmtTon(top.floor_ton)} GRAM · ${top.backdrop || ''}` : null],
+    cheap && cheap !== top && ['CHEAPEST', nameOf(cheap), `${fmtTon(cheap.floor_ton)} GRAM · ${cheap.backdrop || ''}`],
     // в топ-коллекции один подарок — строка повторила бы TOP GIFT
-    cols.length > 1 && topCol.count > 1 && ['TOP COLLECTION', topCol.name, total ? `${fmtTon(topCol.value)} TON · ${share(topCol.value, total, 1)}` : null],
+    cols.length > 1 && topCol.count > 1 && ['TOP COLLECTION', topCol.name, total ? `${fmtTon(topCol.value)} GRAM · ${share(topCol.value, total, 1)}` : null],
     cols.length > 3 && total > 0 && ['TOP 3 COLLECTIONS', `${share(top3, total)} of value`, first3.map(c => c.name).join(' · ')],
-    premium > 0 && ['BLACK PREMIUM', `+${fmtTon(premium)} TON`, 'over the same models on regular backdrops'],
+    premium > 0 && ['BLACK PREMIUM', `+${fmtTon(premium)} GRAM`, 'over the same models on regular backdrops'],
   ]
 }
 
@@ -95,7 +95,7 @@ function marketRows({ total_ton: total, ton_usd: usd, change: ch, series }, name
   ]
 }
 
-// коллекции инвентаря, дорогие первыми: { name, value — TON, count — подарков }
+// коллекции инвентаря, дорогие первыми: { name, value — GRAM, count — подарков }
 function collectionsOf(gifts) {
   const by = new Map()
   for (const g of gifts) {

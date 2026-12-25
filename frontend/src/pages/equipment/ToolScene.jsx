@@ -26,7 +26,7 @@ const Arrow = ({ label }) => (
 const SCENES = {
   sniper: () => (
     <>
-      <span className="eq-scene-filters"><i>Durov’s Cap</i><i>Pink</i><i>≤ 120 TON</i></span>
+      <span className="eq-scene-filters"><i>Durov’s Cap</i><i>Pink</i><i>≤ 120 GRAM</i></span>
       <Arrow />
       <Lot img={CAP} price="112" hot tag="✓" w={86} />
     </>
