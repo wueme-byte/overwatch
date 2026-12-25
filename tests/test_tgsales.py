@@ -1,6 +1,7 @@
 """Продажи маркета Telegram (tgsales.py): кто пропал из списка и что ответил Telegram."""
 import json
 import time
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -35,27 +36,48 @@ def test_only_lots_that_must_be_in_the_list_are_missing(lot, monkeypatch):
     assert gone(before, []) == []                                            # пустой ответ — не распродажа
 
 
+def test_price_cut_right_before_the_sale():
+    rates = [Decimal("30.5")] * 5
+    assert tgsales.true_price(Decimal("12"), Decimal(368), rates) == 12                      # сошлось — цена лота
+    assert tgsales.true_price(Decimal("202.53"), Decimal(5132), rates) == Decimal("168.26")  # снизили перед покупкой
+    assert tgsales.true_price(Decimal("12"), Decimal(368), rates[:4]) is None                # проверить нечем
+
+
 @sync
-async def test_trial_tells_market_sale_from_chain_and_removal(lot, monkeypatch):
-    now, answers, kept = time.time(), {}, []
+async def test_only_market_sales_are_written(lot, monkeypatch):
+    now, answers, kept, rates = time.time(), {}, [], ["30"] * 5
 
     class Redis:
+        async def lrange(self, *a):
+            return list(rates)
+
         async def lpush(self, key, value):
-            kept.append(json.loads(value))
+            assert key == "tg:sales:rates:UAH"
+            rates.insert(0, value)
 
         async def ltrim(self, *a):
             pass
 
     async def info(slug):
         return {"sold_at": None, "paid": None, "currency": "UAH", "on_chain": False, "floor": 1, **answers[slug]}
+
+    async def record(sale):
+        kept.append(sale)
     monkeypatch.setattr(tgsales.telegram_market, "value_info", info)
+    monkeypatch.setattr(tgsales.sales, "record", record)
     monkeypatch.setattr(tgsales, "_queue", {})
-    answers.update({"LootBag-1": {"sold_at": now, "paid": 100}, "LootBag-2": {"sold_at": now, "on_chain": True},
-                    "LootBag-3": {}, "LootBag-4": {"sold_at": now - 9999}})
-    tgsales.on_load("Loot Bags", saved(*(lot(n, str(n)) for n in range(1, 5))), [lot(9, "9")])
+    answers.update({"LootBag-1": {"sold_at": now, "paid": 3000}, "LootBag-2": {"sold_at": now, "paid": 6000, "on_chain": True},
+                    "LootBag-3": {}, "LootBag-4": {"sold_at": now - 9999, "paid": 12000},
+                    "LootBag-5": {"sold_at": now, "paid": 12000}})
+    lots = [replace(lot(n, str(n)), attributes={}) for n in range(1, 6)]
+    lots[0].attributes.update({"Model": "Aero Swift", "Backdrop": "Onyx Black", "Symbol": "Star"})
+    tgsales.on_load("Loot Bags", saved(*lots), [lot(9, "9")])
     while tgsales._queue:
         await tgsales.ask_next(Redis())
-    assert {x["name"][-1]: x["kind"] for x in kept} == {"1": "telegram", "2": "chain", "3": "none", "4": "none"}
+    assert [(s.collection, s.number, s.price, s.market, int(s.ts)) for s in kept] == [
+        ("Loot Bags", 1, 1, "Telegram", int(now)), ("Loot Bags", 5, 4, "Telegram", int(now))]
+    assert (kept[0].model, kept[0].backdrop, kept[0].symbol) == ("Aero Swift", "Onyx Black", "Star")
+    assert len(rates) == 7                                                   # учимся только на своих продажах
 
 
 @sync

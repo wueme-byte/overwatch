@@ -7,6 +7,7 @@
 Откуда продажи (только точные, догадок «пропал из выдачи — значит, продан» здесь нет):
   * Portals — его лента (ptfeed.py);
   * GetGems и Fragment — лента событий GetGems (events.py → sales_gg.py);
+  * маркет Telegram — лоты, пропавшие из его списка: проданы ли, говорит сам Telegram (tgsales.py);
   * прошлое GetGems и аукционов Fragment за месяц — один раз, в тихие минуты (sales_gg_past.py);
   * прошлое модели или фона на Portals и Fragment — по запросу (sales_past.py).
 MRKT продажи не отдаёт — его в истории нет.

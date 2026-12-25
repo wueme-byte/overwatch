@@ -109,7 +109,7 @@ async def lifespan(app: FastAPI):
     # маркет Telegram: что нового в коллекциях, открытых на экране (tgfeed.py)
     tgfeed_task = asyncio.create_task(tgfeed_loop())
     gg_past_task = asyncio.create_task(gg_past_loop(redis, catalog.collections_list))   # прошлые продажи GetGems, один раз
-    tgsales_task = asyncio.create_task(tgsales_loop(redis))      # продажи маркета Telegram, проба (tgsales.py)
+    tgsales_task = asyncio.create_task(tgsales_loop(redis))      # продажи маркета Telegram (tgsales.py)
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     # Number Sniper: кто подключил бота @overwatch_sniper_bot и с какими правами
