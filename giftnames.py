@@ -34,6 +34,24 @@ def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower().replace("’", "'"))
 
 
+def candidates(collection: str) -> list[str]:
+    """Как подарок коллекции может называться в единственном числе (норма), самое вероятное первым: «Myth Masks» →
+    mythmask, «Berry Boxes» → berrybox, «Jelly Bunnies» → jellybunny, «Jacks-in-the-Box» → jackinthebox.
+    Какое из них настоящее, решает список того, кого спрашиваем (маркет или gift_key)."""
+    n = norm(collection)
+    out = [n]
+    if n.endswith("es"):
+        out.append(n[:-2])
+    if n.endswith("s"):
+        out.append(n[:-1])
+    if n.endswith("ies"):
+        out.append(n[:-3] + "y")
+    first, *rest = re.split(r"[\s-]+", collection.strip(), maxsplit=1)
+    if rest and first.lower().endswith("s"):
+        out.append(norm(first[:-1] + rest[0]))
+    return out
+
+
 async def fetch_gift_names(session: aiohttp.ClientSession) -> dict[str, str]:
     """Все подарки: норма → имя (как в ссылках t.me)."""
     async with session.get("https://api.changes.tg/gifts", timeout=aiohttp.ClientTimeout(total=15)) as resp:
@@ -59,9 +77,26 @@ async def gift_from_getgems(session: aiohttp.ClientSession, address: str) -> str
 
 async def resolve(session: aiohttp.ClientSession, by_norm: dict[str, str], collection: str, address: str) -> str | None:
     """"Myth Masks" → "Myth Mask", "Hex Pots" → "Hex Pot", "Jingle Bells" как есть."""
-    n = norm(collection)
-    return by_norm.get(n) or by_norm.get(n[:-1]) or by_norm.get(n[:-2]) \
+    return next((by_norm[c] for c in candidates(collection) if c in by_norm), None) \
         or await gift_from_getgems(session, address)
+
+
+_names = Kept(6 * 3600, {})
+
+
+async def gift_key(collection: str) -> str:
+    """Имя подарка в адресах Fragment: «Berry Boxes» → berrybox. Список подарков не ответил — прежний,
+    а без него по правилу «убрать s»."""
+    if not _names.fresh():
+        names = _names.value
+        try:
+            names = await fetch_gift_names(net.session()) or names
+        except Exception as e:
+            rarely(log, "список подарков", e)
+        _names.put(names)
+        if not names:
+            _names.at -= 6 * 3600 - 300              # неудача — ещё раз через 5 минут
+    return next((c for c in candidates(collection) if c in _names.value), norm(collection).rstrip("s"))
 
 
 _ids = Kept(3600, {})

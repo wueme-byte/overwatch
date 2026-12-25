@@ -3,6 +3,7 @@ import asyncio
 
 import pytest
 
+import giftnames
 import orchestrator as orch
 import sources
 from fetchers import fragment
@@ -124,3 +125,29 @@ def test_server_error_is_retried_with_the_same_hash(web, monkeypatch, fails, ok)
         with pytest.raises(fragment.FragmentAPIError):
             _get()
     assert asked == ["h1", "h1"] and web["page"] == 1 and fragment._hash == "h1"
+
+
+@pytest.mark.parametrize("collection, key", [
+    ("Myth Masks", "mythmask"), ("Berry Boxes", "berrybox"), ("Jelly Bunnies", "jellybunny"), ("Fresh Socks", "freshsocks"),
+    ("Jacks-in-the-Box", "jackinthebox"), ("Ginger Cookies", "gingercookie"), ("Brand New Gifts", "brandnewgift")])
+def test_fragment_name_of_collection(collection, key):
+    """25.12: у 14 коллекций имя для Fragment строилось неверно («berryboxe») — их лотов не было вовсе."""
+    assert asyncio.run(giftnames.gift_key(collection)) == key
+
+
+def test_past_sales_by_model(monkeypatch, web):
+    asked = []
+
+    async def api(session, h, headers, data):
+        asked.append(data)
+        return {"html": "x"}
+    sold = {"slug": "gift/lootbag-7065", "name": "Loot Bag #7065", "status": "Sold", "price": "228.00", "date": "2026-12-25T10:34:00+00:00"}
+    monkeypatch.setattr(fragment, "fragment_request", api)
+    monkeypatch.setattr(fragment, "parse_gift_items", lambda html: (
+        [sold, {**sold, "slug": "gift/plushpepe-1"}, {**sold, "slug": "gift/lootbag-1", "price": None},
+         {**sold, "slug": "gift/lootbag-2", "date": None}], 60))
+    s, = asyncio.run(fragment.FragmentClient({}).sold("Loot Bags", "Ombre", None))
+    assert (s.number, s.price, s.market, s.ts, s.model, s.backdrop) == (7065, 228, "Fragment", 1798194840, "Ombre", None)
+    q, = asked                                       # одна страница, хотя есть ещё
+    assert (q["collection"], q["filter"], q["sort"], q["attr[Model]"]) == ("lootbag", "sold", "ending", '["Ombre"]')
+    assert "attr[Backdrop]" not in q

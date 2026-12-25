@@ -14,11 +14,11 @@ MIN_GAP секунд, FLOOD_WAIT до FLOOD_SLEEP секунд пережида�
 import asyncio
 import logging
 import os
-import re
 import time
 from decimal import Decimal
 from contextlib import suppress
 
+from giftnames import candidates, norm
 from models import NFTListing, Marketplace
 from models.money import NANO
 
@@ -41,22 +41,6 @@ def _load_env_file(path: str) -> None:
                     os.environ.setdefault(k, v)
     except OSError:
         pass
-
-
-def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
-
-
-def _gift_title_candidates(collection_name: str) -> list[str]:
-    """'Myth Masks' → ['mythmasks', 'mythmask', 'mythmas']: в каталоге Telegram
-    подарок называется в единственном числе ('Myth Mask', 'Durov's Cap')."""
-    n = _norm(collection_name)
-    out = [n]
-    if n.endswith("es"):
-        out.append(n[:-2])
-    if n.endswith("s"):
-        out.append(n[:-1])
-    return out
 
 
 class TelegramMarket:
@@ -113,9 +97,9 @@ class TelegramMarket:
         from pyrogram.raw import functions as F
         if time.time() - self._catalog_at > CATALOG_TTL or not self._catalog:
             cat = await self._invoke(F.payments.GetStarGifts(hash=0))
-            self._catalog = {_norm(g.title): g.id for g in cat.gifts if getattr(g, "title", None)}
+            self._catalog = {norm(g.title): g.id for g in cat.gifts if getattr(g, "title", None)}
             self._catalog_at = time.time()
-        for cand in _gift_title_candidates(collection_name):
+        for cand in candidates(collection_name):
             if cand in self._catalog:
                 return self._catalog[cand]
         return None

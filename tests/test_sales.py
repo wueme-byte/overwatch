@@ -1,6 +1,7 @@
 """История продаж (sales.py), её источники и «сколько заработаешь» (resale.py), 25.12.2026."""
 import asyncio
 import time
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
 
 import pytest
@@ -77,29 +78,61 @@ def test_getgems_usdt_skipped_and_auction_is_fragment():
     assert sales.last(COL)[0].market == "Fragment"
 
 
-def test_past_is_asked_once(monkeypatch):
-    asked = []
+@pytest.fixture
+def past(monkeypatch):
+    """Прошлое с маркетов: markets[начало ключа] — ответ маркета или ошибка; возвращает, кого спрашивали."""
+    asked, now = [], time.time()
+    markets = {"": [sale(1, 10, now=now)], "fragment:": [sale(2, 20, market="Fragment", bg=None, now=now)]}
 
-    async def sold(*a):
-        asked.append(a)
-        return [sale(1, 10)]
-    monkeypatch.setenv("PORTALS_API_KEY", "x")
-    monkeypatch.setattr(portals, "sold", sold)
+    def source(prefix):
+        async def ask(*what):
+            asked.append((prefix, *what))
+            if isinstance(markets[prefix], Exception):
+                raise markets[prefix]
+            return markets[prefix]
+        return lambda: True, ask
+    monkeypatch.setattr(sales_past, "SOURCES", {p: source(p) for p in markets})
+    return asked, markets
 
+
+def test_past_of_every_market_is_asked_once(past):
     async def twice():
         await sales_past.ensure(COL, "Aero")
         await sales_past.ensure(COL, "Aero")
     asyncio.run(twice())
-    assert asked == [(COL, "Aero", None, sales_past.PAGES)] and len(sales.last(COL, "Aero")) == 1
+    assert past[0] == [("", COL, "Aero", None), ("fragment:", COL, "Aero", None)]
+    assert {s.market for s in sales.last(COL, "Aero")} == {"Portals", "Fragment"}
 
 
-def test_past_failure_is_retried_next_time(monkeypatch):
-    async def broken(*a):
-        raise portals.PortalsError(503)
-    monkeypatch.setenv("PORTALS_API_KEY", "x")
-    monkeypatch.setattr(portals, "sold", broken)
+def test_past_failure_is_retried_and_does_not_hide_the_other_market(past):
+    asked, markets = past
+    markets["fragment:"] = TimeoutError()
     asyncio.run(sales_past.ensure(COL, "Aero"))
-    assert sales.past_asked(f"{COL}|Aero|") == 0
+    assert [s.market for s in sales.last(COL, "Aero")] == ["Portals"]
+    asyncio.run(sales_past.ensure(COL, "Aero"))
+    assert [p for p, *_ in asked] == ["", "fragment:", "fragment:"]
+
+
+def test_past_older_than_we_keep_is_not_saved(past):
+    past[1]["fragment:"] = [sale(3, 12, 400 * sales.DAY, market="Fragment", now=time.time())]
+    asyncio.run(sales_past.ensure(COL, "Aero"))
+    assert [s.number for s in sales.last(COL, "Aero")] == [1]
+
+
+def test_many_writers_lose_nothing():
+    """Лента, прошлое Portals и прошлое Fragment пишут одновременно, и имена у всех новые."""
+    sales.last(COL)                                  # файл базы уже есть, как на сервере
+    with ThreadPoolExecutor(8) as pool:
+        added = list(pool.map(lambda n: sales.add([sale(n, 10, model=f"Model {n % 3}")]), range(1, 41)))
+    assert sum(added) == 40 == len(sales.last(COL))
+
+
+def test_missing_traits_are_filled_by_the_same_sale():
+    """Fragment по модели не говорит фон; ту же продажу принёс GetGems или поиск по фону — дописываем."""
+    full = sale(1, 10, market="Fragment")
+    part = Sale(COL, 1, D(10), "Fragment", full.ts, "Aero")
+    assert sales.add([part]) == 1 and sales.add([full]) == 1 and sales.add([part, full]) == 0
+    assert sales.last(COL) == [full]
 
 
 # ── сколько заработаешь ──

@@ -1,6 +1,9 @@
 import time
 from decimal import Decimal
 import pytest
+import giftnames
+import sales_past
+from kept import Kept
 from models import NFTListing, Marketplace
 
 
@@ -14,6 +17,19 @@ def make_listing():
         d.update(kw)
         return NFTListing(**d)
     return _make
+
+
+@pytest.fixture(autouse=True)
+def gift_names(monkeypatch):
+    """Список подарков (api.changes.tg) — без сети."""
+    names = ("Myth Mask", "Plush Pepe", "Loot Bag", "Berry Box", "Jelly Bunny", "Jack-in-the-Box", "Fresh Socks", "Ginger Cookie")
+    monkeypatch.setattr(giftnames, "_names", Kept(3600, {giftnames.norm(n): n for n in names}, time.time()))
+
+
+@pytest.fixture(autouse=True)
+def no_past_sales(monkeypatch):
+    """Прошлые продажи с маркетов — без сети (в .env на компьютере настоящие ключи)."""
+    monkeypatch.setattr(sales_past, "SOURCES", {})
 
 
 class FakeRedis:

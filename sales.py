@@ -5,8 +5,9 @@
 фона и маркета.
 
 Откуда продажи (только точные, догадок «пропал из выдачи — значит, продан» здесь нет):
-  * Portals — его лента (ptfeed.py), а прошлое модели или фона — по запросу (sales_past.py);
-  * GetGems и аукционы Fragment — лента событий (events.py → sales_gg.py).
+  * Portals — его лента (ptfeed.py);
+  * GetGems и Fragment — лента событий GetGems (events.py → sales_gg.py);
+  * прошлое модели или фона на Portals и Fragment — по запросу (sales_past.py).
 MRKT продажи не отдаёт — его в истории нет.
 
 Файл SQLite SALES_DB (в контейнере /data/sales.db). Компактно: имена — числа из таблицы names, цена — миллиTON.
@@ -21,8 +22,8 @@ import logging
 import os
 import sqlite3
 import time
-from collections.abc import Iterable
-from contextlib import closing
+from collections.abc import Iterable, Iterator
+from contextlib import closing, contextmanager
 from decimal import Decimal
 
 import markets
@@ -72,6 +73,15 @@ def _connect() -> sqlite3.Connection:
     return con
 
 
+@contextmanager
+def _writing() -> Iterator[sqlite3.Connection]:
+    """Запись — по одному с самого начала (IMMEDIATE): иначе два писателя видят «такого имени ещё нет»,
+    оба его добавляют, и у второго пропадает вся запись."""
+    with closing(_connect()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        yield con
+
+
 def _name_id(con: sqlite3.Connection, name: str | None) -> int | None:
     if not name:
         return None
@@ -80,15 +90,20 @@ def _name_id(con: sqlite3.Connection, name: str | None) -> int | None:
 
 
 def add(sales: Iterable[Sale]) -> int:
-    """Записать продажи; такая уже есть — пропустить. Возвращает, сколько новых."""
+    """Записать продажи; такая уже есть — только дописать признаки, которых в ней не было.
+    Возвращает, сколько новых или дополненных."""
     n = 0
-    with closing(_connect()) as con, con:
+    with _writing() as con:
         for s in sales:
             code = MARKET_CODES.get(s.market)
             if code is None or not s.number or s.price <= 0:
                 continue
             n += con.execute(
-                "INSERT OR IGNORE INTO sales VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO sales VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET "
+                "model = coalesce(model, excluded.model), backdrop = coalesce(backdrop, excluded.backdrop), "
+                "symbol = coalesce(symbol, excluded.symbol) "
+                "WHERE (model IS NULL AND excluded.model IS NOT NULL) OR (backdrop IS NULL AND excluded.backdrop IS NOT NULL) "
+                "OR (symbol IS NULL AND excluded.symbol IS NOT NULL)",
                 (_name_id(con, s.collection), s.number, int(s.ts), code, int((s.price * 1000).to_integral_value()),
                  _name_id(con, s.model), _name_id(con, s.backdrop), _name_id(con, s.symbol))).rowcount
     return n
@@ -96,7 +111,7 @@ def add(sales: Iterable[Sale]) -> int:
 
 def describe(collection: str, number: int, model: str | None, backdrop: str | None, symbol: str | None) -> None:
     """Узнали модель и фон подарка — дописать в его продажи, где их не было."""
-    with closing(_connect()) as con, con:
+    with _writing() as con:
         con.execute("UPDATE sales SET model = ?, backdrop = ?, symbol = ? "
                     "WHERE collection = ? AND number = ? AND model IS NULL",
                     (_name_id(con, model), _name_id(con, backdrop), _name_id(con, symbol),
@@ -129,13 +144,13 @@ def past_asked(key: str) -> float:
 
 
 def past_done(key: str) -> None:
-    with closing(_connect()) as con, con:
+    with _writing() as con:
         con.execute("INSERT OR REPLACE INTO past VALUES (?, ?)", (key, int(time.time())))
 
 
 def cleanup() -> int:
     """Убрать продажи старше KEEP_DAYS."""
-    with closing(_connect()) as con, con:
+    with _writing() as con:
         return con.execute("DELETE FROM sales WHERE ts < ?", (int(time.time() - tuning.SALES_KEEP_DAYS * DAY),)).rowcount
 
 

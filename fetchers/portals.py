@@ -20,7 +20,6 @@ import asyncio
 import contextvars
 import logging
 import os
-import re
 import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -29,8 +28,7 @@ import aiohttp
 
 import net
 from config import tuning
-from fetchers.telegram import _gift_title_candidates, _norm
-from giftnames import tme_slug
+from giftnames import candidates, norm, tme_slug
 from models import Marketplace, NFTListing, Sale
 from models.money import NANO
 from kept import Kept
@@ -177,19 +175,6 @@ async def _get(path: str, params: dict | None = None) -> dict:
 _collections = Kept(COLLECTIONS_TTL)
 
 
-def _name_candidates(collection_name: str) -> list[str]:
-    """Как коллекция может называться у Portals: «Myth Masks» → mythmask, «Jelly Bunnies» → jellybunny,
-    «Jacks-in-the-Box» → jackinthebox (проверено по их списку 15.12.2026)."""
-    out = _gift_title_candidates(collection_name)
-    n = _norm(collection_name)
-    if n.endswith("ies"):
-        out.append(n[:-3] + "y")
-    first, *rest = re.split(r"[\s-]+", collection_name.strip(), maxsplit=1)
-    if rest and first.lower().endswith("s"):
-        out.append(_norm(first[:-1] + rest[0]))
-    return out
-
-
 async def collection_id(collection_name: str) -> str | None:
     """«Hoarse Horses» → id коллекции у Portals (там названия в единственном числе)."""
     if not _collections.fresh():
@@ -198,10 +183,10 @@ async def collection_id(collection_name: str) -> str | None:
         for c in data.get("collections") or []:
             for n in (c.get("short_name"), c.get("name")):
                 if n and c.get("id"):
-                    ids.setdefault(_norm(n), c["id"])
+                    ids.setdefault(norm(n), c["id"])
         _collections.put(ids)
     ids = _collections.value
-    return next((ids[c] for c in _name_candidates(collection_name) if c in ids), None)
+    return next((ids[c] for c in candidates(collection_name) if c in ids), None)
 
 
 # --- лоты -------------------------------------------------------------------------------------

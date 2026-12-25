@@ -2,7 +2,8 @@
 from decimal import Decimal
 from types import SimpleNamespace as NS
 
-from fetchers.telegram import _to_listing, _gift_title_candidates, _norm
+from fetchers.telegram import _to_listing
+from giftnames import candidates, norm
 from models import Marketplace
 import sources
 
@@ -42,10 +43,10 @@ def test_gift_without_ton_price_is_skipped():
 
 
 def test_collection_name_matches_singular_gift_title():
-    cands = _gift_title_candidates("Myth Masks")
-    assert _norm("Myth Mask") in cands
-    assert _norm("Durov's Cap") in _gift_title_candidates("Durov's Caps")
-    assert _norm("Plush Pepe") in _gift_title_candidates("Plush Pepes")
+    cands = candidates("Myth Masks")
+    assert norm("Myth Mask") in cands
+    assert norm("Durov's Cap") in candidates("Durov's Caps")
+    assert norm("Plush Pepe") in candidates("Plush Pepes")
 
 
 def test_same_gift_from_getgems_and_telegram_is_one_card(make_listing, fake_redis, monkeypatch):
