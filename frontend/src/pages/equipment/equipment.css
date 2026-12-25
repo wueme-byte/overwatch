@@ -59,6 +59,10 @@
 
 /* «+ Добавить инструмент» (ToolPicker.jsx, 11.12): экран темнеет, светятся только инструменты */
 .eq-tile.dim { opacity: .22; }
+/* 25.12: пока выбирают, область с плитками сплошная — экран под ними не просвечивает; остальной экран только притемнён.
+   Открыли карточку инструмента — всё как раньше */
+.eq-picker-body.pick { background: linear-gradient(transparent, #040308 30px); box-shadow: 0 60px 0 #040308; }
+.eq-picker-body.pick .eq-tile { color: #fff; background: color-mix(in srgb, var(--c) 13%, #0b0912); border-color: color-mix(in srgb, var(--c) 55%, #0b0912); }
 .eq-tile.hot {
   color: #fff; background: color-mix(in srgb, var(--c) 16%, transparent); border: 2px solid var(--c);
   box-shadow: 0 0 26px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 22px color-mix(in srgb, var(--c) 30%, transparent);
@@ -69,17 +73,20 @@
 .eq-picker { position: fixed; inset: 0; z-index: 50; animation: eqFade .22s ease; }
 .eq-picker-bg { position: absolute; inset: 0; border: 0; background: rgba(4,3,8,.86); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .eq-picker-x {
-  position: absolute; right: 16px; top: calc(56px + var(--tg-top, 0px)); z-index: 2; width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent);
-  color: var(--c); font: 700 18px 'Manrope Variable', Manrope, sans-serif; cursor: pointer; transition: color .25s, border-color .25s, background .25s;
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 14%, #0a0810); pointer-events: auto;
+  color: var(--c); cursor: pointer; transition: color .25s, border-color .25s, background .25s;
 }
+/* строка над плитками: заголовок и крестик; длинная карточка листается, строка остаётся */
+.eq-picker-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 6px 0; pointer-events: none; }
+.eq-picker-body.pick .eq-picker-head { padding-top: 26px; }
 .eq-picker-body {
   /* поля по 20px внутри прокрутки — чтобы свечение карточки и выбранного квадрата не обрезалось */
   position: absolute; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom));
-  max-height: calc(100% - 104px - var(--tg-top, 0px)); overflow-y: auto; box-sizing: border-box;   /* под крестиком (13.12: он ниже) */
-  display: flex; flex-direction: column; gap: 12px; padding: 24px 20px 20px;
+  max-height: calc(100% - 16px - var(--tg-top, 0px)); overflow-y: auto; box-sizing: border-box;   /* под кнопками Telegram */
+  display: flex; flex-direction: column; gap: 12px; padding: 0 20px 20px;
 }
-.eq-picker-hint { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: #ffb547; }
+.eq-picker-hint { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .16em; color: var(--c); }
 @keyframes eqFade { from { opacity: 0 } to { opacity: 1 } }
 
 .eq-info {

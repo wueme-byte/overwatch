@@ -101,18 +101,22 @@ export default function ToolPicker({ tools, on, selected, onSelect, onClose, onC
   const t = tools.find(x => x.id === selected)
   const [lang, setLangState] = useState(initialLang)
   const setLang = id => { setLangState(id); saveLang(id) }
-  useBackButton(onClose, INNER)
+  // 25.12: крестик и «Назад» с карточки инструмента — обратно к выбору, а не сразу на экран Equipment
+  const back = () => (t ? onSelect(null) : onClose())
+  useBackButton(back, INNER)
   return (
     <div className="eq-picker" role="dialog" aria-label="Pick a tool">
-      <button className="eq-picker-bg" aria-label="Close" onClick={onClose} />
-      {/* 13.12: ниже (под кнопками Telegram) и в цвете выбранного инструмента */}
-      <button className="eq-picker-x" aria-label="Close" onClick={onClose}
-        style={{ '--c': t?.color || '#ffb547' }}>×</button>
-      <div className="eq-picker-body">
-        {t
-          ? <InfoCard t={t} isOn={on.has(t.id)} lang={lang} setLang={setLang} onConfigure={onConfigure} onTurnOff={onTurnOff}
-            mine={watches.filter(w => (w.tool || 'sniper') === t.id)} />
-          : <span className="eq-picker-hint">PICK A TOOL</span>}
+      <button className="eq-picker-bg" aria-label="Close" onClick={back} />
+      <div className={`eq-picker-body${t ? '' : ' pick'}`}>
+        {/* 25.12: крестик — в одной строке с заголовком, прямо над плитками или карточкой (висел один вверху экрана) */}
+        <div className="eq-picker-head" style={{ '--c': t?.color || '#ffb547' }}>
+          <span className="eq-picker-hint">{!t && 'PICK A TOOL'}</span>
+          <button className="eq-picker-x" aria-label={t ? 'Back to tools' : 'Close'} onClick={back}>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </button>
+        </div>
+        {t && <InfoCard t={t} isOn={on.has(t.id)} lang={lang} setLang={setLang} onConfigure={onConfigure} onTurnOff={onTurnOff}
+            mine={watches.filter(w => (w.tool || 'sniper') === t.id)} />}
         <div className="eq-tiles">
           {tools.map((x, i) => (
             <ToolTile key={x.id} t={x} i={i}
