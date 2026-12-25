@@ -108,6 +108,22 @@ export const rarityChip = pct => ({
   ...RARITY_RAISED,
 })
 
+// Номер подарка — чёрная плашка, вдавленная в карточку (25.12.2026): тень внутри сверху, свет на нижней кромке.
+// Рядом выпуклая редкость — она нажимается, номер нет; и узор карточки под цифрами не мешает
+export const NUMBER_CHIP = {
+  flexShrink: 0, padding: '0 7px', borderRadius: 2, fontSize: 11, lineHeight: '18px', fontWeight: 700,
+  fontFamily: "'JetBrains Mono', ui-monospace, monospace", letterSpacing: '-0.2px',   // как серийный номер
+  color: 'rgba(255,255,255,0.74)', textShadow: '0 -1px 0 #000',
+  background: 'linear-gradient(180deg, #000 0%, #0b0a10 45%, #1c1a24 100%)',
+  boxShadow: [
+    'inset 0 2px 3px rgba(0,0,0,0.95)',          // верхняя стенка бросает тень внутрь
+    'inset 1px 0 2px rgba(0,0,0,0.7)',
+    'inset 0 -1px 0 rgba(255,255,255,0.05)',     // на дно снизу попадает свет
+    '0 1px 0 rgba(255,255,255,0.24)',            // нижняя кромка карточки ловит блик
+    '0 -1px 0 rgba(0,0,0,0.65)',
+  ].join(', '),
+}
+
 export const BEST_BG = 'linear-gradient(135deg, rgba(109,40,217,0.2) 0%, rgba(139,92,246,0.07) 100%)'
 // оттенок маркета слева, растворяется к середине карточки
 export const tintBg = rgb => `linear-gradient(90deg, rgba(${rgb},0.07) 0%, rgba(${rgb},0.02) 45%, rgba(255,255,255,0.025) 100%)`

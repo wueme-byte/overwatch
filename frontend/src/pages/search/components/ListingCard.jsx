@@ -1,11 +1,12 @@
-// Карточка лота: название и модель, цена, бейджи, глазик.
+// Карточка лота: модель и номер, цена, бейджи, глазик.
 // Вид (цвета маркетов, шрифт цены) — cardLook.js, оформление — CardDecor.jsx,
 // анимации (пропажа, смена цены, блик Best Price, въезд) — useCardFx.js.
 import { useEffect, useRef, useState, memo } from 'react'
+import '@fontsource/jetbrains-mono/latin-700.css'
 import { priceColor, popIn, DEC_STYLE } from './priceFx'
 import { useCardFx } from './useCardFx'
 import { starsPrice } from '../../../lib/markets'
-import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg, RARITY_RAISED, RARITY_PRESSED, rarityChip } from './cardLook'
+import { MARKETS, OW_PURPLE, PRICE_FONT, BEST_PRICE_FONT, PILL, button3d, BEST_BG, tintBg, RARITY_RAISED, RARITY_PRESSED, rarityChip, NUMBER_CHIP } from './cardLook'
 import { MarketPattern, MarketBadge, BestGlow } from './CardDecor'
 import { backdropCss } from '../../../lib/backdropColors'
 import ModelIcon from './ModelIcon'
@@ -14,8 +15,13 @@ import { trackClick } from '../../../api/visit'
 import TargetCorners from './target/TargetCorners'
 import { DROP_CHIP_DELAY } from './fate'
 
-// отступ глазика от левого края карточки (px); слева от него — модель + редкость
-const EYE_LEFT = 122
+// места второй строки от левого края карточки (px): редкость → глазик → капля цвета → картинка модели.
+// Без модели вместо редкости «Auction live», она длиннее — глазик правее
+const EYE_LEFT = 68, EYE_LEFT_NO_MODEL = 122, DROP_LEFT = 138, DROP_SIZE = 21, ICON_LEFT = 172, ICON_SIZE = 44
+// вторая строка (редкость, глазик, капля) — на ROW_DOWN ниже середины карточки: вместе с названием она
+// выровнена по картинке модели. Высоты строк названия — в CardTitle
+const ROW_DOWN = 8
+const onRow = (left, top = `calc(50% + ${ROW_DOWN}px)`) => ({ position: 'absolute', left, top, transform: 'translateY(-50%)' })
 // глазик рисуется 24×24, а нажимается в зоне 36×40 (мимо него труднее промахнуться
 // и случайно открыть маркет); по бокам зона не заходит на процент и цветную каплю
 const EYE_SIZE = 24, EYE_HIT_X = 6, EYE_HIT_Y = 8
@@ -78,27 +84,20 @@ export default memo(function ListingCard({ item, isBest, rarity, modelIcons, onR
   )
 })
 
-// слева: название и модель с редкостью
+// слева: модель и номер, под ними редкость. Название коллекции не повторяем (25.12.2026): оно в шапке экрана
 function CardTitle({ item, rarity, onRarityClick }) {
   const isFragment = item.marketplace === 'Fragment'
+  const number = item.model && item.name.match(/#\d+$/)?.[0]
   return (
-    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-      <p style={{
-        fontSize: 13,
-        fontWeight: 600,
-        color: '#ffffff',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        marginBottom: 3,
-      }}>{item.name}</p>
-      {/* ширина строки ограничена, чтобы не заезжать под глазик (он стоит на EYE_LEFT);
-          обрезается название модели, процент виден всегда */}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, maxWidth: EYE_LEFT - 19 - 6, fontSize: 11 }}>
-        <span style={{
-          color: 'rgba(255,255,255,0.3)',
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
-        }}>{item.model || (isFragment ? 'Auction live' : ' ')}</span>
+    // строки 20 + 2 + 24 px; сдвиг ставит середину нижней ровно на ROW_DOWN
+    <div style={{ position: 'relative', flex: 1, minWidth: 0, transform: `translateY(${ROW_DOWN - 11}px)` }}>
+      {/* длинное название модели обрезается, номер виден всегда; под картинку модели строка не заходит */}
+      <p style={{ maxWidth: number ? ICON_LEFT - 16 : undefined, display: 'flex', alignItems: 'center', gap: 6, height: 20, fontSize: 13, fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', marginBottom: 2 }}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{number ? item.model : item.name}</span>
+        {number && <span style={NUMBER_CHIP}>{number}</span>}
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', height: 24, fontSize: 11 }}>
+        {!item.model && <span style={{ color: 'rgba(255,255,255,0.3)' }}>{isFragment ? 'Auction live' : '\u00a0'}</span>}
         {rarity && (
           // тап по редкости — шторка со всеми моделями (а не переход по ссылке карточки).
           // Выпуклая кнопочка (блик сверху, торец снизу), чтобы было видно, что она нажимается;
@@ -274,7 +273,7 @@ function NewChip({ drop }) {
   )
 }
 
-// Глазик, капля цвета фона и иконка модели — поверх карточки, на EYE_LEFT.
+// Глазик, капля цвета фона и иконка модели — поверх карточки.
 // Глазик вынесен из карточки: вложенные <a> недопустимы, а главное —
 // переход по ссылке t.me/nft Телеграм перехватывает сам и показывает
 // превью подарка поверх приложения, так же как по ссылке в чате.
@@ -288,24 +287,16 @@ function CardEye({ item, modelIcons, onEye }) {
   // "B-Day Candle #12" → "BDayCandle-12" (07.12.2026: кривой апостроф и дефис ломали ссылку)
   const giftUrl = `https://t.me/nft/${item.name.replace(/[^A-Za-z0-9#]/g, '').replace('#', '-')}`
   return (
-    <div style={{
-      position: 'absolute',
-      left: EYE_LEFT,
-      top: '68%',
-      transform: 'translateY(-50%)',
-      display: 'flex',
-      alignItems: 'center',
-      gap: 6,
-    }}>
+    <>
       <a
         href={giftUrl}
         data-no-target
         onClick={() => onEye?.(item)}
         aria-label={`Показать подарок ${item.name}`}
         style={{
-          // зона нажатия больше рисунка: отрицательные поля сохраняют прежнее место в ряду
+          // зона нажатия больше рисунка
+          ...onRow((item.model ? EYE_LEFT : EYE_LEFT_NO_MODEL) - EYE_HIT_X),
           width: EYE_SIZE + 2 * EYE_HIT_X, height: EYE_SIZE + 2 * EYE_HIT_Y,
-          margin: `-${EYE_HIT_Y}px -${EYE_HIT_X}px`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           cursor: 'pointer', padding: 0,
           textDecoration: 'none',
@@ -334,12 +325,13 @@ function CardEye({ item, modelIcons, onEye }) {
         <div
           title={backdropName}
           style={{
-            width: 18, height: 18,
+            ...onRow(item.model ? DROP_LEFT : EYE_LEFT_NO_MODEL + EYE_SIZE + 6),
+            width: DROP_SIZE, height: DROP_SIZE,
             boxSizing: 'border-box',
             borderRadius: '50%',
-            border: '1.5px solid #000',
+            border: '1px solid #000',
             // свечение цветом фона — чтобы цвет читался ярче на тёмной карточке
-            boxShadow: `0 0 7px ${backdropColor}aa, 0 2px 4px rgba(0,0,0,0.5)`,
+            boxShadow: `0 0 9px ${backdropColor}aa, 0 2px 4px rgba(0,0,0,0.5)`,
           }}
         >
           <div style={{
@@ -353,12 +345,12 @@ function CardEye({ item, modelIcons, onEye }) {
 
       {/* иконка модели подарка; если картинки нет — просто не показываем */}
       {item.model && (
-        <ModelIcon name={item.model} size={38} icons={modelIcons} placeholder={false} style={{
-          marginLeft: 2,
+        <ModelIcon name={item.model} size={ICON_SIZE} icons={modelIcons} placeholder={false} style={{
+          ...onRow(ICON_LEFT, '50%'),      // крупная — по центру карточки, а не строки
           filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))',
           pointerEvents: 'none',
         }} />
       )}
-    </div>
+    </>
   )
 }
