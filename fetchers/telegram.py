@@ -132,7 +132,7 @@ class TelegramMarket:
         return listings
 
     async def newest(self, collection_address: str, collection_name: str, limit: int = 50) -> list[NFTListing]:
-        """Последние выставленные (или переоценённые) лоты, новые первыми: без сортировки Telegram отдаёт так."""
+        """Лоты, у которых последними трогали цену (выставили, сменили или поставили ту же): так — без сортировки."""
         from pyrogram.raw import functions as F
         gift_id = await self._gift_id(collection_name) if self.enabled else None
         if gift_id is None:

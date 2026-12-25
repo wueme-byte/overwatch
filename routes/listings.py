@@ -225,7 +225,7 @@ async def listings_live(body: LiveCheck):
     on_screen = [i.model_dump() for i in body.items]
     trusted = await trusted_items(redis, listings, [i["address"] for i in on_screen])
     if telegram_market.enabled and listings:
-        tgfeed.watching(body.collection, listings[0].collection_address, _telegram_cards(trusted, just))
+        tgfeed.watching(body.collection, listings, _telegram_cards(trusted, just))
     pt = await _portals_events(body.collection)
     status = await live_status(redis, listings, trusted, also_present=tg_seen, crafted=crafted,
                                check_now=set(body.check_now), pt_events=pt, just=just)

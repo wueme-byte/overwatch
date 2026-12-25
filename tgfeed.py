@@ -1,7 +1,9 @@
 """Маркет Telegram вживую (25.12.2026): новые лоты, цены, продажи — пока коллекцию кто-то смотрит.
 
 Ленты событий у Telegram нет, поэтому раз в TG_LIVE_EVERY с спрашиваем две страницы:
-  * последние выставленные — чего в прошлый раз не было, то выставили или переоценили;
+  * у кого последним трогали цену — новых лотов отдельно Telegram не показывает, а боты переставляют цены
+    пачками, и старый лот выглядит как новый. Новым считаем только лот, который дешевле самого дорогого лота
+    Telegram в копии коллекции (в ней все самые дешёвые), а в копии его нет. Дороже — не гадаем;
   * самые дешёвые — карточка с экрана должна быть среди них; её нет — продана или снята.
 Что именно — говорит сам Telegram: дата последней продажи подарка (telegram_market.last_sale). Точная продажа
 идёт и в историю продаж (sales.py): цена — та, что стояла на лоте, других на этом маркете не бывает.
@@ -39,6 +41,7 @@ class _Look:
     asked: float = 0.0                                      # последний опрос экрана
     at: float = 0.0                                         # когда смотрели мы
     newest: dict[str, str] = field(default_factory=dict)    # адрес → цена в прошлый раз
+    copy: list[NFTListing] = field(default_factory=list)    # лоты коллекции, как их знает экран
     cards: dict[str, dict] = field(default_factory=dict)    # карточки Telegram на экране (live._lot_info)
     seen: dict[str, float] = field(default_factory=dict)    # карточка → когда точно была в продаже
 
@@ -46,14 +49,14 @@ class _Look:
 _looks: dict[str, _Look] = {}
 
 
-def watching(collection: str, address: str, cards: list[dict]) -> None:
+def watching(collection: str, listings: list[NFTListing], cards: list[dict]) -> None:
     """Экран коллекции открыт, на нём эти лоты Telegram."""
-    look = _looks.setdefault(collection, _Look(address))
-    look.asked = time.time()
+    look = _looks.setdefault(collection, _Look(listings[0].collection_address))
+    look.asked, look.copy = time.time(), listings
     look.cards = {c["address"]: c for c in cards}
 
 
-def _fresh(newest: list[NFTListing], before: dict[str, str]) -> list[NFTListing]:
+def _touched(newest: list[NFTListing], before: dict[str, str]) -> list[NFTListing]:
     """Начало списка до первого знакомого лота: ниже — старые, поднявшиеся на место проданных."""
     out = []
     for lot in newest:
@@ -81,10 +84,15 @@ async def look_once(collection: str, look: _Look) -> None:
     known = look.newest if now - look.at < STALE else None
     changed = {}
     if known:
-        for lot in _fresh(newest, known):
-            changed[lot.nft_address] = lot
-            old = lot.nft_address in known or lot.nft_address in look.cards
-            justnow.note(collection, lot.nft_address, Event(justnow.PRICE if old else justnow.NEW, now, lot))
+        copy = {x.nft_address: x.price_ton for x in look.copy if x.marketplace is Marketplace.TELEGRAM}
+        edge = max(copy.values(), default=0)
+        for lot in _touched(newest, known):
+            addr = lot.nft_address
+            changed[addr] = lot
+            if addr in known or addr in look.cards or addr in copy:
+                justnow.note(collection, addr, Event(justnow.PRICE, now, lot))
+            elif lot.price_ton < edge:
+                justnow.note(collection, addr, Event(justnow.NEW, now, lot))
     look.newest, look.at = {x.nft_address: str(x.price_ton) for x in newest}, now
     cards = {a: c for a, c in look.cards.items() if a not in changed}
     look.seen = {a: look.seen.get(a, now) for a in look.cards}

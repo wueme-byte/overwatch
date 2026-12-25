@@ -14,7 +14,7 @@ from justnow import GONE, LEFT, NEW, PRICE, SOLD, Event
 from models import Marketplace
 from tests.test_mirror import Rd, full, mirror
 from tests.test_strike import sync
-from tests.test_updates import COL, MRKT, NAME, NAMES, PORTALS, item
+from tests.test_updates import MRKT, NAME, NAMES, PORTALS, item
 
 TON = 10**9
 
@@ -130,8 +130,10 @@ def tg(monkeypatch, make_listing):
     monkeypatch.setattr(tgfeed, "_looks", {})
     m.lot = lambda n, price: lot(make_listing, f"tg:MythMask-{n}", price, Marketplace.TELEGRAM, f"Myth Mask #{n}", model="Aero")
 
+    m.copy = [m.lot(50, "8")]
+
     async def look(*cards):
-        tgfeed.watching(NAME, COL, [live._lot_info(c) for c in cards])
+        tgfeed.watching(NAME, m.copy, [live._lot_info(c) for c in cards])
         await tgfeed.look_once(NAME, tgfeed._looks[NAME])
         return {a.rpartition("-")[2]: e.kind for a, e in justnow.of(NAME).items()}
     m.look = look
@@ -147,6 +149,16 @@ async def test_telegram_new_and_price(tg):
     assert await tg.look() == {"3": NEW}
     tg.new = [tg.lot(1, "4"), c, tg.lot(9, "1")]                   # №1 подешевел; №9 старый, поднялся снизу
     assert await tg.look() == {"3": NEW, "1": PRICE}
+
+
+@sync
+async def test_telegram_old_lots_touched_by_bots_are_not_new(tg):
+    """25.12, вживую: бот переставил цены пачкой — на экран посыпались «новые» лоты за 1000–6000."""
+    tg.copy = [tg.lot(1, "5"), tg.lot(2, "8")]
+    tg.new = [tg.lot(3, "7")]
+    await tg.look()
+    tg.new = [tg.lot(5, "6000"), tg.lot(2, "8"), tg.lot(4, "6"), tg.lot(3, "7")]
+    assert await tg.look() == {"2": PRICE, "4": NEW}
 
 
 @sync
