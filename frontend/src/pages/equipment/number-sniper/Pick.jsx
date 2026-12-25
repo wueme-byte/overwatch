@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { giftNumbers } from '../../../api/numberSniper'
-import ComboLock from './ComboLock'
+import Keypad from './Keypad'
 import { eta, num } from './format'
-import { GiftImg, Practice } from './parts'
+import { GiftImg } from './parts'
+import WatchEye from './WatchEye'
+import Terminal from './Terminal'
+import { useCraftLines, useWatch } from './craftLines'
 
-// Выбор номера: набрать на замке (колёсики крутятся пальцем) или взять готовый
-const TITLE = { soon: 'Soonest', same: 'All the same', famous: 'Lucky and famous', round: 'Round', row: 'In a row' }
+// Выбор номера: человек сам набирает его на клавиатуре; готовых номеров не предлагаем (решение владельца)
 const FRESH_MS = 20_000
 
 export default function Pick({ gift, onNext, onChangeGift }) {
   const [info, setInfo] = useState(null)
   const [error, setError] = useState(false)
-  const [text, setText] = useState('')               // цифры на замке, с нулями в начале
+  const [n, setN] = useState(0)                      // набранный номер, 0 — ещё ничего
 
   useEffect(() => {
     let alive = true, timer
@@ -20,9 +22,6 @@ export default function Pick({ gift, onNext, onChangeGift }) {
         const d = await giftNumbers(gift.id)
         if (!alive) return
         setInfo(d); setError(false)
-        // первый раз — самый ценный из ещё не прошедших, чтобы экран открылся не пустым
-        const first = (d.groups.find(g => g.id === 'same') || d.groups[0])?.numbers[0] || d.now + 1
-        setText(t => t || String(first).padStart(String(d.total).length, '0'))
       } catch { if (alive) setError(true) }
       if (alive) timer = setTimeout(load, FRESH_MS)
     }
@@ -30,38 +29,40 @@ export default function Pick({ gift, onNext, onChangeGift }) {
     return () => { alive = false; clearTimeout(timer) }
   }, [gift.id])
 
-  if (!info) return <p className="ns-sub ns-wait">{error ? 'This counter is not available right now. Trying again.' : 'Reading the counter…'}</p>
+  const live = useWatch(gift.id)
+  const lines = useCraftLines(live?.live ? live.now : 0)
 
-  const n = +text
-  const gone = n <= info.now, over = n > info.total
-  const time = eta(n - info.now, info.rate)
+  if (!info) return (
+    <>
+      <WatchEye tone={error ? 'shut' : 'busy'} />
+      <p className="ns-word" role="status">{error ? 'No signal from this counter' : 'Reading the counter…'}</p>
+      {error && <p className="ns-sub ns-mid">Trying again on our own. You can also pick another collection.</p>}
+      {error && <button className="ns-key other" onClick={onChangeGift}>Pick another</button>}
+    </>
+  )
+
+  const now = Math.max(info.now, live?.now || 0), rate = live?.rate || info.rate
+  const gone = n <= now, over = n > info.total       // тираж мог быть меньше, чем успели набрать
+  const time = eta(n - now, rate)
   const hint = () => {
-    if (gone) return 'This number is already taken.'
-    if (over) return `Only ${num(info.total)} exist.`
-    return time ? `Comes up in ${time}.` : 'Turn the wheels or pick one below.'
+    if (gone) return `Type a number above #${num(now)}`
+    if (over) return `Only ${num(info.total)} exist`
+    return time ? `Comes up in ${time}` : 'Nobody is upgrading right now'
   }
   return (
     <>
       <div className="ns-chosen">
         <GiftImg src={gift.img} width="56" height="56" />
-        <span><b>{gift.name}</b><small>Now at #{num(info.now)}</small></span>
+        <span><b>{gift.name}</b><small>Now at #{num(now)}</small></span>
         <button className="ns-link" onClick={onChangeGift}>Change</button>
       </div>
-      <Practice />
-      <h1 className="ns-h2">Which number do you want?</h1>
-      <div className="ns-case ns-dial"><ComboLock text={text} onChange={setText} /></div>
-      <p className="ns-hint" role="status">
-        {hint()}
-      </p>
-      {info.groups.map(g => (
-        <div className="ns-group" key={g.id}>
-          <b>{TITLE[g.id]}</b>
-          <div>{g.numbers.map(x => (
-            <button key={x} className={x === n ? 'on' : ''} aria-pressed={x === n} onClick={() => setText(String(x).padStart(text.length, '0'))}>{x}</button>
-          ))}</div>
-        </div>
-      ))}
-      <div className="ns-bar"><button className="ns-cta" disabled={gone || over} onClick={() => onNext(n)}>Go for #{n}</button></div>
+      <WatchEye size="mid" now={now} target={gone || over ? null : n} fast={rate > 4} label={`Number ${now}`} />
+      <p className="ns-word" role="status">{hint()}</p>
+      <Terminal name={gift.name} lines={lines} rate={rate} size="low" />
+      <div className="ns-bar">
+        <Keypad value={n} max={info.total} ready={!gone && !over} go="Go" onChange={setN} onGo={() => onNext(n)} />
+        <p className="ns-score">Practice, nothing is spent</p>
+      </div>
     </>
   )
 }

@@ -1,0 +1,30 @@
+/* Терминал (Terminal.jsx); префикс .tt- . Шрифт VT323 — буквы терминала DEC VT320 */
+.tt { position: relative; padding: 9px 11px 8px; border: 3px double #2c9a60; background: radial-gradient(ellipse at 50% 40%, #052012, #010602 85%); font: 400 18px/20px 'VT323', ui-monospace, monospace; color: #35c477; text-shadow: 0 0 7px rgba(77,255,154,.5); }
+/* строки развёртки */
+.tt::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 2px, rgba(0,0,0,.3) 2px 3px); }
+.tt p { margin: 0; white-space: pre; }
+.tt b { font-weight: 400; color: #9dffca; }
+.tt-cmd { overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
+.tt-out { height: 120px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.tt.tall .tt-out { height: 200px; }
+.tt.low .tt-out { height: 80px; }
+.tt-out p { display: flex; gap: 8px; }
+.tt time { flex: none; color: #259355; }
+.tt-out span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tt em { flex: none; margin-left: auto; font-style: normal; }
+.tt .t-note { color: #9dffca; }
+.tt .t-shot, .tt .t-shot time, .tt .t-lost, .tt .t-lost b, .tt .t-fail { color: #ffc14d; text-shadow: 0 0 7px rgba(255,181,71,.5); }
+.tt .t-mine, .tt .t-mine b, .tt .t-won { color: #d6ffe8; }
+/* выделение, как в консоли: цвета наоборот */
+.tt .t-hit { background: #4dff9a; }
+.tt .t-hit, .tt .t-hit b, .tt .t-hit time { color: #01150a; text-shadow: none; }
+.tt .t-cursor { height: 20px; align-items: center; }
+.tt .t-cursor i { width: 9px; height: 16px; background: #4dff9a; animation: tt-blink 1.06s steps(1) infinite; }
+@keyframes tt-blink { 50% { opacity: 0 } }
+.tt-load { display: flex; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #1f6b43; }
+.tt .tt-load > b { margin-left: auto; }
+.tt-load i { font-style: normal; color: #1f6b43; }
+.tt-load .on { color: #4dff9a; }
+.tt-load .mid { color: #ffc14d; }
+.tt-load .red { color: #ff6b5e; }
+@media (prefers-reduced-motion: reduce) { .tt .t-cursor i { animation: none; } }

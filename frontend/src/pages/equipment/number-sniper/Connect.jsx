@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import ComboLock from './ComboLock'
+import WatchEye from './WatchEye'
 
 // Человек подключает нашего бота в настройках Telegram; экран сам видит, что уже сделано
 const BOT = '@overwatch_sniper_bot'
@@ -11,7 +11,7 @@ export default function Connect({ data }) {
   }
   return (
     <>
-      <div className="ns-case"><ComboLock text={data.connected ? '77' : '00'} open={data.connected} /></div>
+      <WatchEye size="mid" big="1/2" tone={data.connected ? '' : 'shut'} arc={data.connected ? 50 : 0} />
       <h1>Connect your gifts</h1>
       <ol className="ns-steps">
         <li><span><b>Copy the bot name</b><small>Then open Telegram Settings → Chat Automation and paste it</small></span></li>

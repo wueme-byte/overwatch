@@ -12,6 +12,8 @@ from contextlib import closing
 from . import store
 
 MAX_AGE = 7 * 86400          # с — дольше охоту не держим
+WATCH_KEEP = 12              # с — столько после последнего вопроса экрана снайпер ещё следит за коллекцией
+MAX_WATCH = 3                # столько коллекций сразу: каждая — вопросы Telegram раз в секунду
 SILENT = 30                  # с — снайпер молчит дольше: считаем, что его нет
 ENDED = ("hit", "miss", "passed", "failed", "stopped")
 
@@ -36,6 +38,7 @@ CREATE TABLE IF NOT EXISTS hunts (
 CREATE UNIQUE INDEX IF NOT EXISTS one_active ON hunts (user_id) WHERE status = 'active'"""
 
 counters: dict[str, dict] = {}            # id вида подарка → строка снайпера; живут в памяти, он пришлёт снова
+watched: dict[str, dict] = {}             # за чем смотрят в терминале: id → {asked, at, rate}; живёт секунды
 _beat = 0.0
 _born = time.time()
 
@@ -82,6 +85,14 @@ def current(user_id: int) -> dict | None:
                                 (user_id,)).fetchone())
 
 
+def caught(user_id: int, count: int = 200) -> list[dict]:
+    """Галерея: номера, которые человек поймал, новые первыми."""
+    with closing(_connect()) as con:
+        return [dict(r) for r in con.execute("SELECT id, title, slug, number, ended FROM hunts"
+                                             " WHERE user_id = ? AND status = 'hit' ORDER BY id DESC LIMIT ?",
+                                             (user_id, count))]
+
+
 def stop(user_id: int) -> None:
     with closing(_connect()) as con, con:
         con.execute("UPDATE hunts SET status = 'stopped', ended = ?, seen = 1 WHERE user_id = ? AND status = 'active'",
@@ -93,12 +104,37 @@ def dismiss(user_id: int) -> None:
         con.execute("UPDATE hunts SET seen = 1 WHERE user_id = ? AND status != 'active'", (user_id,))
 
 
-def sync(reports: list[dict], fresh: list[dict] | None) -> tuple[dict, list[dict]]:
+def watch(gift_id: str) -> dict:
+    """Экран с терминалом открыт: просим снайпера следить и отдаём, где счётчик. live — данные свежие."""
+    t, c = time.time(), counters[gift_id]
+    w = watched.setdefault(gift_id, {"at": 0.0, "rate": 0.0})
+    w["asked"] = t
+    return {"now": c["now"], "rate": w["rate"] or c["rate"], "live": t - w["at"] < WATCH_KEEP}
+
+
+def _watching() -> list[dict]:
+    t = time.time()
+    for gid in [g for g, w in watched.items() if t - w["asked"] > WATCH_KEEP]:
+        del watched[gid]
+    last = sorted(watched, key=lambda g: -watched[g]["asked"])[:MAX_WATCH]
+    return [{"gift_id": g, "slug": counters[g]["slug"]} for g in last if g in counters]
+
+
+def _seen(live: list[dict]) -> None:
+    for r in live:
+        c, w = counters.get(r["gift_id"]), watched.get(r["gift_id"])
+        if c and w:
+            c["now"] = max(c["now"], r["now"])
+            w |= {"at": time.time(), "rate": r["rate"]}
+
+
+def sync(reports: list[dict], fresh: list[dict] | None, live: list[dict] = ()) -> tuple[dict, list[dict]]:
     """Доклад снайпера → (что ему делать дальше, охоты, которые сейчас закончились)."""
     global _beat
     _beat = time.time()
     if fresh:
         counters.update({c["id"]: c for c in fresh})
+    _seen(live)
     done = []
     with closing(_connect()) as con, con:
         for r in reports:
@@ -117,10 +153,10 @@ def sync(reports: list[dict], fresh: list[dict] | None) -> tuple[dict, list[dict
         if c and h["now"] > c["now"]:
             c["now"] = h["now"]
     orders = [{k: h[k] for k in ("id", "slug", "gift_id", "number", "shots")} for h in active]
-    return {"need_counters": not counters, "hunts": orders}, done
+    return {"need_counters": not counters, "hunts": orders, "watch": _watching()}, done
 
 
 def busiest(count: int = 6) -> list[dict]:
-    """Где репетировать: коллекции, у которых номера сейчас идут быстрее всего."""
-    moving = sorted((c for c in counters.values() if c["rate"] > 0 and c["now"] < c["total"]), key=lambda c: -c["rate"])
-    return moving[:count]
+    """Где репетировать: коллекции, у которых номера сейчас идут быстрее всего. Скорость ещё не измерена
+    (снайпер только что запустился) — всё равно показываем: пустой раздел выглядит сломанным."""
+    return sorted((c for c in counters.values() if c["now"] < c["total"]), key=lambda c: -c["rate"])[:count]

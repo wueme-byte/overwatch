@@ -61,15 +61,23 @@ async def me(body: Auth):
         out = await shelf.state(uid)
     except (bot.Offline, bot.BotError) as e:
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
-    return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "practice": hunts.busiest()}
+    return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "practice": hunts.busiest(),
+            "caught": await asyncio.to_thread(hunts.caught, uid)}
 
 
 @router.post("/number-sniper/numbers")
 async def pick(body: GiftBody):
-    """Счётчик коллекции и номера, до которых он ещё не дошёл."""
+    """Счётчик коллекции: где он сейчас и сколько всего."""
     _allowed(body)
-    c = _counter(body.gift_id)
-    return {**c, "groups": numbers.groups(c["now"], c["total"])}
+    return _counter(body.gift_id)
+
+
+@router.post("/number-sniper/watch")
+async def watch(body: GiftBody):
+    """Терминал: где счётчик прямо сейчас. Экран спрашивает раз в секунду, пока открыт."""
+    _allowed(body)
+    _counter(body.gift_id)
+    return hunts.watch(body.gift_id)
 
 
 @router.post("/number-sniper/plan")
@@ -146,9 +154,16 @@ class Report(BaseModel):
     numbers: list[int] = Field(default_factory=list, max_length=numbers.MAX_SHOTS)
 
 
+class Live(BaseModel):
+    gift_id: str = GIFT_ID
+    now: int = Field(..., gt=0)
+    rate: float = Field(0, ge=0)
+
+
 class SyncBody(BaseModel):
     hunts: list[Report] = Field(default_factory=list, max_length=100)
     counters: list[Counter] | None = Field(None, max_length=1000)
+    live: list[Live] = Field(default_factory=list, max_length=20)
 
 
 @router.post("/internal/number-sniper/sync", include_in_schema=False)
@@ -156,7 +171,8 @@ async def sync(body: SyncBody, x_internal_token: str | None = Header(None)):
     if not apilink.allowed(x_internal_token):
         raise HTTPException(status_code=403, detail="Forbidden")
     orders, done = await asyncio.to_thread(hunts.sync, [r.model_dump() for r in body.hunts],
-                                           [c.model_dump() for c in body.counters] if body.counters else None)
+                                           [c.model_dump() for c in body.counters] if body.counters else None,
+                                           [r.model_dump() for r in body.live])
     for h in done:                               # не ждём Telegram: снайпер должен получить ответ сразу
         t = asyncio.create_task(_tell(h))
         _messages.add(t)

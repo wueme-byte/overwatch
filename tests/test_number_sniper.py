@@ -69,7 +69,7 @@ def test_steps_of_connecting(ns, monkeypatch):
     telegram(monkeypatch, [[gift("1")]])
     assert me()["connected"] is False
     connect(rights=())
-    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "practice": []}
+    assert me() == {"connected": True, "can_view": False, "gifts": [], "stars": 0, "hunt": None, "practice": [], "caught": []}
     connect()
     assert me()["can_view"] and me()["stars"] == 74
     connect(enabled=False)
@@ -170,14 +170,6 @@ def refused(call):
     return e.value.status_code, e.value.detail
 
 
-def test_numbers_are_ahead_and_reachable():
-    got = {g["id"]: g["numbers"] for g in numbers.groups(340, 500000)}
-    assert 777 in numbers.groups(700, 1000)[1]["numbers"] and 420 in got["famous"]
-    assert all(340 < n <= 485000 for ns in got.values() for n in ns)
-    assert numbers.soonest(446612, 500000) == [446620, 446677, 446700, 446777, 447000]
-    assert numbers.groups(499999, 500000) == []
-
-
 def test_chances_grow_with_gifts_and_fall_with_speed_and_heat():
     slow, fast = numbers.chances(77777, 0.1), numbers.chances(77777, 30)
     assert slow == sorted(slow) and slow[4] > fast[4] and numbers.chances(77778, 1)[0] > numbers.chances(77777, 1)[0]
@@ -191,7 +183,7 @@ def test_hunt_from_start_to_message(ns, monkeypatch):
         sent.append(payload)
     monkeypatch.setattr(route.alert_send, "_bot", _bot)
     assert refused(begin) == (409, "not_open")
-    assert hunts.sync([], None)[0] == {"need_counters": True, "hunts": []}
+    assert hunts.sync([], None)[0] == {"need_counters": True, "hunts": [], "watch": []}
     hunts.sync([], [counter()])
     assert refused(lambda: begin(number=340)) == (409, "gone")
     h = begin()
@@ -213,13 +205,15 @@ def test_hunt_from_start_to_message(ns, monkeypatch):
     assert hunts.current(7)["status"] == "hit"
     hunts.dismiss(7)
     assert hunts.current(7) is None
+    assert [(c["title"], c["number"]) for c in hunts.caught(7)] == [("Vice Cream", 777)]      # закрытый итог остаётся в галерее
+    assert hunts.caught(8) == []
 
 
 def test_stop_and_silent_sniper(ns, monkeypatch):
     hunts.sync([], [counter()])
     h = begin()
     hunts.stop(7)
-    assert hunts.current(7) is None and hunts.sync([report(h["id"], "hit", 777, (777,))], None) == ({"need_counters": False, "hunts": []}, [])
+    assert hunts.current(7) is None and hunts.sync([report(h["id"], "hit", 777, (777,))], None) == ({"need_counters": False, "hunts": [], "watch": []}, [])
     monkeypatch.setattr(hunts, "_beat", 1.0)
     assert refused(begin)[0] == 503
 
@@ -227,3 +221,27 @@ def test_stop_and_silent_sniper(ns, monkeypatch):
 def test_every_end_has_words():
     for s in ("hit", "miss", "passed", "failed"):
         assert "Nothing was spent" in route.end_text({"status": s, "title": "X", "number": 7, "numbers": [8]})
+
+
+def test_terminal_watches_only_while_the_screen_is_open(ns, monkeypatch):
+    look = lambda gid="1": asyncio.run(route.watch(route.GiftBody(gift_id=gid)))      # noqa: E731
+    monkeypatch.setattr(hunts, "watched", {})
+    assert refused(look) == (409, "not_open")
+    hunts.sync([], [counter(str(i), rate=0.5) for i in range(1, 6)])
+    assert hunts.sync([], None)[0]["watch"] == []
+    assert look() == {"now": 340, "rate": 0.5, "live": False}              # снайпер ещё не начал
+    assert hunts.sync([], None)[0]["watch"] == [{"gift_id": "1", "slug": "ViceCream"}]
+    hunts.sync([], None, [{"gift_id": "1", "now": 345, "rate": 2.0}, {"gift_id": "2", "now": 999, "rate": 1.0}])
+    assert look() == {"now": 345, "rate": 2.0, "live": True} and hunts.counters["2"]["now"] == 340
+    for i in "2345":
+        look(i)
+    assert len(hunts.sync([], None)[0]["watch"]) == hunts.MAX_WATCH        # аккаунт бережём
+    for w in hunts.watched.values():
+        w["asked"] -= hunts.WATCH_KEEP + 1                                 # экраны закрыли
+    assert hunts.sync([], None)[0]["watch"] == [] and not hunts.watched
+
+
+def test_practice_is_offered_before_speed_is_known(ns, monkeypatch):
+    monkeypatch.setattr(hunts, "counters", {})
+    hunts.sync([], [counter("1", rate=0), counter("2", rate=0.1), counter("3", now=5, total=5)])
+    assert [c["id"] for c in hunts.busiest()] == ["2", "1"]

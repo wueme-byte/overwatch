@@ -17,8 +17,9 @@ async function post(path, extra = {}) {
   return res.json()
 }
 
-export const numberSniperMe = () => post('me')     // { connected, can_view, stars, gifts, practice, hunt }
-export const giftNumbers = gift_id => post('numbers', { gift_id })                 // { now, total, rate, groups }
+export const numberSniperMe = () => post('me')     // { connected, can_view, stars, gifts, practice, hunt, caught }
+export const giftNumbers = gift_id => post('numbers', { gift_id })                 // { now, total, rate }
+export const watchGift = gift_id => post('watch', { gift_id })                     // { now, rate, live }
 export const numberPlan = (gift_id, number) => post('plan', { gift_id, number })   // { now, price, chances }
 export const startHunt = (gift_id, number, shots) => post('start', { gift_id, number, shots })
 export const currentHunt = () => post('hunt')      // { hunt, alive }

@@ -1,26 +1,14 @@
 import { useEffect, useState } from 'react'
+import WatchEye from './WatchEye'
 import { giftArt, liveArt } from '../../../api/numberSniper'
-import ComboLock from './ComboLock'
 import { num } from './format'
+import { CatchCard } from './Gallery'
 import { GiftImg, Padlock } from './parts'
 import useBackButton from '../../../hooks/useBackButton'
 import { POPUP } from '../../../lib/backStack'
-import { isAppActive } from '../../../lib/appActive'
 
 // Неулучшенные подарки человека: готовые горят и ведут к выбору номера, на остальные — окошко.
-// Ниже — репетиция на чужой открытой коллекции: счётчик живой, подарки не нужны.
-
-// На замке над подарками по очереди набираются номера, за которыми охотятся
-const FAMOUS = ['77777', '42069', '31337', '55555', '10000', '12345']
-function Showcase() {
-  const [i, setI] = useState(0)
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const t = setInterval(() => { if (isAppActive()) setI(n => (n + 1) % FAMOUS.length) }, 3500)
-    return () => clearInterval(t)
-  }, [])
-  return <div className="ns-case"><ComboLock text={FAMOUS[i]} /></div>
-}
+// Пристрелка (Range) открыта всегда. Ниже — репетиция на чужой открытой коллекции: счётчик живой, подарки не нужны.
 
 const PRACTICE_GIFTS = 8
 const label = g => g.name || `${g.price} ⭐ gift`
@@ -30,30 +18,40 @@ function hintOf(any, ready) {
   return ready ? 'Tap a glowing gift to choose its number.' : 'None is ready yet. They light up when Telegram opens upgrades.'
 }
 
-export default function Gifts({ data, onPick, onRules }) {
+const SHOWN = 8                        // последних поимок на этом экране, остальные — в галерее
+
+export default function Gifts({ data, catches, onPick, onRules, onRange, onGallery }) {
   const { gifts, practice } = data
   const [locked, setLocked] = useState(null)
   const anyReady = gifts.some(g => g.ready)
   return (
     <>
-      <Showcase />
-      <div className="ns-row"><h1>Your gifts</h1><button className="ns-link" onClick={onRules}>How it works</button></div>
+      <button className="ns-hero" onClick={onRange} aria-label="Open the practice range">
+        <WatchEye size="hero" now={76} target={77} arc={70} />
+        <span><b>Practice range</b><small>Watch the numbers, pick one, take the shot. Nothing is spent.</small><em>Take aim</em></span>
+      </button>
+      <div className="ns-row"><h2>Your catches</h2>{catches.length > 0 && <button className="ns-link" onClick={onGallery}>See all {catches.length}</button>}</div>
+      {catches.length > 0
+        ? <div className="ns-strip">{catches.slice(0, SHOWN).map(x => <CatchCard key={x.key} item={x} />)}</div>
+        : <p className="ns-sub">Land a number and it stays here.</p>}
+      <div className="ns-row"><h1 className="ns-h2">Your gifts</h1><button className="ns-link" onClick={onRules}>How it works</button></div>
       <p className="ns-sub">
         {hintOf(gifts.length > 0, anyReady)}
       </p>
       <div className="ns-grid">
+        {gifts.length === 0 && [0, 1, 2].map(i => <span key={i} className="ns-empty" />)}
         {gifts.map(g => (
           <button key={g.id} className={`ns-gift${g.ready ? ' ready' : ''}`}
             onClick={() => (g.ready ? onPick({ id: g.id, name: label(g), count: g.count, img: [giftArt(g.id)] }) : setLocked(g))}>
             <span className="ns-img"><img src={giftArt(g.id)} alt="" decoding="async" />{!g.ready && <Padlock />}</span>
-            <b>{label(g)}</b><small>{g.count}</small>
+            <b>{label(g)}</b><small>{g.ready ? 'Ready' : 'Waiting'}</small><em>{g.count}</em>
           </button>
         ))}
       </div>
       {practice.length > 0 && (
         <section className="ns-try">
-          <h2>Try it now</h2>
-          <p className="ns-sub">Real counters, pretend gifts. Nothing is spent.</p>
+          <h2>Live counters</h2>
+          <p className="ns-sub">Real collections, pretend gifts. Nothing is spent.</p>
           <div className="ns-strip">
             {practice.map(c => (
               <button key={c.id} onClick={() => onPick({ id: c.id, name: c.title, count: PRACTICE_GIFTS, img: liveArt(c.slug, c.now) })}>
@@ -64,12 +62,12 @@ export default function Gifts({ data, onPick, onRules }) {
           </div>
         </section>
       )}
-      {locked && <NotReady gift={locked} onClose={() => setLocked(null)} />}
+      {locked && <NotReady gift={locked} onClose={() => setLocked(null)} onRange={onRange} />}
     </>
   )
 }
 
-function NotReady({ gift, onClose }) {
+function NotReady({ gift, onClose, onRange }) {
   useEffect(() => {
     const onKey = e => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -82,7 +80,8 @@ function NotReady({ gift, onClose }) {
         <img src={giftArt(gift.id)} alt="" width="84" height="84" />
         <b>{gift.name || 'This gift'} is not ready yet</b>
         <span>Telegram has not opened upgrades for this gift. We will message you when it does.</span>
-        <button className="ns-cta" onClick={onClose} autoFocus>OK</button>
+        <button className="ns-cta" onClick={onRange} autoFocus>Practice now</button>
+        <button className="ns-link" onClick={onClose}>Close</button>
       </div>
     </div>
   )

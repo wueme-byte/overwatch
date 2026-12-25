@@ -7,10 +7,16 @@ export const Padlock = ({ size = 24 }) => (
   </svg>
 )
 
-export const Practice = () => <p className="ns-practice">Practice · nothing is spent</p>
-
 /** Картинка подарка из списка адресов: номер могли сжечь, тогда берём следующий. */
 export function GiftImg({ src, ...rest }) {
   const [i, setI] = useState(0)
-  return <img src={src[Math.min(i, src.length - 1)]} alt="" decoding="async" onError={() => setI(k => Math.min(k + 1, src.length - 1))} {...rest} />
+  if (i >= src.length) return <GiftSign {...rest} />
+  return <img src={src[i]} alt="" decoding="async" onError={() => setI(k => k + 1)} {...rest} />
 }
+
+/** Подарок с логотипа — когда картинки нет ни одной. */
+const GiftSign = ({ width = 64, height = 64 }) => (
+  <svg className="ns-sign" aria-hidden="true" width={width} height={height} viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round">
+    <path d="M14 24h36v8H14zM17 32h30v18H17zM32 24v26M32 24c-14 0-13-12-6-11 4 .5 6 6 6 11zM32 24c14 0 13-12 6-11-4 .5-6 6-6 11z" />
+  </svg>
+)

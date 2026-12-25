@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { numberPlan, startHunt } from '../../../api/numberSniper'
 import { num } from './format'
-import { Practice } from './parts'
+import WatchEye from './WatchEye'
+import Wheel from './Wheel'
 
 // Сколько подарков пустить: сразу видно, как меняется шанс и сколько это стоило бы
 const ERROR = { busy: 'A hunt is already running.', gone: 'This number just went by. Pick another one.', not_open: 'Upgrades are not open for this gift.' }
@@ -25,24 +26,14 @@ export default function Limits({ gift, number, onStarted, onGone }) {
       setBusy(false)
     }
   }
-  if (!plan) return <p className="ns-sub ns-wait">{error || 'Counting your chance…'}</p>
+  if (!plan) return <><WatchEye tone={error ? 'shut' : 'busy'} /><p className="ns-word" role="status">{error || 'Counting your chance…'}</p></>
   const max = Math.min(gift.count, plan.chances.length)
   const p = Math.round(plan.chances[shots - 1] * 100)
   return (
     <>
-      <div className="ns-ring">
-        <svg aria-hidden="true" viewBox="0 0 272 272" fill="none">
-          <circle cx="136" cy="136" r="122" stroke="#0e2f2a" strokeWidth="14" />
-          <circle cx="136" cy="136" r="122" stroke="#2ee6c8" strokeWidth="14" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - p} transform="rotate(-90 136 136)" />
-        </svg>
-        <span role="status"><b>{p}%</b><small>chance to land</small><em>#{number}</em></span>
-      </div>
-      <Practice />
-      <div className="ns-count">
-        <button aria-label="Fewer gifts" disabled={shots <= 1} onClick={() => setShots(s => s - 1)}>−</button>
-        <span><b>{shots}</b><small>{shots === 1 ? 'gift' : 'gifts'} to use</small></span>
-        <button aria-label="More gifts" disabled={shots >= max} onClick={() => setShots(s => s + 1)}>+</button>
-      </div>
+      <WatchEye big={`${p}%`} arc={p} label={`${p}% chance`} />
+      <p className="ns-word">chance to land #{number}</p>
+      <div className="ns-wheels one"><Wheel title="Gifts per hit" value={shots} min={1} max={max} onChange={setShots} /></div>
       <dl className="ns-sum">
         <div><dt>Upgrade price</dt><dd>{num(plan.price)} Stars each</dd></div>
         <div><dt>A real hunt would cost up to</dt><dd>{num(plan.price * shots)} Stars</dd></div>
