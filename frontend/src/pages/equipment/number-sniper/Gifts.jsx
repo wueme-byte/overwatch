@@ -60,8 +60,8 @@ export default function Gifts({ data, catches, onPick, onRules, onRange, onGalle
       </div>
       <div className="ns-row"><h2>Your catches</h2>{catches.length > 0 && <button className="ns-link" onClick={onGallery}>See all {catches.length}</button>}</div>
       {catches.length > 0
-        ? <div className="ns-strip">{catches.slice(0, SHOWN).map(x => <CatchCard key={x.key} item={x} />)}</div>
-        : <p className="ns-sub">Land a number and it stays here.</p>}
+        ? <div className="ns-strip">{catches.slice(0, SHOWN).map(x => <CatchCard key={x.id} item={x} />)}</div>
+        : <p className="ns-sub">Numbers from your real hunts stay here.</p>}
       {pop && <Pop {...pop} action="Practice now" onAction={onRange} onClose={() => setPop(null)} />}
     </>
   )

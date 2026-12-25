@@ -13,6 +13,7 @@ const RIGHTS_MS = 3000
 const ERROR = {
   busy: 'A hunt is already running.', full: 'All spots are taken. Try again later or use the practice range.',
   gone: 'This number just went by. Pick another one.', not_open: 'Upgrades are not open for this gift.',
+  taken: 'Someone on Overwatch is already hunting this number. Pick another one.',
   few_gifts: 'You no longer have that many gifts ready.', price: 'The price has changed. Check it and start again.',
   stars: 'Not enough Stars on your account.', rights: 'The bot lost its permission. Turn it on again.',
 }
@@ -47,7 +48,7 @@ export default function Limits({ gift, number, onStarted, onGone }) {
     setBusy(true); setError(''); setSure(false)
     try { onStarted(await (live ? startLiveHunt(gift.id, number, shots, price) : startHunt(gift.id, number, shots))) } catch (e) {
       setError(ERROR[e.code] || 'The sniper is resting. Try again in a minute.')
-      if (e.code === 'gone') setTimeout(onGone, 1800)
+      if (e.code === 'gone' || e.code === 'taken') setTimeout(onGone, 1800)
       else setAsked(n => n + 1)
       setBusy(false)
     }

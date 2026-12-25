@@ -1,4 +1,5 @@
 import QuietHours from './QuietHours'
+import { loginOf } from '../../lib/login'
 
 /* Неподвижные части экрана Equipment: фон, полоса со стрелкой, заголовок и кнопка «+». */
 const AMBER = '#ffb547'
@@ -54,7 +55,7 @@ export function TopBar({ onBack }) {
 export function Intro() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: AMBER }}>OW://EQUIPMENT</span>
+      <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: AMBER }}>{loginOf()}://EQUIPMENT</span>
       <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#fff', letterSpacing: '-0.5px' }}>Equipment</h1>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,0.55)' }}>
         Tools that watch every market around the clock and ping you in Telegram when there is a deal.

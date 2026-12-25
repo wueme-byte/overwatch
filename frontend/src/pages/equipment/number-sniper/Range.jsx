@@ -7,7 +7,6 @@ import Keypad from './Keypad'
 import { closest, missText } from '../../../lib/landing'
 import EyeStage from './EyeStage'
 import { useLanding } from './useLanding'
-import { keepCatch, RANGE_GIFT } from './catches'
 import { feel } from './feel'
 import Terminal from './Terminal'
 
@@ -50,9 +49,8 @@ export default function Range() {
       if (s.shots !== fired) feel.shot()
       else if (s.aim && s.aim.target - s.n <= CLOSE) feel.near(s.aim.target - s.n)
       if (s.result && s.result !== had) {
-        const { hit, target: number } = s.result
+        const { hit } = s.result
         setScore(x => ({ hits: x.hits + hit, shots: x.shots + 1, streak: hit ? x.streak + 1 : 0 }))
-        if (hit) keepCatch(number)
       }
       // цель и наш ближайший номер уже напечатаны — он вылетает из терминала
       const mine = (s.landing || s.result)?.mine, goal = (s.aim || s.result)?.target
@@ -84,7 +82,7 @@ export default function Range() {
       <EyeStage size="mid" got={got} phase={phase} from={term} now={n} target={aim?.target ?? (done || !ready ? null : target)} mine={landing?.mine}
         tense={!!aim && aim.target - n <= CLOSE} fast={!landing} shot={fired} arc={arc} label={`Number ${n}`} />
       <p className={`ns-word${done && phase !== 'fly' ? (done.hit ? ' good' : ' bad') : ''}`} role="status">{word()}</p>
-      <Terminal ref={term} name={RANGE_GIFT.title} lines={view.lines} rate={RATE} />
+      <Terminal ref={term} name="Vice Cream" lines={view.lines} rate={RATE} />
       <div className="ns-bar">
         <Keypad value={target} max={LAST} round={fired} locked={!!aim} ready={ready} go={aim ? 'Hunting' : 'Hunt'} onChange={pick} onGo={shootAt} />
         <p className="ns-score">{score.shots > 0 ? `${score.hits} of ${score.shots} landed${score.streak > 1 ? `, ${score.streak} in a row` : ''}. ` : ''}Practice, nothing is spent</p>

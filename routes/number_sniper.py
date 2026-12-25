@@ -145,6 +145,8 @@ async def start_live(body: LiveBody):
         return await asyncio.to_thread(hunts.start, uid, c, body.number, body.shots, live)
     except hunts.Busy:
         raise HTTPException(status_code=409, detail="busy") from None
+    except hunts.Taken:
+        raise HTTPException(status_code=409, detail="taken") from None
     except hunts.Full:
         raise HTTPException(status_code=409, detail="full") from None
 

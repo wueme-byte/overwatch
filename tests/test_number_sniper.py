@@ -206,8 +206,7 @@ def test_hunt_from_start_to_message(ns, monkeypatch):
     assert hunts.current(7)["status"] == "hit"
     hunts.dismiss(7)
     assert hunts.current(7) is None
-    assert [(c["title"], c["number"]) for c in hunts.caught(7)] == [("Vice Cream", 777)]      # закрытый итог остаётся в галерее
-    assert hunts.caught(8) == []
+    assert hunts.caught(7) == []                     # репетиция в галерею не попадает
 
 
 def test_open_to_everyone(ns, monkeypatch):
@@ -317,9 +316,12 @@ def test_real_hunt_refusals(real, monkeypatch):
     assert refused(live) == (409, "rights")
 
 
-def test_only_one_real_hunt_and_it_keeps_its_place(real, monkeypatch):
+def test_one_hunter_per_number_and_real_hunts_keep_their_place(real, monkeypatch):
     hunts.start(50, counter(), 777, 1, {"max_stars": 1})
-    assert refused(live) == (409, "full")
+    assert refused(live) == (409, "taken") and live(number=778)["status"] == "active"
+    hunts.stop(7)
+    monkeypatch.setattr(hunts, "MAX_LIVE", 1)
+    assert refused(lambda: live(number=779)) == (409, "full")
     for uid in range(hunts.MAX_ACTIVE):
         hunts.start(uid + 100, counter(), 777, 1)              # репетиции мест у настоящей не отнимают
     later = hunts.time.time() + hunts.TURN + 1
@@ -334,6 +336,13 @@ def test_stop_after_the_shot_still_shows_the_result(real):
     assert hunts.sync([report(h["id"], now=700)], None)[1] == [] and hunts.current(7) is None
     done = hunts.sync([report(h["id"], "miss", 779, (778, 779)) | {"spent": 25}], None)[1]
     assert done[0]["spent"] == 25 and hunts.current(7)["status"] == "miss"
+
+
+def test_real_catch_stays_in_the_gallery(real):
+    h = live()
+    hunts.sync([report(h["id"], "hit", 777, (777,)) | {"spent": 25}], None)
+    hunts.dismiss(7)
+    assert [(c["title"], c["number"]) for c in hunts.caught(7)] == [("Vice Cream", 777)] and hunts.caught(8) == []
 
 
 def test_real_texts_are_honest():
@@ -352,4 +361,4 @@ def test_old_table_gets_new_columns(ns):
         con.executescript(old)
         con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, status, start, now, created, ended)"
                     " VALUES (7, '1', 'X', 'X', 7, 1, 'hit', 1, 7, 1, 2)")
-    assert hunts.current(7)["live"] is False and hunts.caught(7)[0]["live"] == 0
+    assert hunts.current(7)["live"] is False and hunts.caught(7) == []

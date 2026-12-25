@@ -3,7 +3,7 @@ import { apiFetch, BASE } from './base'
 // Number Sniper (23.12.2026, routes/number_sniper.py). Подарки и звёзды тратит только startLiveHunt.
 // Ошибка несёт status и code: 403 — раздел ещё не открыт этому человеку, 503 — Telegram или снайпер
 // не отвечают, 409 — busy (охота уже идёт), gone (номер прошёл), not_open,
-// full (мест нет); у настоящей охоты ещё rights, few_gifts, price, stars.
+// full (мест нет); у настоящей охоты ещё taken, rights, few_gifts, price, stars.
 async function post(path, extra = {}) {
   const res = await apiFetch(`/number-sniper/${path}`, {
     method: 'POST',

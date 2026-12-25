@@ -1,5 +1,6 @@
 import '@fontsource/vt323/latin-400.css'
 import './terminal.css'
+import { loginOf } from '../../../lib/login'
 import { speedOf } from './craftLines'
 
 // Терминал как на старой Unix-машине: зелёный люминофор, команда сверху, журнал с [  OK  ], внизу загрузка.
@@ -17,7 +18,7 @@ export default function Terminal({ name, lines, rate, size = '', ref }) {
   const load = loadOf(rate), log = file(name)
   return (
     <div className={`tt ${size}`} ref={ref}>
-      <p className="tt-cmd"><b>root@overwatch</b>:~# tail -f {log}</p>
+      <p className="tt-cmd"><b>{loginOf()}@overwatch</b>:~# tail -f {log}</p>
       <div className="tt-out" role="log" aria-live="off">
         <div>
           {lines.map(l => (

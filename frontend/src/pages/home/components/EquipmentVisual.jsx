@@ -1,5 +1,6 @@
 import './EquipmentVisual.css'
 import { TOOLS } from '../../equipment/tools'
+import { loginOf } from '../../../lib/login'
 
 // Картинка карточки Equipment (главная): консоль с логом и стойка на 10 слотов.
 // Цвета и метки — те же, что у инструментов на экране Equipment (pages/equipment/tools.js).
@@ -27,7 +28,7 @@ export default function EquipmentVisual() {
       <div className="eqv-lines" />
       <div className="eqv-panes">
         <div className="eqv-pane eqv-term">
-          <div className="eqv-hd">OW://CONSOLE</div>
+          <div className="eqv-hd">{loginOf()}://CONSOLE</div>
           <div className="eqv-win">
             <div className="eqv-log">
               {LOG.map(([id, tag, text, result], i) => {

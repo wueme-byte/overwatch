@@ -78,13 +78,13 @@ const T = {
 
 // кнопки и подписи карточки
 export const UI = {
-  en: { configure: 'Set up', search: 'Set up in Search ›', off: 'Turn off', another: '+ Add another', bot: 'THE BOT WILL SEND', free: 'FREE', on: 'ON' },
-  ru: { configure: 'Настроить', search: 'Настроить в Search ›', off: 'Выключить', another: '+ Добавить ещё', bot: 'БОТ ПРИШЛЁТ', free: 'БЕСПЛАТНО', on: 'ВКЛ' },
-  uk: { configure: 'Налаштувати', search: 'Налаштувати в Search ›', off: 'Вимкнути', another: '+ Додати ще', bot: 'БОТ НАДІШЛЕ', free: 'БЕЗКОШТОВНО', on: 'УВІМК' },
-  zh: { configure: '设置', search: '在 Search 中设置 ›', off: '关闭', another: '+ 再添加一个', bot: '机器人会发来', free: '免费', on: '已开启' },
-  tr: { configure: 'Ayarla', search: 'Search’te ayarla ›', off: 'Kapat', another: '+ Bir tane daha ekle', bot: 'BOT ŞUNU GÖNDERİR', free: 'ÜCRETSİZ', on: 'AÇIK' },
-  ar: { configure: 'إعداد', search: 'الإعداد في Search ›', off: 'إيقاف', another: '+ أضف آخر', bot: 'سيرسل البوت', free: 'مجاني', on: 'يعمل' },
-  fa: { configure: 'تنظیم', search: 'تنظیم در Search ›', off: 'خاموش کردن', another: '+ یکی دیگر اضافه کنید', bot: 'ربات می‌فرستد', free: 'رایگان', on: 'روشن' },
+  en: { configure: 'Set up', search: 'Set up in Search ›', off: 'Turn off', another: '+ Add another', bot: 'THE BOT WILL SEND', on: 'ON' },
+  ru: { configure: 'Настроить', search: 'Настроить в Search ›', off: 'Выключить', another: '+ Добавить ещё', bot: 'БОТ ПРИШЛЁТ', on: 'ВКЛ' },
+  uk: { configure: 'Налаштувати', search: 'Налаштувати в Search ›', off: 'Вимкнути', another: '+ Додати ще', bot: 'БОТ НАДІШЛЕ', on: 'УВІМК' },
+  zh: { configure: '设置', search: '在 Search 中设置 ›', off: '关闭', another: '+ 再添加一个', bot: '机器人会发来', on: '已开启' },
+  tr: { configure: 'Ayarla', search: 'Search’te ayarla ›', off: 'Kapat', another: '+ Bir tane daha ekle', bot: 'BOT ŞUNU GÖNDERİR', on: 'AÇIK' },
+  ar: { configure: 'إعداد', search: 'الإعداد في Search ›', off: 'إيقاف', another: '+ أضف آخر', bot: 'سيرسل البوت', on: 'يعمل' },
+  fa: { configure: 'تنظیم', search: 'تنظیم در Search ›', off: 'خاموش کردن', another: '+ یکی دیگر اضافه کنید', bot: 'ربات می‌فرستد', on: 'روشن' },
 }
 
 /** Тексты карточки инструмента id на языке lang (нет перевода — английский). */

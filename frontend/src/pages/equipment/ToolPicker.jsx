@@ -48,7 +48,7 @@ function InfoCard({ t, isOn, lang, setLang, onConfigure, onTurnOff, mine = [] })
           <b style={{ font: "700 18px 'Chakra Petch', sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>{t.name}</b>
           <span style={{ font: "700 12.5px 'Manrope Variable', Manrope, sans-serif", color: c }}>{text.tag}</span>
         </span>
-        <span className="eq-info-free">{isOn ? `${ui.on} · ` : ''}{ui.free}</span>
+        {isOn && <span className="eq-info-on">{ui.on}</span>}
       </div>
       <ToolScene id={t.id} caption={text.caption} rtl={dir === 'rtl'} />
       <p dir={dir} style={{ margin: 0, fontSize: 14.5, lineHeight: 1.45, fontWeight: 600, color: '#fff' }}>{text.about}</p>

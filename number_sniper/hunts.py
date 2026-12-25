@@ -13,7 +13,7 @@ from . import store
 
 MAX_AGE = 7 * 86400          # с — дольше охоту не держим
 MAX_ACTIVE = 5               # охот сразу у всех вместе — столько ведёт снайпер (gift-sniper, serve.MAX_HUNTS)
-MAX_LIVE = 1                 # настоящих сразу у всех (serve.MAX_LIVE); место они не уступают
+MAX_LIVE = 50                # настоящих сразу у всех (serve.MAX_LIVE); место они не уступают
 TURN = 3600                  # с — мест нет: самая старая охота, идущая дольше, уступает место новой
 WATCH_KEEP = 12              # с — столько после последнего вопроса экрана снайпер ещё следит за коллекцией
 MAX_WATCH = 3                # столько коллекций сразу: каждая — вопросы Telegram раз в секунду
@@ -51,6 +51,10 @@ _born = time.time()
 
 class Busy(Exception):
     """У человека уже идёт охота."""
+
+
+class Taken(Exception):
+    """За этим номером уже по-настоящему охотится другой наш человек: двоим он не достанется."""
 
 
 class Full(Exception):
@@ -99,8 +103,13 @@ def start(user_id: int, counter: dict, number: int, shots: int, live: dict | Non
             raise Busy
         if not live:
             _make_room(con)
-        elif con.execute("SELECT COUNT(*) FROM hunts WHERE status = 'active' AND live != ''").fetchone()[0] >= MAX_LIVE:
-            raise Full
+        else:
+            real = [(r["gift_id"], r["number"]) for r in
+                    con.execute("SELECT gift_id, number FROM hunts WHERE status = 'active' AND live != ''")]
+            if (counter["id"], number) in real:
+                raise Taken
+            if len(real) >= MAX_LIVE:
+                raise Full
         try:
             i = con.execute("INSERT INTO hunts (user_id, gift_id, title, slug, number, shots, start, now, rate, created, live)"
                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -119,10 +128,10 @@ def current(user_id: int) -> dict | None:
 
 
 def caught(user_id: int, count: int = 200) -> list[dict]:
-    """Галерея: номера, которые человек поймал, новые первыми."""
+    """Галерея: номера, которые человек поймал по-настоящему, новые первыми. Репетиции не считаем."""
     with closing(_connect()) as con:
-        return [dict(r) for r in con.execute("SELECT id, title, slug, number, ended, live != '' AS live FROM hunts"
-                                             " WHERE user_id = ? AND status = 'hit' ORDER BY id DESC LIMIT ?",
+        return [dict(r) for r in con.execute("SELECT id, title, slug, number, ended FROM hunts"
+                                             " WHERE user_id = ? AND status = 'hit' AND live != '' ORDER BY id DESC LIMIT ?",
                                              (user_id, count))]
 
 
