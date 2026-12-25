@@ -9,7 +9,7 @@ export default function usePermit() {
   const t = permitText(lang)
   return {
     t, dir: LANGS.find(l => l.id === lang).rtl ? 'rtl' : 'ltr',
-    say: text => pieces(text, t.names).map((p, i) => (typeof p === 'string' ? p : <b key={i}>{p.name}</b>)),
+    say: text => pieces(text, t.names).map((p, i) => (typeof p === 'string' ? p : <b key={i}><bdi>{p.name}</bdi></b>)),
     flags: <Flags lang={lang} onPick={id => { setLang(id); saveLang(id) }} />,
   }
 }
