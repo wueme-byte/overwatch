@@ -1,21 +1,28 @@
 import { Step } from './parts'
+import { OpenSettings, Rights } from './Permit'
+import usePermit from './usePermit'
 import WatchEye from './WatchEye'
 
-// Перед первой настоящей охотой: Telegram просит два права. Называем их как в Telegram и честно говорим, что они значат.
+// Перед первой настоящей охотой: Telegram просит ещё два права. Показываем раздел, как он выглядит в Telegram,
+// и честно говорим, что эти права значат.
 export default function Allow() {
+  const { t, dir, say, flags } = usePermit()
   return (
     <>
-      <WatchEye size="mid" big="2" tone="shut" />
-      <div className="ns-lead">
-        <h1>Let the bot upgrade</h1>
-        <p className="ns-sub ns-mid">Two switches in Telegram, only once.</p>
+      <WatchEye size="mid" big="3/5" tone="shut" />
+      {flags}
+      <div className="ns-permit" dir={dir}>
+        <div className="ns-lead">
+          <h1>{t.allow}</h1>
+          <p className="ns-sub ns-mid">{t.allowSub}</p>
+        </div>
+        <ol className="ns-steps">
+          <Step n={1} now title={say(t.find)}>{say(t.way)}<OpenSettings>{t.open}</OpenSettings></Step>
+          <Step n={2} now title={t.three}>{say(t.tickText)}<Rights names={t.names} need={[0, 3, 4]} leave={t.leave} /></Step>
+        </ol>
+        <p className="ns-sub ns-mid">{t.warn}</p>
+        <p className="ns-safe" role="status">{t.wait}</p>
       </div>
-      <ol className="ns-steps">
-        <Step n={1} now title="Open the bot settings">In Telegram Settings tap <b>Chat Automation</b>, then <b>Manage Gifts and Stars</b>.</Step>
-        <Step n={2} now title="Turn on two switches"><b>Transfer and Upgrade Gifts</b> and <b>Transfer Stars</b>.</Step>
-      </ol>
-      <p className="ns-sub ns-mid">Telegram will warn that a bot with these switches can also give gifts and Stars away. We only upgrade the gifts you confirm. You can turn both off after the hunt.</p>
-      <p className="ns-safe" role="status">This page updates by itself</p>
     </>
   )
 }

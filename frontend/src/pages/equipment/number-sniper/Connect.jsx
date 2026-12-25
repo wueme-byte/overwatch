@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Step } from './parts'
+import { OpenSettings, Rights } from './Permit'
+import usePermit from './usePermit'
 import WatchEye from './WatchEye'
 
-// Человек подключает нашего бота в настройках Telegram. Один список из четырёх шагов: сделанный шаг сам получает галочку,
+// Человек подключает нашего бота в настройках Telegram. Один список из трёх шагов: сделанный шаг сам получает галочку,
 // текущий подсвечен. Premium для этого не нужен (Bot API). Пристрелка доступна и без подключения.
 const BOT = '@overwatch_sniper_bot'
 
@@ -19,29 +21,32 @@ async function copyText(text) {
 
 export default function Connect({ data, onRange }) {
   const [copied, setCopied] = useState('')              // '' | 'yes' | 'no'
+  const { t, dir, say, flags } = usePermit()
   const { connected, can_view: seen } = data
-  const now = connected ? 4 : copied ? 2 : 1              // какой шаг сейчас
-  const step = n => ({ n, done: n < now && (n === 1 || connected), now: n === now })
+  const now = connected ? 3 : copied ? 2 : 1              // какой шаг сейчас
+  const step = n => ({ n, done: n < now, now: n === now })
   return (
     <>
-      <WatchEye size="mid" big={seen ? 'OK' : `${now}/4`} tone={connected ? '' : 'shut'} arc={(now - 1) * 25} />
-      <div className="ns-lead">
-        <h1>{connected ? 'One step left' : 'Connect your gifts'}</h1>
-        <p className="ns-sub ns-mid">{connected ? 'The bot is connected. Now let it see your gifts.' : 'Free, no Premium needed. The bot can only look, it cannot send or sell your gifts.'}</p>
+      <WatchEye size="mid" big={seen ? 'OK' : `${now}/3`} tone={connected ? '' : 'shut'} arc={(now - 1) * 33} />
+      {flags}
+      <div className="ns-permit" dir={dir}>
+        <div className="ns-lead">
+          <h1>{connected ? t.almost : t.title}</h1>
+          <p className="ns-sub ns-mid">{connected ? t.almostSub : t.sub}</p>
+        </div>
+        <ol className="ns-steps">
+          <Step {...step(1)} title={say(t.find)}>
+            {say(t.way)}
+            {/* копируем в том же нажатии, что открывает настройки: после ухода со страницы буфер уже закрыт */}
+            <OpenSettings onClick={() => { copyText(BOT).then(ok => setCopied(ok ? 'yes' : 'no')) }}>{t.copyOpen}</OpenSettings>
+            {copied === 'no' && <small>{t.noCopy} <bdi>{BOT}</bdi></small>}
+          </Step>
+          <Step {...step(2)} title={t.add}><bdi className="ns-bot">{BOT}</bdi>{say(t.addText)}</Step>
+          <Step {...step(3)} title={t.one}>{say(t.tickText)}<Rights names={t.names} need={[0]} leave={t.leave} /></Step>
+        </ol>
+        <p className="ns-safe" role="status">{t.wait}</p>
+        <button className="ns-link ns-best" onClick={onRange}>{t.practice}</button>
       </div>
-      <ol className="ns-steps">
-        <Step {...step(1)} title="Copy the bot name">
-          <button className="ns-copy" onClick={async () => setCopied(await copyText(BOT) ? 'yes' : 'no')}>
-            <span>{BOT}</span><em>{copied === 'yes' ? 'Copied' : 'Copy'}</em>
-          </button>
-          {copied === 'no' && <small>Could not copy. Type the name by hand.</small>}
-        </Step>
-        <Step {...step(2)} title="Add it in Telegram">Open Telegram Settings, tap <b>Chat Automation</b> and paste the name.</Step>
-        <Step {...step(3)} title="Keep your chats private">Choose <b>Only Selected Chats</b> and pick just the Overwatch bot.</Step>
-        <Step {...step(4)} title="Show your gifts">In <b>Manage Gifts and Stars</b> turn on <b>View Gifts and Stars</b>. Leave the rest off.</Step>
-      </ol>
-      <p className="ns-safe" role="status">{connected ? 'Waiting for step 4…' : 'This page updates by itself'}</p>
-      <button className="ns-link ns-best" onClick={onRange}>Try practice first</button>
     </>
   )
 }
