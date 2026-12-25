@@ -127,6 +127,31 @@ def test_many_writers_lose_nothing():
     assert sum(added) == 40 == len(sales.last(COL))
 
 
+def test_fragment_is_asked_one_at_a_time(monkeypatch):
+    running, most, asked = 0, 0, []
+
+    class Client:
+        def __init__(self, cookies):
+            pass
+
+        async def sold(self, collection, model, backdrop):
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            await asyncio.sleep(0.01)
+            running -= 1
+            asked.append(model)
+            return []
+    monkeypatch.setattr(sales_past, "FragmentClient", Client)
+    monkeypatch.setattr(sales_past, "_fragment_lock", asyncio.Lock())
+    monkeypatch.setattr(sales_past, "SOURCES", {"fragment:": (lambda: True, sales_past._fragment)})
+
+    async def many():
+        await asyncio.gather(*(sales_past.ensure(COL, m) for m in "ABCD"))
+    asyncio.run(many())
+    assert most == 1 and sorted(asked) == list("ABCD")          # по одному, но никого не забыли
+
+
 def test_missing_traits_are_filled_by_the_same_sale():
     """Fragment по модели не говорит фон; ту же продажу принёс GetGems или поиск по фону — дописываем."""
     full = sale(1, 10, market="Fragment")

@@ -1,7 +1,8 @@
 """Прошлое для истории продаж (25.12.2026): у модели или фона спрашиваем Portals (до PAGES × 20 последних продаж)
 и Fragment (до 60) — один раз, дальше их приносят ленты (ptfeed.py, events.py). Так история не пустая с первого дня.
 
-Запросы к Portals — общая очередь, один в секунду; Fragment — через платный прокси. Поэтому: одна работа на ключ,
+Запросы к Portals — общая очередь, один в секунду. Fragment бережём (решение владельца, 25.12.2026): строго по одной
+модели за раз на оба процесса, api и слежку, остальные ждут своей очереди. Поэтому: одна работа на ключ,
 сразу не больше MAX_JOBS у маркета, а кто ждёт — ждёт не дольше `wait`; не успели — ответим тем, что есть,
 загрузка закончится в фоне. Маркеты друг друга не ждут: не ответил один — второй уже в истории.
 """
@@ -10,6 +11,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 
+import net
 import sales
 from config import tuning
 from config.settings import get_fragment_cookies
@@ -24,6 +26,9 @@ log = logging.getLogger("Sales")
 PAGES = 2                     # страниц Portals по 20 продаж
 AGAIN = 7 * 86400             # с — раз в неделю переспрашиваем: лента могла прерываться
 MAX_JOBS = 6
+FRAGMENT_LOCK = "sales:fragment"      # Redis: кто-то сейчас спрашивает прошлое у Fragment
+LOCK_TTL = 180                # с — процесс упал, не отпустив, — очередь пойдёт дальше
+_fragment_lock = asyncio.Lock()       # без Redis — очередь только в этом процессе
 _jobs: dict[str, asyncio.Task] = {}
 
 
@@ -32,7 +37,8 @@ async def _portals(collection: str, model: str | None, backdrop: str | None) -> 
 
 
 async def _fragment(collection: str, model: str | None, backdrop: str | None) -> list[Sale]:
-    return await FragmentClient(get_fragment_cookies() or {}).sold(collection, model, backdrop)
+    async with net._shared.lock(FRAGMENT_LOCK, timeout=LOCK_TTL) if net._shared is not None else _fragment_lock:
+        return await FragmentClient(get_fragment_cookies() or {}).sold(collection, model, backdrop)
 
 
 # начало ключа (в базе: у Portals его нет) → включён ли маркет, как спросить
