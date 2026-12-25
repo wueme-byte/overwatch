@@ -1,27 +1,21 @@
-/* Strike (21.12.2026, StrikeScreen.jsx) — фиолетовый с молнией; префикс .stk- (проверено: свободен) */
+/* Bot Buy (StrikeScreen.jsx; вид 26.12.2026): фон как у Equipment, в нём ниша с живым глазом; префикс .stk- */
 @keyframes stk-in { from { transform: translateY(24px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes stk-pulse { 50% { opacity: .3 } }
 .stk {
   position: fixed; inset: 0; z-index: 70; overflow-y: auto; overscroll-behavior: contain;
-  background: radial-gradient(70% 35% at 90% 0, rgba(167,139,250,.22), transparent 70%), #080808;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px), radial-gradient(85% 300px at 25% 0, rgba(190,110,20,.20), transparent), #0a0703;
   color: #fff; font-family: 'Manrope Variable', Manrope, sans-serif; animation: stk-in .25s ease-out;
 }
 .stk-in {
   max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
   padding: calc(var(--tg-top, 0px) + 18px) 16px calc(28px + env(safe-area-inset-bottom));
 }
-.stk-head { display: flex; align-items: center; gap: 12px; }
+.stk-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 12px; }
 .stk-back {
   width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;
   background: rgba(139,92,246,.12); border: 1px solid rgba(139,92,246,.3); color: #a78bfa;
 }
-.stk-badge {
-  width: 42px; height: 42px; flex: none; display: flex; align-items: center; justify-content: center;
-  background: rgba(167,139,250,.14); border: 1px solid rgba(167,139,250,.5);
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-}
-.stk-title { display: block; font: 700 19px 'Chakra Petch', sans-serif; letter-spacing: .14em; }
-.stk-sub { display: block; font-size: 12px; font-weight: 600; color: #8a93a3; }
+.stk-title { flex: 1; font: 700 21px 'Chakra Petch', sans-serif; letter-spacing: .05em; text-shadow: 0 0 8px #0a0703; }
 .stk-new {
   height: 36px; padding: 0 12px; border: 0; cursor: pointer; background: #a78bfa; color: #0b0716;
   font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .14em;
@@ -38,15 +32,30 @@
 .stk-card.strong { background: #0d0c14; border-color: rgba(167,139,250,.4); }
 .stk-card.armed { border-color: rgba(167,139,250,.38); }
 .stk-card.amber { background: rgba(255,181,71,.05); border-color: rgba(255,181,71,.35); }
+/* глаз: поле 393 × 400 условных точек (strike/eye/LiveEye.jsx BIG), ниша — 393 × 310 с отступом 28 */
+.stk-eye { position: relative; margin: -50px -16px 0; aspect-ratio: 393 / 338; background: url(./strike/eye/niche.webp) 0 100% / 100% 91.72% no-repeat; cursor: pointer; }
+.stk-eye canvas { position: absolute; z-index: 1; left: 0; top: 0; width: 100%; aspect-ratio: 393 / 400; pointer-events: none; }
+.stk-say { position: relative; z-index: 2; margin: 0 0 14px; min-height: 48px; text-align: center; text-shadow: 0 0 8px #0a0703; }
+.stk-say b { display: block; font: 700 20px/1.2 'JetBrains Mono', monospace; }
+.stk-say span { display: block; margin-top: 5px; font-size: 14px; color: rgba(255,255,255,.75); }
+.stk-say.hot b { color: #4dff9a; text-shadow: 0 0 14px rgba(77,255,154,.6); }
+.stk-top { justify-content: space-between; font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .16em; color: rgba(255,255,255,.55); }
+.stk-card.order { padding: 10px 14px 6px 10px; clip-path: none; border-radius: 14px; background: rgba(255,176,70,.045); border-color: rgba(255,176,70,.24); transition: background .3s, border-color .3s; }
+.stk-card.order:not(.armed) .stk-mini { opacity: .45; }
+.stk-card.order.armed { cursor: pointer; }
+.stk-card.order.on { background: rgba(92,58,190,.26); border-color: #a78bfa; }
+.stk-card.order.hot { background: rgba(30,120,75,.28); border-color: #4dff9a; }
+.stk-mini { width: 44px; height: 44px; flex: none; }
 .stk-row { display: flex; align-items: center; gap: 8px; }
 .stk-label { font: 700 9.5px 'JetBrains Mono', monospace; letter-spacing: .22em; color: #8a93a3; }
 .stk-dim { display: block; font-size: 11.5px; font-weight: 600; color: #8a93a3; }
 .stk-mono { display: block; font: 700 10px 'JetBrains Mono', monospace; letter-spacing: .1em; color: #8a93a3; }
+.stk-row.stk-mono { display: flex; }
 .stk-name { display: block; font-size: 15px; font-weight: 800; }
 .stk-price { display: block; font-size: 14px; font-weight: 800; }
 .stk-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #8a93a3; }
-.stk-dot.on { background: #a78bfa; animation: stk-pulse 1.4s ease-in-out infinite; }
-.stk-link { border: 0; background: none; cursor: pointer; font: 700 10px 'JetBrains Mono', monospace; letter-spacing: .14em; color: #a78bfa; padding: 6px 0 6px 10px; }
+.stk-dot.on { background: #34e07a; animation: stk-pulse 1.4s ease-in-out infinite; }
+.stk-link { border: 0; background: none; cursor: pointer; font: 700 10px 'JetBrains Mono', monospace; letter-spacing: .14em; color: #a78bfa; padding: 12px 0 12px 14px; }
 .stk-empty {
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 18px; cursor: pointer; color: #fff; font: inherit;
   background: rgba(167,139,250,.06); border: 1px dashed rgba(167,139,250,.5); border-radius: 18px;

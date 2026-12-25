@@ -413,68 +413,56 @@
   border: 1px solid rgba(167,139,250,.4); font: 700 16px Manrope, sans-serif; appearance: none;
 }
 
-/* Плашка STRIKE (StrikeEntry.jsx, 21.12): рамка — фон внешней кнопки, видный на 1.5px, поэтому она
-   цела и на срезанных углах (обычную border clip-path там обрезает) */
-.eq-strike {
-  --cut: 16px; flex: none; display: block; width: 100%; padding: 1.5px; border: 0; cursor: pointer; text-align: left; color: #fff;
-  font-family: 'Manrope Variable', Manrope, sans-serif; background: linear-gradient(115deg, #a78bfa, #4c3a86 45%, #c4b5fd);
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  -webkit-tap-highlight-color: transparent; transition: transform .15s;
-}
-.eq-strike:active { transform: scale(.985); }
-.eq-strike-in {
-  position: relative; display: block; min-height: 164px; overflow: hidden;
-  background: radial-gradient(75% 120% at 88% 40%, #4a2f96, transparent 72%), #110b22;
-  clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
-}
-.eq-strike-txt { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 16px 0 16px 18px; }
-.eq-strike-st { display: flex; align-items: center; gap: 6px; font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .14em; color: #c4b5fd; }
-.eq-strike-st i { width: 6px; height: 6px; border-radius: 50%; background: #a78bfa; }
-.eq-strike.armed .eq-strike-st { color: #34e07a; }
-.eq-strike.armed .eq-strike-st i { background: #34e07a; box-shadow: 0 0 8px #34e07a; }
-.eq-strike-txt > b { margin-top: 4px; font: 700 34px/1.1 'Chakra Petch', sans-serif; letter-spacing: .05em; }
-.eq-strike-sub { margin-top: 4px; font-size: 13.5px; line-height: 1.35; font-weight: 600; color: rgba(255,255,255,.78); }
-.eq-strike-go { margin-top: 12px; padding: 7px 14px; border-radius: 10px; background: #a78bfa; color: #110b22; font-size: 13px; font-weight: 800; }
-.eq-strike-art { position: absolute; right: 0; top: 0; bottom: 0; width: 158px; }
-.eq-strike-art img {
-  position: absolute; right: 34px; top: 50%; width: 108px; height: 108px; margin-top: -54px; border-radius: 22px;
-  transform: rotate(6deg); box-shadow: 0 0 0 1.5px rgba(196,181,253,.7), 0 14px 34px rgba(0,0,0,.5);
-}
-.eq-strike-art svg { position: absolute; right: -34px; top: 0; width: 150px; height: 100%; overflow: visible; }
-.eq-strike-art .bolt { fill: #f5f1ff; filter: drop-shadow(0 0 9px rgba(167,139,250,.95)); transform-origin: 75px 75px; animation: eqBolt 5s ease-in-out infinite; }
-.eq-strike-art .glow { stroke: #a78bfa; stroke-width: 22; opacity: .28; filter: blur(9px); }
-@keyframes eqBolt { 0%, 86%, 100% { opacity: 1; } 89% { opacity: .25; } 91% { opacity: 1; } 93% { opacity: .5; } 95% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .eq-strike-art .bolt { animation: none; } }
-
 .eq-err { text-align: center; font-size: 13px; color: #fca5a5; }
 
-/* Number Sniper (NumberSniperEntry, 25.12.2026): стальной щиток, в нём глаз; сталь — number-sniper/watchEye.css */
-.eq-ns {
-  position: relative; isolation: isolate; flex: none; display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 188px; overflow: hidden;
-  padding: 18px 20px; border: 0; border-radius: 16px; cursor: pointer; text-align: left; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.85); font-family: 'Manrope Variable', Manrope, sans-serif;
+/* Ряд из трёх кнопок (25.12.2026, выбор владельца «кусочек банкомата»): Bot Buy — живой глаз, Number Sniper — стальная
+   панель с экранчиком и клавишами (как number-sniper/Keypad.jsx), Portfolio — сканер отпечатка. .live — уже работает */
+.eq-row { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.eq-q {
+  position: relative; isolation: isolate; height: 128px; overflow: hidden; padding: 0 5px 10px; border: 0; cursor: pointer; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center;
   -webkit-tap-highlight-color: transparent; transition: transform .15s;
 }
-.eq-ns:active { transform: scale(.985); }
-.eq-ns-eye { position: absolute; z-index: -1; right: -54px; top: 50%; transform: translateY(-50%); }
-.eq-ns-st { font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: #d7dcdf; }
-.eq-ns-st.on { color: #5ffbe0; }
-.eq-ns > b { margin-top: 6px; font: 700 29px/1.05 'Chakra Petch', sans-serif; letter-spacing: .03em; }
-.eq-ns-sub { margin-top: 8px; font-size: 12.5px; line-height: 1.4; font-weight: 600; color: rgba(255,255,255,.9); }
-.eq-ns-go { margin-top: 12px; padding: 7px 14px; border-radius: 6px; background: linear-gradient(168deg, #44ad72, #269456 40%, #1d7544); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.34), 0 3px 0 #0b4726, 0 3px 0 2px #0b0d0e; color: #02110a; text-shadow: none; font-size: 13px; font-weight: 800; }
-@media (max-width: 370px) { .eq-ns-eye .we { --w: 210px; } .eq-strike-txt > b { font-size: 29px; } }
+.eq-q:active { transform: scale(.97); }
+.eq-q > b { font: 700 14px/1.05 'Chakra Petch', sans-serif; letter-spacing: .05em; white-space: nowrap; }
+.eq-q > small { margin-top: 3px; font: 600 11px/1.25 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.72); white-space: nowrap; }
+.eq-q.live > small { color: #5dffa6; }
 
-/* Autobuy и Number Sniper под инструментами (25.12.2026): те же карточки, но низкие и без кнопки:
-   открывает вся карточка */
-.eq-low { display: flex; flex-direction: column; gap: 12px; }
-.eq-low .eq-strike-in, .eq-low .eq-ns { min-height: 112px; }
-.eq-low .eq-strike-txt { padding: 14px 0 12px 18px; }
-.eq-low .eq-ns { padding: 14px 20px 12px; justify-content: center; }
-.eq-low .eq-strike-txt > b, .eq-low .eq-ns > b { margin-top: 4px; font-size: 25px; line-height: 1.1; }
-.eq-low .eq-ns > b br, .eq-low .eq-strike-go, .eq-low .eq-ns-go { display: none; }
-.eq-low .eq-strike-sub, .eq-low .eq-ns-sub { margin-top: 4px; font-size: 12.5px; line-height: 1.35; }
-.eq-low .eq-strike-art img { width: 82px; height: 82px; margin-top: -41px; right: 44px; border-radius: 18px; }
-.eq-low .eq-ns > b { font-size: 22px; letter-spacing: .02em; }
-.eq-low .eq-ns-eye { right: -78px; transform: translateY(-50%) scale(.64); }
+/* глаз сидит в самом фоне: своей плашки у кнопки нет, подарки вылезают за край ниши */
+.eq-q-buy { overflow: visible; background: none; text-shadow: 0 0 6px #0a0703, 0 0 3px #0a0703; }
+.eq-live { position: absolute; z-index: -1; left: 50%; top: 0; width: min(100%, 112px); aspect-ratio: 112 / 128; transform: translateX(-50%); background: url(./strike/eye/niche-small.webp) 0 0 / 100% 100%; }
+.eq-live canvas { position: absolute; left: -8.93%; top: -6.25%; width: 117.86%; aspect-ratio: 132 / 136; }
+
+/* сталь, болты и потёртости — те же, что у клавиатуры */
+.eq-ns {
+  --b: #14171a 0 1px, #a7adb1 1.5px, #5d6368 3.4px, #0b0d0e 4.2px, transparent 4.8px;
+  gap: 7px; padding: 0 5px 11px; border-radius: 14px; box-shadow: inset 0 1px 0 #8d9397, inset 0 -2px 0 #1f2225;
+  background: radial-gradient(circle at 7px 7px, var(--b)), radial-gradient(circle at calc(100% - 7px) 7px, var(--b)), radial-gradient(circle at 7px calc(100% - 7px), var(--b)), radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--b)),
+    url(./number-sniper/keyWear.webp) -60px -90px / 360px 240px, linear-gradient(175deg, #4d5257, #383c41 45%, #292c30);
+}
+.eq-ns > b { font-size: 11.5px; letter-spacing: .02em; text-shadow: 0 1px 3px #000; }
+.eq-ns-lcd {
+  width: 86px; height: 34px; border-radius: 5px; color: #4dff9a; font: 28px/34px 'VT323', monospace; text-shadow: 0 0 8px rgba(77,255,154,.8);
+  background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.28) 2px 3px), radial-gradient(#0c3a20, #04140a); box-shadow: inset 0 0 0 1.5px #0b0d0e, inset 0 2px 7px #000, 0 1px 0 rgba(255,255,255,.28);
+}
+.eq-ns-lcd i { display: inline-block; width: 9px; height: 17px; margin-left: 3px; vertical-align: -1px; background: #4dff9a; animation: eqCursor 1.1s steps(2, jump-none) infinite; }
+.eq-ns-lcd.long { font-size: 24px; } .eq-ns-lcd.long i { display: none; }
+@keyframes eqCursor { from { opacity: 1; } to { opacity: 0; } }
+.eq-ns-keys { display: flex; align-items: flex-start; gap: 5px; height: 34px; }
+.eq-ns-keys > i {
+  width: 24px; height: 29px; border-radius: 5px; color: #07090a; font: 800 16px/29px 'Manrope Variable', Manrope, sans-serif; text-shadow: 0 1px 0 rgba(255,255,255,.35);
+  background: url(./number-sniper/keyWear.webp) -118px -67px / 360px 240px, linear-gradient(168deg, #b9bfc2, #989ea2 40%, #7b8185); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.55), 0 4px 0 #2b2f32, 0 4px 0 1.5px #0f1112;
+}
+.eq-ns-keys svg { width: 45px; height: 36px; margin-top: -1px; overflow: visible; filter: drop-shadow(0 0 7px rgba(50,220,130,.35)); }
+.eq-ns-keys .edge { fill: #0b4726; stroke: #0b0d0e; stroke-width: 1.6; } .eq-ns-keys .face { fill: #2fa564; stroke: #0b0d0e; stroke-width: .8; }
+.eq-ns-keys .lit { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 1.4; stroke-linecap: round; } .eq-ns-keys .arrow { fill: none; stroke: #02110a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.eq-ns-keys g { transition: transform .09s; } .eq-ns.down .eq-ns-keys g { transform: translateY(3.5px); } .eq-ns.down .face { fill: #4dff9a; }
+
+.eq-q-pf { border-radius: 16px; background: radial-gradient(80% 60% at 50% 34%, rgba(139,92,246,.2), transparent), #0f0a18; box-shadow: inset 0 0 0 1px rgba(139,92,246,.45); }
+.eq-scan { width: 70px; height: 70px; margin-bottom: 8px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #3a2375, #0b0716 72%); box-shadow: inset 0 0 0 2px #a78bfa, inset 0 0 0 6px #150d29, inset 0 0 0 7px #5b3fb0, 0 0 20px rgba(139,92,246,.4); }
+.eq-scan svg { width: 44px; height: 44px; } .eq-scan path { stroke: #b79cff; stroke-width: 1.7; }
+@media (max-width: 350px) { .eq-q > b { font-size: 12.5px; letter-spacing: .02em; } .eq-ns > b { font-size: 9px; letter-spacing: 0; } .eq-ns-lcd { width: 74px; } .eq-ns-keys > i:first-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { .eq-ns-lcd i { animation: none; } }
 
 /* CLEAR у «Recent hits» */
 .eq-clear {

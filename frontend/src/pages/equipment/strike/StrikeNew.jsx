@@ -10,9 +10,9 @@ import Bolt from './Bolt'
 import { MarketPick, PayRule, StrikeTotal } from './StrikeForm'
 import { useStrikeFloors } from './useStrikeFloors'
 
-// Настройка нового Autobuy: подарок, где покупать, сколько платить, сколько работать
+// Настройка новой заявки Bot Buy: подарок, где покупать, сколько платить, сколько работать
 const RUNS = [['1H', 1], ['24H', 24], ['7D', 168], ['∞', 0]]
-const ERRORS = { limit: 'Up to 10 Autobuys at once', amount: 'Check the price' }
+const ERRORS = { limit: 'Up to 10 orders at once', amount: 'Check the price' }
 
 let colsCache = null
 
@@ -61,7 +61,7 @@ export default function StrikeNew({ data, onDone }) {
       await strikeAdd({ ...strike, rid: requestId(rid, JSON.stringify(strike)) })
       onDone()
     } catch (e) {
-      setErr(ERRORS[e.code] || 'Couldn’t arm — try again')
+      setErr(ERRORS[e.code] || 'Could not start. Try again.')
     } finally { setBusy(false) }
   }
 
@@ -93,7 +93,7 @@ export default function StrikeNew({ data, onDone }) {
         <div className="stk-card amber">
           <div className="stk-row"><i className="stk-dot on" style={{ background: '#ffb547' }} />
             <b style={{ flex: 1, fontSize: 13 }}>{floors.fits} {floors.fits === 1 ? 'lot fits' : 'lots fit'} your rule right now</b></div>
-          <span className="stk-dim">Autobuy catches new listings — these are already on sale, open them in Search to grab now.</span>
+          <span className="stk-dim">Bot Buy catches new listings. These are already on sale, open Search to buy them now.</span>
         </div>
       )}
 
@@ -107,7 +107,7 @@ export default function StrikeNew({ data, onDone }) {
       <StrikeTotal qty={qty} maxNano={maxNano} fee={fee} balance={data.balance} />
 
       {err && <p className="stk-note warn">{err}</p>}
-      <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'ARMING…' : 'START AUTOBUY'}</button>
+      <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'STARTING…' : 'START BOT BUY'}</button>
     </>
   )
 }

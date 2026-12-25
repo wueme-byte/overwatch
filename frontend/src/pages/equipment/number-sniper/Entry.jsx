@@ -1,45 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import WatchEye from './WatchEye'
 
-// Плашка NUMBER SNIPER на экране Equipment (23.12.2026; 25.12 — глаз вместо стального замка), под AUTOBUY.
-// Нажали — глаз моргает, в зрачке 777, открывается экран. Стили — в equipment.css (.eq-ns):
-// screen.css приходит только вместе с самим экраном.
-const SWAP_MS = 150, OPEN_MS = 620            // цифры меняются, пока веки закрыты
-
-function status(hunting, connected, ready) {
-  if (hunting) return `HUNTING #${hunting.number}`
-  if (!connected) return 'NEW'
-  return ready ? `${ready} READY` : 'WAITING FOR TELEGRAM'
-}
+/* Кнопка NUMBER SNIPER на экране Equipment (25.12.2026, выбор владельца) — кусочек нашего банкомата (Keypad.jsx):
+   экранчик, две цифры и зелёная клавиша-стрелка. Идёт охота — на экранчике её номер, иначе 420.
+   Нажали — стрелка продавилась, на экранчике 777, открывается экран. Стили — в equipment.css (.eq-ns):
+   screen.css приходит только вместе с самим экраном. */
+const OPEN_MS = 340
+const ARROW = 'M5 1H28Q31 1 33 3L41 13Q43 15 41 17L33 27Q31 29 28 29H5Q1 29 1 25V5Q1 1 5 1Z'
 
 export default function NumberSniperEntry({ data, onOpen }) {
-  const [step, setStep] = useState(0)             // 0 — ждёт, 1 — моргает, 2 — увидел 777
-  const timers = useRef([])
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const ready = data.gifts.filter(g => g.ready).reduce((n, g) => n + g.count, 0)
-  const hunting = data.hunt?.status === 'active' ? data.hunt : null
+  const [pressed, setPressed] = useState(false)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const hunting = data.hunt?.status === 'active' ? data.hunt.number : null
+  const shown = pressed ? 777 : hunting || 420
   const enter = () => {
-    if (step) return
-    import('./index')                // файл экрана — пока глаз моргает
+    if (pressed) return
+    import('./index')                // файл экрана — пока клавиша продавлена
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return onOpen()
-    const haptic = window.Telegram?.WebApp?.HapticFeedback
-    setStep(1)
-    haptic?.selectionChanged?.()
-    timers.current = [
-      setTimeout(() => { setStep(2); haptic?.impactOccurred?.('rigid') }, SWAP_MS),
-      setTimeout(() => { onOpen(); setStep(0) }, OPEN_MS),
-    ]
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('rigid')
+    setPressed(true)
+    timer.current = setTimeout(() => { onOpen(); setPressed(false) }, OPEN_MS)
   }
-  const idle = data.can_view ? 'Your gifts' : 'Set up'
   return (
-    <button className="eq-ns" onClick={enter}>
-      <span className="eq-ns-eye"><WatchEye size="hero" big={step === 2 ? '777' : '420'} shot={step ? 1 : 0} tone={step === 2 ? 'won' : ''} /></span>
-      <span className={`eq-ns-st${ready || hunting ? ' on' : ''}`}>
-        {status(hunting, data.can_view, ready)}
+    <button className={`eq-q eq-ns${pressed ? ' down' : ''}`} onClick={enter} aria-label={hunting ? `Number Sniper, hunting #${hunting}` : 'Number Sniper'}>
+      <span className={`eq-ns-lcd${String(shown).length > 4 ? ' long' : ''}`}>#{shown}<i /></span>
+      <span className="eq-ns-keys" aria-hidden="true">
+        <i>7</i><i>7</i>
+        <svg viewBox="-1 -1 45 36">
+          <path className="edge" d={ARROW} transform="translate(0 4)" />
+          <g><path className="face" d={ARROW} /><path className="lit" d="M5 2.4H28Q30.5 2.4 32 4" /><path className="arrow" d="M9 15h19m-7-7l7 7-7 7" /></g>
+        </svg>
       </span>
-      <b>NUMBER <br />SNIPER</b>
-      <span className="eq-ns-sub">Crack the number<br />you want with<br />your own gifts.</span>
-      <span className="eq-ns-go">{hunting ? 'Watch' : idle} ›</span>
+      <b>NUMBER SNIPER</b>
     </button>
   )
 }

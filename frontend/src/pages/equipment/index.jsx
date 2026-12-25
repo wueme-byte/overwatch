@@ -5,6 +5,7 @@ import '@fontsource/chakra-petch/latin-700.css'
 // моноширинный — для подписей, консольных строк и окна удаления; раньше приходил только с Portfolio (12.12)
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
+import '@fontsource/vt323/latin-400.css'            // экранчик на кнопке Number Sniper
 import ToolPicker, { ToolTile } from './ToolPicker'
 import ToolConfig from './ToolConfig'
 import { TOOL_INFO } from './toolInfo'
@@ -151,12 +152,25 @@ export default function Equipment() {
           <AddTool max={watchMax} onClick={() => openPicker()} />
         )}
 
-        {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
-        <button onClick={openPortfolio} className="eq-pf">
-          <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
-          <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
-          <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
-        </button>
+        {/* 25.12 (решение владельца): Bot Buy, Number Sniper и Portfolio — кнопками в один ряд, Portfolio справа.
+            Первых двух у человека нет — Portfolio прежней строкой во всю ширину */}
+        {strike || numbers ? (
+          <div className="eq-row">
+            {strike && <StrikeEntry data={strike} open={strikeOpen} onOpen={() => setStrikeOpen(true)} />}
+            {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
+            <button onClick={openPortfolio} className="eq-q eq-q-pf">
+              <span className="eq-scan" ref={fpRef}><Fingerprint /></span>
+              <b>PORTFOLIO</b>
+              <small>Your gifts</small>
+            </button>
+          </div>
+        ) : (
+          <button onClick={openPortfolio} className="eq-pf">
+            <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
+            <b style={{ flex: 1, fontSize: 14, color: '#fff', textAlign: 'left' }}>Check your Portfolio</b>
+            <span style={{ font: `700 11px ${MONO}`, letterSpacing: '0.12em', color: '#a78bfa' }}>OPEN ›</span>
+          </button>
+        )}
 
         {/* слежки «Следить» — настоящие, с сервера (Watches.jsx) */}
         {!empty && <Watches items={watchItems} setItems={setWatchItems} max={watchMax} />}
@@ -177,14 +191,6 @@ export default function Equipment() {
           <span style={{ fontSize: 12, lineHeight: 1.45, color: 'rgba(255,255,255,0.45)', textAlign: 'center' }}>
             New here? Start with <b style={{ color: '#34e07a' }}>Search Alert</b> — it watches the search you already use.
           </span>
-        )}
-
-        {/* 25.12 (решение владельца): Autobuy и Number Sniper — под инструментами и ниже ростом (.eq-low) */}
-        {(strike || numbers) && (
-          <div className="eq-low">
-            {strike && <StrikeEntry armed={strike.armed} onOpen={() => setStrikeOpen(true)} />}
-            {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
-          </div>
         )}
 
         {/* последние срабатывания — в самом низу (12.12) */}

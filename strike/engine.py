@@ -127,8 +127,8 @@ class Engine:
         if similar is None or time.time() - self._told.get(s.id, 0) < PRICEY_EVERY:
             return
         self._told[s.id] = time.time()
-        await self.tell(s.uid, f"⚡ AUTOBUY · SKIPPED\n{o.gift} for {o.price_nano / NANO:,.2f}\n"
-                               f"Similar gifts start at {similar / NANO:,.2f}. Autobuy never pays more than {MAX_OVER}× that.")
+        await self.tell(s.uid, f"⚡ BOT BUY · SKIPPED\n{o.gift} for {o.price_nano / NANO:,.2f}\n"
+                               f"Similar gifts start at {similar / NANO:,.2f}. Bot Buy never pays more than {MAX_OVER}× that.")
 
     async def _fire(self, s: Strike, o: Offer, m: Market, entry: int) -> str:
         fired = time.time()
@@ -162,7 +162,7 @@ class Engine:
         """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку.
         waited — чего доставка ждала в прошлый раз: об одном и том же дважды не пишем."""
         d = await m.deliver(gift_id, uid, self.led.payout_wallet(uid), gift=gift)
-        paid = f"⚡ AUTOBUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
+        paid = f"⚡ BOT BUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
         if d.reason in WAITING:
             self.led.mark(entry, "done", waiting=d.reason)       # delivered нет — resolve попробует ещё
             text = d.note or HOLDUPS[d.reason]

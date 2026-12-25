@@ -2,7 +2,7 @@ import { gram } from '../../../api/vault'
 import { AUTOBUY_MARKETS } from '../../../lib/markets'
 import Bolt from './Bolt'
 
-// Части настройки Autobuy: где покупать, сколько платить, итог
+// Части настройки Bot Buy: где покупать, сколько платить, итог
 
 // Площадки: работающие приходят с сервера (live), остальные — «скоро»
 
@@ -76,7 +76,7 @@ export function PayRule({ rule, setRule, price, setPrice, under, setUnder, qty, 
 function Enough({ set, covers, qty }) {
   if (!set) return 'set a price'
   if (covers < qty) return <>enough for <b className="a">{covers}</b> of {qty} — top up Vault</>
-  return <>enough for <b className="g">{qty} {qty === 1 ? 'strike' : 'strikes'}</b></>
+  return <>enough for <b className="g">{qty} {qty === 1 ? 'gift' : 'gifts'}</b></>
 }
 
 export function StrikeTotal({ qty, maxNano, fee, balance }) {
