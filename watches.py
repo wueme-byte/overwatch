@@ -118,6 +118,10 @@ def _connect(path: str | None = None) -> sqlite3.Connection:
                      ("week_min", "REAL"), ("week_min_at", "REAL")):
         if col not in cols:
             con.execute(f"ALTER TABLE watches ADD COLUMN {col} {ddl}")
+    # 25.12.2026: до какого времени человек очистил «Recent hits» (clear_hits)
+    if "hits_cleared" not in {r[1] for r in con.execute("PRAGMA table_info(user_prefs)")}:
+        with suppress(sqlite3.OperationalError):        # второй процесс успел раньше
+            con.execute("ALTER TABLE user_prefs ADD COLUMN hits_cleared REAL NOT NULL DEFAULT 0")
     # 24.12.2026: инструмент — в самой записи: слежку удалят, а сколько он принёс, останется видно
     if "tool" not in {r[1] for r in con.execute("PRAGMA table_info(watch_hits)")}:
         with suppress(sqlite3.OperationalError):        # второй процесс успел раньше
@@ -434,13 +438,24 @@ def hits_by_tool(since: float, path: str | None = None) -> dict[str, int]:
 
 
 def hits_of(user_id: int, limit: int = 30, path: str | None = None) -> list[dict]:
-    """Последние срабатывания человека, новые первыми, с коллекцией и инструментом слежки."""
+    """Последние срабатывания человека, новые первыми, с коллекцией и инструментом слежки.
+    Очищенные кнопкой CLEAR (clear_hits) не показываем."""
     with _connect(path) as con:
         rows = con.execute(
             "SELECT h.watch_id, h.t, h.name, h.price, h.market, h.url, w.collection, COALESCE(h.tool, w.tool) AS tool FROM watch_hits h "
-            "LEFT JOIN watches w ON w.id = h.watch_id WHERE h.user_id = ? ORDER BY h.t DESC LIMIT ?",
-            (user_id, limit)).fetchall()
+            "LEFT JOIN watches w ON w.id = h.watch_id WHERE h.user_id = ? "
+            "AND h.t > COALESCE((SELECT hits_cleared FROM user_prefs WHERE user_id = ?), 0) ORDER BY h.t DESC LIMIT ?",
+            (user_id, user_id, limit)).fetchall()
     return [dict(r) for r in rows]
+
+
+def clear_hits(user_id: int, until: float, now: float | None = None, path: str | None = None) -> None:
+    """CLEAR в «Recent hits» (25.12.2026): прячем всё, что было до until (последняя строка у человека на экране).
+    Сами записи не удаляем: по ним слежка помнит, о чём уже писала (told_prices), и считаются отчёты."""
+    until = min(until, now or time.time())
+    with _connect(path) as con:
+        con.execute("INSERT INTO user_prefs (user_id, hits_cleared) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE "
+                    "SET hits_cleared = MAX(hits_cleared, excluded.hits_cleared)", (user_id, until))
 
 
 def note_cheapest(watch_id: int, price: float, now: float | None = None, path: str | None = None) -> None:

@@ -5,7 +5,7 @@
 
 12.12: кроме сохранённого поиска (tool=sniper) — Model floor (model) и Black hunter (black)
 со своими настройками в params; язык сообщений — из Telegram (language_code);
-/watches/hits — последние срабатывания для Equipment; /watches/tool — включить/выключить
+/watches/hits — последние срабатывания для Equipment (/clear — очистить список); /watches/tool — включить/выключить
 все слежки одного инструмента разом (кнопка Turn off в карточке инструмента).
 """
 import logging
@@ -287,6 +287,17 @@ async def lot_by_ref(ref: str):
 async def hits(body: Auth):
     """Последние срабатывания человека — список «Recent hits» в Equipment (шаг 10)."""
     return {"items": await asyncio.to_thread(watches.hits_of, _user_id(body))}
+
+
+class ClearHits(Auth):
+    until: float = Field(gt=0, allow_inf_nan=False)       # время верхней строки: что пришло позже, человек ещё не видел
+
+
+@router.post("/watches/hits/clear")
+async def clear_hits(body: ClearHits):
+    """CLEAR в «Recent hits»: список пустеет на всех устройствах человека."""
+    await asyncio.to_thread(watches.clear_hits, _user_id(body), body.until)
+    return {"ok": True}
 
 
 @router.post("/watches/tool")

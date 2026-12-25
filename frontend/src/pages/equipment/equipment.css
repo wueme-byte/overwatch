@@ -455,3 +455,24 @@
 .eq-ns-sub { margin-top: 8px; font-size: 12.5px; line-height: 1.4; font-weight: 600; color: rgba(255,255,255,.9); }
 .eq-ns-go { margin-top: 12px; padding: 7px 14px; border-radius: 6px; background: linear-gradient(168deg, #44ad72, #269456 40%, #1d7544); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.34), 0 3px 0 #0b4726, 0 3px 0 2px #0b0d0e; color: #02110a; text-shadow: none; font-size: 13px; font-weight: 800; }
 @media (max-width: 370px) { .eq-ns-eye .we { --w: 210px; } .eq-strike-txt > b { font-size: 29px; } }
+
+/* Autobuy и Number Sniper под инструментами (25.12.2026): те же карточки, но низкие и без кнопки:
+   открывает вся карточка */
+.eq-low { display: flex; flex-direction: column; gap: 12px; }
+.eq-low .eq-strike-in, .eq-low .eq-ns { min-height: 112px; }
+.eq-low .eq-strike-txt { padding: 14px 0 12px 18px; }
+.eq-low .eq-ns { padding: 14px 20px 12px; justify-content: center; }
+.eq-low .eq-strike-txt > b, .eq-low .eq-ns > b { margin-top: 4px; font-size: 25px; line-height: 1.1; }
+.eq-low .eq-ns > b br, .eq-low .eq-strike-go, .eq-low .eq-ns-go { display: none; }
+.eq-low .eq-strike-sub, .eq-low .eq-ns-sub { margin-top: 4px; font-size: 12.5px; line-height: 1.35; }
+.eq-low .eq-strike-art img { width: 82px; height: 82px; margin-top: -41px; right: 44px; border-radius: 18px; }
+.eq-low .eq-ns > b { font-size: 22px; letter-spacing: .02em; }
+.eq-low .eq-ns-eye { right: -78px; transform: translateY(-50%) scale(.64); }
+
+/* CLEAR у «Recent hits» */
+.eq-clear {
+  position: relative; padding: 6px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); cursor: pointer;
+  font: 700 10px 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .12em; color: rgba(255,255,255,.7); -webkit-tap-highlight-color: transparent;
+}
+.eq-clear::after { content: ''; position: absolute; inset: -9px; }   /* пальцем попасть легче, чем видно */
+.eq-clear:active { border-color: #ffb547; color: #ffb547; }

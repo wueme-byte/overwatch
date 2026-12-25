@@ -151,10 +151,6 @@ export default function Equipment() {
           <AddTool max={watchMax} onClick={() => openPicker()} />
         )}
 
-        {/* Strike — автовыкуп с баланса Vault (21.12): главный инструмент, крупнее остальных */}
-        {strike && <StrikeEntry armed={strike.armed} onOpen={() => setStrikeOpen(true)} />}
-        {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
-
         {/* в Portfolio: фирменный фиолетовый, слева отпечаток как на главной */}
         <button onClick={openPortfolio} className="eq-pf">
           <span className="eq-pf-fp" ref={fpRef}><Fingerprint /></span>
@@ -181,6 +177,14 @@ export default function Equipment() {
           <span style={{ fontSize: 12, lineHeight: 1.45, color: 'rgba(255,255,255,0.45)', textAlign: 'center' }}>
             New here? Start with <b style={{ color: '#34e07a' }}>Search Alert</b> — it watches the search you already use.
           </span>
+        )}
+
+        {/* 25.12 (решение владельца): Autobuy и Number Sniper — под инструментами и ниже ростом (.eq-low) */}
+        {(strike || numbers) && (
+          <div className="eq-low">
+            {strike && <StrikeEntry armed={strike.armed} onOpen={() => setStrikeOpen(true)} />}
+            {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
+          </div>
         )}
 
         {/* последние срабатывания — в самом низу (12.12) */}

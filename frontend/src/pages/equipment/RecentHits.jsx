@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { canWatch, listHits } from '../../api/watches'
+import { FAILED, notify } from '../../lib/notify'
+import { canWatch, clearHits, listHits } from '../../api/watches'
 import { fmt, toolOf } from './watchLine'
 
 // Последние срабатывания слежек (шаг 10 чек-листа уведомлений) — в самом низу Equipment
 // (12.12, решение пользователя). Тап — открыть лот.
+// CLEAR (25.12) — список очищен, блок пропадает до следующей находки.
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 
@@ -31,10 +33,19 @@ export default function RecentHits() {
     return () => { alive = false }
   }, [allowed])
 
+  // убираем сразу; не сохранилось — возвращаем и говорим
+  function clear() {
+    setHits([])
+    clearHits(hits[0].t).catch(() => { setHits(hits); notify(FAILED) })
+  }
+
   if (!hits?.length) return null
   return (
     <>
-      <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>RECENT HITS</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 -6px' }}>
+        <span style={{ font: `700 10px ${MONO}`, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.4)' }}>RECENT HITS</span>
+        <button className="eq-clear" onClick={clear} aria-label="Clear recent hits">CLEAR</button>
+      </div>
       <div style={{ flexShrink: 0, borderRadius: 12, border: '1px solid rgba(255,255,255,.08)', overflow: 'hidden' }}>
         {hits.slice(0, 8).map((h, i) => {
           const c = toolOf(h).color

@@ -38,6 +38,8 @@ export const setToolActive = (tool, active) => post('/watches/tool', { tool, act
 
 /** Последние срабатывания — список «Recent hits» в Equipment. */
 export const listHits = () => post('/watches/hits')
+/** Очистить «Recent hits»: until — время верхней строки (новее неё человек ещё не видел). */
+export const clearHits = until => post('/watches/hits/clear', { until })
 
 export const setWatchActive = (id, active) => post(`/watches/${id}/state`, { active })
 

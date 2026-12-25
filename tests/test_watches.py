@@ -377,6 +377,24 @@ def test_api_cheaper_does_not_hang(api, monkeypatch):
     assert e.value.status_code == 503 and watches.of_user(7) == []
 
 
+def test_clear_hits_hides_the_list_only(db):
+    w = watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", 12.0)
+    hit = lambda n, t: watches.log_hits(w["id"], 7, [(f"Myth Mask #{n}", 11.0, "Portals", "https://x")], now=t)  # noqa: E731
+    hit(1, 1000)
+    watches.set_prefs(7, True, 22, 9, 120)
+    watches.clear_hits(7, 1000, now=5000)
+    assert watches.hits_of(7) == []
+    assert watches.told_prices(w["id"], 0) == {"Myth Mask #1": 11.0}      # слежка помнит, о чём писала
+    assert watches.prefs_of(7)["quiet_from"] == 22                         # тихие часы на месте
+    hit(2, 2000)                                                           # новая находка — список снова есть
+    assert [h["name"] for h in watches.hits_of(7)] == ["Myth Mask #2"]
+    watches.clear_hits(7, 9e12, now=2500)                                  # время из будущего не прячет завтрашнее
+    hit(3, 3000)
+    assert [h["name"] for h in watches.hits_of(7)] == ["Myth Mask #3"]
+    watches.log_hits(w["id"], 8, [("Myth Mask #4", 11.0, "Portals", "https://x")], now=1000)
+    assert len(watches.hits_of(8)) == 1                                    # чужой список не тронут
+
+
 def test_hits_and_week_report(db):
     w = watches.add(7, "Myth Masks", [], [], ["GetGems"], "price", 12.0, lang="ru")
     q = watches.add(7, "Plush Pepes", [], ["Black"], ["GetGems"], "tool", None, tool="black", params={"over": 20})

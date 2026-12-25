@@ -37,7 +37,7 @@ export default function NumberSniperEntry({ data, onOpen }) {
       <span className={`eq-ns-st${ready || hunting ? ' on' : ''}`}>
         {status(hunting, data.can_view, ready)}
       </span>
-      <b>NUMBER<br />SNIPER</b>
+      <b>NUMBER <br />SNIPER</b>
       <span className="eq-ns-sub">Crack the number<br />you want with<br />your own gifts.</span>
       <span className="eq-ns-go">{hunting ? 'Watch' : idle} ›</span>
     </button>
