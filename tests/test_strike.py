@@ -84,6 +84,12 @@ def env(tmp_path):
         said.append(("alarm", a[1] if len(a) > 1 else ""))
     eng = Engine(led, {"portals": m}, tell, alarm, lambda: False)
     eng.floors = {"hoarse horses": 100 * NANO}
+    plain = eng.reload
+
+    def reload():                                   # заявки уже просмотрели, что продаётся (сам просмотр — test_strike_sweep.py)
+        plain()
+        eng._swept = {s.id: time.time() for s in eng.book.all()}
+    eng.reload, eng.plain_reload = reload, plain
     prices(eng, 100)                                # есть с чем сравнить цену (strike/fair.py)
     return led, m, eng, said
 

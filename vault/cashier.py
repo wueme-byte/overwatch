@@ -493,7 +493,7 @@ async def main() -> None:
         import redis.asyncio as aioredis
         from strike.engine import RESOLVE_EVERY
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
-        jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.keepwarm_loop()]
+        jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.sweep_loop(), c.engine.keepwarm_loop()]
         if "getgems" in markets:
             from strike.getgems_feed import Feed
             net.use_shared(r)                      # лимит GetGems общий с api и watcher

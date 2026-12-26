@@ -42,6 +42,7 @@ from routes import vault as vault_route
 from supply import load_supply_seed, supply_loop
 from sales_gg_past import gg_past_loop
 from strike.prices import prices_loop
+from strike.shelf import shelf_loop
 from tgfeed import tgfeed_loop
 from tgsales import tgsales_loop
 from events import events_loop
@@ -113,6 +114,7 @@ async def lifespan(app: FastAPI):
     gg_past_task = asyncio.create_task(gg_past_loop(redis, catalog.collections_list))   # прошлые продажи GetGems, один раз
     tgsales_task = asyncio.create_task(tgsales_loop(redis))      # продажи маркета Telegram (tgsales.py)
     strike_prices_task = asyncio.create_task(prices_loop(redis))      # цены для Autobuy — кассиру, с подписью
+    strike_shelf_task = asyncio.create_task(shelf_loop(redis, orchestrator.read_copy))     # и лоты из Search
     # сторож: слежка встала или GetGems ограничивает — бот пишет владельцу (watchdog.py)
     watchdog_task = asyncio.create_task(watchdog.watchdog_loop(redis))
     # Number Sniper: кто подключил бота @overwatch_sniper_bot и с какими правами
@@ -122,6 +124,7 @@ async def lifespan(app: FastAPI):
         ns_task.cancel()
     watchdog_task.cancel()
     strike_prices_task.cancel()
+    strike_shelf_task.cancel()
     tgfeed_task.cancel()
     tgsales_task.cancel()
     gg_past_task.cancel()

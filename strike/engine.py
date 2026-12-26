@@ -31,6 +31,7 @@ from strike.markets.base import (
 )
 from strike.markets.portals import when
 from strike.offer import Offer
+from strike.shelf import Shelf
 from strike.prices import FAIR_KEY, WANTED_KEY, unseal
 from models.money import NANO
 from vault.ledger import Ledger, NotEnough
@@ -51,6 +52,10 @@ RETURN_WAIT = 900       # с — площадка вернула подарок:
 RETURN_MAX = 6 * 3600
 PRICEY_EVERY = 86400    # с — об одной заявке «пропустил дорогой лот» пишем не чаще
 PRICES_EVERY = 30       # с — обновляем цены для сравнения
+SWEEP_EVERY = 60        # с — раз в столько смотрим всё, что продаётся: лента могла что-то пропустить, а баланс — вырасти
+SWEEP_GAP = 5           # с — между такими повторными просмотрами разных заявок
+SWEEP_FAILS = 3         # столько раз подряд не узнали, что продаётся, — ловим новые лоты и без этого
+SWEEP_TRIES = 5         # столько лотов пробуем за один просмотр: дешёвые часто перехватывают
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
 
 
@@ -76,11 +81,16 @@ class Engine:
         self._live: dict[str, list[tuple[float, int]]] = {}
         self.fair = Fair()                       # сколько стоят такие же лоты — чтобы не переплатить
         self._changed = asyncio.Event()          # заявки изменились — цены для сравнения нужны сразу
+        self.shelf = Shelf()                     # что продаётся на маркетах, которые сами не ищут, — из Search
+        self._swept: dict[int, float] = {}       # заявка → когда просмотрели всё, что уже продаётся
+        self._fails: dict[int, int] = {}
         self._told: dict[int, float] = {}        # заявка → когда писали, что пропустили дорогой лот
         self.reload()
 
     def reload(self) -> None:
         self.book.load([to_strike(r) for r in self.led.strikes(active_only=True)])
+        ids = {s.id for s in self.book.all()}            # выключили и включили снова — просмотрим всё заново
+        self._swept = {i: t for i, t in self._swept.items() if i in ids}
         self._changed.set()
 
     def may_want(self, o: Offer) -> bool:
@@ -101,13 +111,18 @@ class Engine:
         self._remember(col, o)                  # каждый лот — в живой минимум, ПОСЛЕ сравнения: не сравниваем с собой
         if self.halted() or o.market not in self.markets:
             return None
-        cands = self.book.match(o, floors)
+        # заявка ещё не просмотрела то, что уже продаётся: там может быть дешевле, и этот лот она увидит там же
+        cands = [s for s in self.book.match(o, floors) if s.id in self._swept]
         if not cands:
             return None
         similar = self.fair.similar(o)
         if similar is None or o.price_nano > similar * MAX_OVER:
             await self._pricey(cands[0], o, similar)
             return "pricey"
+        return await self._take(cands, o)
+
+    async def _take(self, cands: list[Strike], o: Offer) -> str | None:
+        """Купить лот первому из заявок, у кого хватает денег."""
         key, now = (o.market, o.lot_id, o.price), time.time()
         if now - self._seen.get(key, 0) < SEEN_TTL or o.lot_id in self._busy | self._open:
             return None
@@ -127,6 +142,67 @@ class Engine:
             finally:
                 self._busy.discard(o.lot_id)
         return None
+
+    # ── что уже продаётся ──
+    async def sweep_loop(self) -> None:
+        """Новая заявка — сразу смотрим всё, что под неё продаётся, и берём самое дешёвое. Остальные — раз в SWEEP_EVERY."""
+        last = 0.0
+        while True:
+            now = time.time()
+            todo = [s for s in self.book.all() if not (s.expires and s.expires < now)]
+            s = next((s for s in todo if s.id not in self._swept), None)
+            if s is None and now - last > SWEEP_GAP:
+                s = min((s for s in todo if now - self._swept[s.id] > SWEEP_EVERY), key=lambda s: self._swept[s.id], default=None)
+            if s and not self.halted():
+                last = now
+                await self.sweep(s)
+            await asyncio.sleep(1)
+
+    async def sweep(self, s: Strike) -> None:
+        try:
+            done = await self._sweep(s)
+            self._fails.pop(s.id, None)
+        except Exception as e:                       # площадка не ответила — попробуем ещё, но не бесконечно
+            n = self._fails[s.id] = self._fails.get(s.id, 0) + 1
+            log.info("strike #%s: что продаётся, не узнали (%d): %s: %s", s.id, n, type(e).__name__, e)
+            done = n >= SWEEP_FAILS
+        if done:
+            self._swept[s.id] = time.time()
+
+    async def _sweep(self, s: Strike) -> bool:
+        """Купить самое дешёвое из того, что уже продаётся, — по цене вместе с доставкой, на всех маркетах заявки.
+        True — дешевле брать нечего: дальше любой новый подходящий лот и есть самый дешёвый, его берём сразу.
+        False — рано (нет цен для сравнения, деньги ещё едут на кассу): скоро повторим."""
+        col = norm(s.collection)
+        floor = self.floor_now(col)
+        cap = s.cap(floor)
+        if cap is None:
+            return True
+        lots: list[Offer] = []
+        for name in set(s.markets) & set(self.markets):
+            found = await self.markets[name].on_sale(s, cap)
+            if found is None and (found := self.shelf.of(s, name)) is None:
+                return False
+            lots += found
+        lots = [o for o in lots if s.fits(o, floor)]
+        lots.sort(key=lambda o: o.price_nano + self.markets[o.market].delivery_fee)
+        tries = 0
+        for o in lots:
+            m = self.markets[o.market]
+            cost = o.price_nano + m.delivery_fee
+            if s.left <= 0 or tries >= SWEEP_TRIES or self.led.balance(s.uid) < cost:
+                break
+            similar = self.fair.similar(o)
+            if similar is None:
+                return False
+            if o.price_nano > similar * MAX_OVER:
+                continue
+            if await m.balance() < o.price_nano:
+                return False
+            tries += 1
+            if await self._take([s], o) == "unsure":
+                break                                # деньги отложены, пока не узнаем итог
+        return True
 
     async def _pricey(self, s: Strike, o: Offer, similar: int | None) -> None:
         """Лот намного дороже таких же — не покупаем. Человеку говорим, если есть с чем сравнить."""
@@ -352,6 +428,7 @@ class Engine:
         """Флоры коллекций (nft:floor — их же показывает Search) и самые дешёвые лоты моделей и фонов."""
         raw = await redis.hgetall("nft:floor") or {}
         self.floors = {norm(k): int(Decimal(v) * NANO) for k, v in raw.items() if v}
+        await self.shelf.load(redis, self.book.all(), self.markets)
         cols = sorted({s.collection for s in self.book.all()})
         await redis.set(WANTED_KEY, json.dumps(cols), ex=PRICES_EVERY * 4)       # warm.py держит их свежими
         for col in cols:

@@ -6,6 +6,7 @@ import logging
 import time
 from collections import OrderedDict
 from contextlib import suppress
+from decimal import Decimal
 from functools import partial
 
 from fastapi import APIRouter, Query
@@ -126,12 +127,23 @@ async def get_listings(
 
     return {
         "total": len(filtered),
+        "best": _best(filtered),
         "page": page,
         "page_size": page_size,
         "items": [listing_dict(lot) for lot in page_items],
         "models": all_models,
         "backdrops": all_backdrops,
     }
+
+
+def _best(lots: list) -> dict[str, str]:
+    """Самая низкая цена в TON на каждом маркете среди подходящих лотов — форма Bot Buy сравнивает маркеты."""
+    best: dict[str, Decimal] = {}
+    for lot in lots:
+        name = lot.marketplace.value
+        if lot.ton and (name not in best or lot.ton < best[name]):
+            best[name] = lot.ton
+    return {k: str(v) for k, v in sorted(best.items(), key=lambda x: x[1])}
 
 
 def _merge_telegram(filtered: list, extra: list) -> list:

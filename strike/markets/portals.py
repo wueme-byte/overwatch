@@ -19,17 +19,19 @@ from decimal import Decimal, InvalidOperation
 
 import aiohttp
 
-from fetchers.portals import slug_of
+from fetchers.portals import candidates, norm, slug_of
 from strike.markets.base import (
     ARRIVED, AT_MARKET, NO_CHAT, NO_WALLET, NOT_HERE, RETURNED, STUCK, TROUBLE, Delivery, Fill, Market, locked,
 )
 from models.money import NANO
+from strike.offer import Offer
 
 log = logging.getLogger("strike.portals")
 
 BASE = "https://portal-market.com/partners"
 GAP = 1.05               # с — между вызовами (кроме покупки)
 COURIER_LATE = 1800      # с — столько подарок идёт к курьеру; дольше — говорим владельцу и просим отправку снова
+PAGE, PAGES = 50, 4      # лотов за один поиск; страниц, если на первых ничего подходящего
 TRIES = 3                # попыток при 429
 RELAYER = "GiftsToPortals"       # аккаунт Portals, который передаёт подарки (user_bot); обычно они называют его сами
 CLOCK_SKEW = 30          # с — на столько часы Portals могут расходиться с нашими
@@ -58,6 +60,7 @@ class PortalsError(Exception):
 
 class Portals(Market):
     name = "portals"
+    searches = True
 
     def __init__(self, key: str, courier=None):
         self.key = key
@@ -69,6 +72,7 @@ class Portals(Market):
         self._queue = asyncio.Lock()
         self._s: aiohttp.ClientSession | None = None
         self._wallet: str = ""
+        self._cols: dict[str, str] = {}             # коллекция → её id у Portals
 
     def session(self) -> aiohttp.ClientSession:
         if self._s is None or self._s.closed:
@@ -106,6 +110,40 @@ class Portals(Market):
                 data = data or {}
                 raise PortalsError(r.status, str(data.get("code") or data.get("detail") or ""), str(data.get("message") or ""))
             return data or {}
+
+    # ── что уже продаётся ──
+    async def _col(self, name: str) -> str:
+        if not self._cols:
+            d = await self._call("GET", "/collections/preview")
+            self._cols = {norm(n): c["id"] for c in d["collections"] for n in (c.get("name"), c.get("short_name")) if n}
+        return next(self._cols[c] for c in candidates(name) if c in self._cols)
+
+    async def on_sale(self, s, cap: int) -> list[Offer]:
+        """Самые дешёвые лоты под заявку прямо сейчас — у самого Portals, а не из копии Search: цена нужна точная."""
+        q = {"collection_id": await self._col(s.collection), "status": "listed", "sort_by": "price asc", "limit": str(PAGE),
+             "max_price": f"{Decimal(cap) / NANO:f}"}
+        if s.models:
+            q["filter_by_models"] = ",".join(s.models)
+        if s.backdrops:
+            q["filter_by_backdrops"] = ",".join(s.backdrops)
+        out: list[Offer] = []
+        for page in range(PAGES):
+            found = (await self._call("GET", "/nfts/search", params={**q, "offset": str(page * PAGE)})).get("results") or []
+            out += self._offers(found, s.collection)
+            if len(found) < PAGE or any(not (o.onchain and s.skip_chain) for o in out):
+                break                                     # дальше только дороже; пусто бывает, если все — в блокчейне
+        return out
+
+    def _offers(self, found: list[dict], collection: str) -> list[Offer]:
+        out = []
+        for n in found:
+            if n.get("status") != "listed" or n.get("is_owned") or not n.get("price"):
+                continue
+            a = {str(x.get("type")).capitalize(): x.get("value") for x in n.get("attributes") or []}
+            out.append(Offer(self.name, str(n["id"]), str(n["price"]), f"{n['name']} #{n['external_collection_number']}",
+                             collection, a.get("Model"), a.get("Backdrop"), a.get("Symbol"),
+                             onchain=n.get("import_source") == "onchain", listed_at=when(n.get("listed_at"))))
+        return out
 
     # ── покупка ──
     async def buy(self, lot_id: str, price: str) -> Fill:

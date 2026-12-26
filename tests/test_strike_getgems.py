@@ -232,6 +232,7 @@ async def test_feed_buys_a_fitting_lot_end_to_end(feed):
     st, ch, led, eng, f = feed
     led.add_strike(1, "Hoarse Horses", 12 * NANO, models=["Protein"], markets=["getgems"])
     eng.reload()
+    eng._swept = {s.id: 1 for s in eng.book.all()}        # что продаётся, уже просмотрено
     st["events"] = [event()]
     await run(f)
     await run(f)                                                        # то же событие второй раз

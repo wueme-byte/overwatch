@@ -11,7 +11,7 @@ const pct = (a, b) => (b ? ((a - b) / b) * 100 : null)
 export function MarketPick({ live: liveMarkets, all: allMarkets, setAll: setAllMarkets, value: markets, onChange: setMarkets }) {
   return (
     <div className="stk-card">
-      <div className="stk-row"><span className="stk-label">WHERE TO BUY</span><span className="stk-mono" style={{ color: '#34e07a' }}>WHEREVER IT SHOWS UP FIRST</span></div>
+      <div className="stk-row"><span className="stk-label">WHERE TO BUY</span><span className="stk-mono" style={{ color: '#34e07a' }}>CHEAPEST FIRST</span></div>
       <button className={`stk-all${allMarkets ? ' on' : ''}`} onClick={() => setAllMarkets(a => !a)}>
         <Bolt /><b>All markets</b><i>{allMarkets ? '✓' : ''}</i>
       </button>
@@ -90,6 +90,26 @@ export function ChainPick({ value: chain, onChange, wallet }) {
       {chain
         ? <span className="stk-dim">They go to your TON wallet{wallet === false ? ', connect it in Vault' : ''}. The rest come to your Telegram.</span>
         : <span className="stk-dim">Only gifts that come straight to your Telegram.</span>}
+    </div>
+  )
+}
+
+// что уже продаётся под правило: самая низкая цена на каждом маркете. Бот первым делом берёт самый дешёвый (26.12.2026)
+export function OnSaleNow({ fits, best, chosen }) {
+  if (fits == null) return null
+  const prices = Object.entries(best || {})
+  const where = prices.map(([m]) => m).filter(m => chosen.includes(m.toLowerCase()))
+  return (
+    <div className="stk-card amber">
+      <span className="stk-label">CHEAPEST NOW</span>
+      {prices.length > 0 && (
+        <div className="stk-chips">
+          {prices.map(([m, p]) => <span key={m} className={`stk-chip${chosen.includes(m.toLowerCase()) ? ' on' : ''}`}>{m}<b>{Number(p).toFixed(2)}</b></span>)}
+        </div>
+      )}
+      <span className="stk-dim">
+        {where.length ? `Bot Buy takes the cheapest one on ${where.join(' or ')} right away.` : 'Nothing to buy yet. Bot Buy takes the first one that fits.'}
+      </span>
     </div>
   )
 }

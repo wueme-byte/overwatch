@@ -7,7 +7,7 @@ import CollectionPicker from '../CollectionPicker'
 import ModelPicker from '../ModelPicker'
 import BackdropPick from './BackdropPick'
 import Bolt from './Bolt'
-import { MarketPick, PayRule, StrikeTotal, ChainPick } from './StrikeForm'
+import { MarketPick, PayRule, OnSaleNow, StrikeTotal, ChainPick } from './StrikeForm'
 import { useStrikeFloors } from './useStrikeFloors'
 
 // Настройка новой заявки Bot Buy: подарок, где покупать, сколько платить, сколько работать
@@ -95,13 +95,7 @@ export default function StrikeNew({ data, onDone }) {
       <PayRule rule={rule} setRule={setRule} price={price} setPrice={setPrice} under={under} setUnder={setUnder}
         qty={qty} setQty={setQty} maxTon={maxTon} floors={floors} />
 
-      {floors.fits > 0 && (
-        <div className="stk-card amber">
-          <div className="stk-row"><i className="stk-dot on" style={{ background: '#ffb547' }} />
-            <b style={{ flex: 1, fontSize: 13 }}>{floors.fits} {floors.fits === 1 ? 'lot fits' : 'lots fit'} your rule right now</b></div>
-          <span className="stk-dim">Bot Buy catches new listings. These are already on sale, open Search to buy them now.</span>
-        </div>
-      )}
+      <OnSaleNow fits={floors.fits} best={floors.best} chosen={chosen} />
 
       <div className="stk-card">
         <span className="stk-label">FOR HOW LONG</span>
