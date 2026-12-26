@@ -324,6 +324,44 @@ def test_cold_background_load_skips_the_queue(fake_redis, monkeypatch):
     assert done == ["Lol Pops"]
 
 
+def test_portfolio_loads_one_by_one_and_gives_way(fake_redis, monkeypatch):
+    """27.12.2026: Portfolio с десятками коллекций забивал лимит GetGems, и поиск у всех стоял по 10 минут.
+    Загрузка наперёд — по одной и с правами фона; коллекцию начал ждать человек — дальше как для человека."""
+    import net
+    import orchestrator as orch_mod
+    o = orch_mod.NFTOrchestrator(fake_redis)
+    fake_redis.data[o._stale_key("Есть")] = "[]"
+    running, log, gate = [], [], asyncio.Event()
+
+    async def slow(slug):
+        running.append(slug)
+        log.append((slug, len(running), net._klass()))
+        if slug == "A":
+            await gate.wait()
+            log.append(("A потом", len(running), net._klass()))
+        await asyncio.sleep(0)
+        running.remove(slug)
+        return [slug]
+    monkeypatch.setattr(o, "_do_fetch_now", slow)
+
+    async def main():
+        for name in ("A", "Есть", "B", "A", "C"):
+            o.prefetch(name)
+        await asyncio.sleep(0.01)
+        assert log == [("A", 1, "b")]                                  # остальные ждут очереди
+        assert await o.fetch_listings("C") == ["C"]                    # человек открыл C — не ждёт A
+        assert log[1] == ("C", 2, "u")
+        human = asyncio.create_task(o.fetch_listings("A"))             # …и A, которая уже грузится фоном
+        await asyncio.sleep(0.01)
+        gate.set()
+        assert await human == ["A"] and ("A потом", 1, "u") in log
+        fake_redis.data[o._stale_key("C")] = "[]"
+        await asyncio.gather(*o._ahead_job.values())
+        assert net.gg_urgent.get() is None                             # метка не утекла к вызвавшему
+    asyncio.run(main())
+    assert log[-1] == ("B", 1, "b") and [x[0] for x in log].count("C") == 1 and not o._ahead
+
+
 def test_copy_is_stored_once_and_compressed(make_listing, fake_redis):
     """13.12.2026 (п.8): копия — один раз, сжатой, в запасном ключе; свежий ключ — метка.
     Читается обратно та же выдача; копии старого вида (JSON как есть) тоже читаются."""

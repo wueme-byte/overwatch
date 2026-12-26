@@ -135,6 +135,14 @@ gg_strike: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_strike", de
 # при исчерпанном лимите её проход стоял по 25 с вместе со всеми коллекциями, и с Portals тоже (23.12.2026).
 gg_patience: contextvars.ContextVar[float | None] = contextvars.ContextVar("gg_patience", default=None)
 
+# Метка загрузки коллекции: фоновую загрузку начал ждать человек — дальше она идёт с правами людей (27.12.2026).
+gg_urgent: contextvars.ContextVar[asyncio.Event | None] = contextvars.ContextVar("gg_urgent", default=None)
+
+
+def _is_bg() -> bool:
+    urgent = gg_urgent.get()
+    return gg_background.get() and not (urgent and urgent.is_set())
+
 
 class GGBusy(Exception):
     """Лимит GetGems занят дольше, чем готов ждать этот запрос (gg_patience)."""
@@ -198,7 +206,7 @@ def _fallback(e: Exception) -> None:
 
 def _klass() -> str:
     """Класс запроса для учёта: s — Autobuy, b — фон, w — слежка, u — люди."""
-    return "s" if gg_strike.get() else "b" if gg_background.get() else "w" if gg_watch.get() else "u"
+    return "s" if gg_strike.get() else "b" if _is_bg() else "w" if gg_watch.get() else "u"
 
 
 def _per_sec() -> int:
@@ -235,11 +243,11 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
 async def gg_slot() -> None:
     """Дождаться права на один запрос к GetGems (вызывать прямо перед запросом).
     Ждать дольше gg_patience — GGBusy (фон ждёт всегда)."""
-    bg = gg_background.get()
-    patience = None if bg else gg_patience.get()
     start = time.monotonic()
-    cap = GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
     while True:
+        bg = _is_bg()                         # каждый раз заново: загрузка могла стать срочной
+        patience = None if bg else gg_patience.get()
+        cap = GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
         now = time.monotonic()
         while _gg_sent and now - _gg_sent[0] >= GG_WINDOW:
             _gg_sent.popleft()

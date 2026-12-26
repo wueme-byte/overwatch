@@ -60,8 +60,8 @@ class FakeRedis:
     async def mget(self, keys):
         return [self.data.get(k) for k in keys]
 
-    async def exists(self, k):
-        return int(k in self.data)
+    async def exists(self, *keys):
+        return sum(k in self.data for k in keys)
 
     async def delete(self, k):
         return int(self.data.pop(k, None) is not None)

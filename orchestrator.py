@@ -107,6 +107,9 @@ class NFTOrchestrator:
         self.redis = redis
         self._inflight: dict[str, asyncio.Task] = {}
         self._loading_since: dict[str, float] = {}   # когда началась идущая загрузка (loading())
+        self._urgent: dict[str, asyncio.Event] = {}  # идущая загрузка → её начал ждать человек (net.gg_urgent)
+        self._ahead: dict[str, None] = {}            # очередь prefetch: по одной
+        self._ahead_job: dict[str, asyncio.Task] = {}
         self._bg_loads = asyncio.Semaphore(BG_LOADS)  # очередь фоновых полных загрузок
         self._queued: dict[str, float] = {}           # сколько загрузка ждала в очереди (замер 21.12)
         # последний известный курс TON/USD — для общей сортировки, когда в выдачу
@@ -164,8 +167,23 @@ class NFTOrchestrator:
         return price if self.ton_known else None
 
     def prefetch(self, collection_slug: str) -> None:
-        """Загрузить коллекцию в фоне, ничего не ждать (штаб: впервые увиденная коллекция)."""
-        self._start_fetch(collection_slug)
+        """Загрузить коллекцию в фоне, ничего не ждать (штаб: впервые увиденная коллекция).
+        По одной и с правами фона (27.12.2026): Portfolio с десятками коллекций грузил их все разом и как
+        «срочно для человека» — лимит GetGems кончался, и поиск у всех стоял по 10 минут."""
+        self._ahead[collection_slug] = None
+        start_once(self._ahead_job, "", self._load_ahead, log=log, what="Загрузка наперёд")
+
+    async def _load_ahead(self) -> None:
+        net.gg_background.set(True)
+        while self._ahead:
+            slug = next(iter(self._ahead))
+            try:
+                if not await self.has_copy(slug):
+                    await asyncio.shield(self._start_fetch(slug))
+            except Exception as e:
+                log.warning(f"Загрузка наперёд {slug}: {type(e).__name__}: {e!r}")
+            finally:
+                self._ahead.pop(slug, None)
 
     async def _attr_floors(self, names: list[str], key_fmt: str, compute) -> dict[str, dict[str, float]]:
         """Флор по признаку (фон, модель) из Redis: {коллекция: {значение: цена}}. Таблички нет
@@ -194,15 +212,21 @@ class NFTOrchestrator:
         """Запускает загрузку коллекции, если она ещё не идёт; возвращает задачу."""
         if collection_slug not in self._inflight:
             self._loading_since[collection_slug] = time.time()
+            self._urgent[collection_slug] = asyncio.Event()
+        mark = net.gg_urgent.set(self._urgent.get(collection_slug))    # уйдёт в задачу загрузки, а не в вызвавшего
         fetch = self._fetch_elsewhere if self.load_elsewhere else self._do_fetch
-        return start_once(self._inflight, collection_slug, lambda: fetch(collection_slug),
-                          log=log, what=f"Загрузка {collection_slug}")
+        try:
+            return start_once(self._inflight, collection_slug, lambda: fetch(collection_slug),
+                              log=log, what=f"Загрузка {collection_slug}")
+        finally:
+            net.gg_urgent.reset(mark)
 
     def loading(self) -> dict[str, float]:
         """Какие коллекции грузятся сейчас и сколько секунд (экран состояния)."""
         now = time.time()
         for slug in [s for s in self._loading_since if s not in self._inflight]:
             del self._loading_since[slug]
+            self._urgent.pop(slug, None)
         return {s: now - t for s, t in self._loading_since.items()}
 
     async def has_copy(self, collection_slug: str) -> bool:
@@ -338,6 +362,8 @@ class NFTOrchestrator:
         # если она уже идёт для этой коллекции, ждём её же
         if collection_slug in self._inflight:
             log.debug(f"Waiting for inflight request: {collection_slug}")
+            if not net.gg_background.get() and collection_slug in self._urgent:
+                self._urgent[collection_slug].set()
         return await asyncio.shield(self._start_fetch(collection_slug))
 
     async def read_copy(self, collection_slug: str) -> list[NFTListing]:
