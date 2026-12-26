@@ -116,6 +116,7 @@ GG_WINDOW = tuning.GG_WINDOW   # окно лимита GetGems, с
 GG_USER_CAP = tuning.GG_USER_CAP   # люди: почти весь лимит (небольшой запас на неточность нашего окна)
 GG_WATCH_CAP = tuning.GG_WATCH_CAP   # слежка останавливается здесь — 50 запросов за окно всегда остаются людям
 GG_BG_CAP = tuning.GG_BG_CAP   # фон останавливается здесь — слежке сверх него остаётся 30
+GG_STREAM_CAP = tuning.GG_STREAM_CAP   # поток изменений: 15 запросов за окно не отдаёт никому
 GG_BG_PER_SEC = tuning.GG_BG_PER_SEC   # фон: не больше запросов за секунду — залп GetGems режет (429)
 GG_PER_SEC = tuning.GG_PER_SEC   # люди и слежка: то же; Autobuy (gg_strike) не ждёт
 GG_BG_PAUSE = tuning.GG_BG_PAUSE   # после 429 фон молчит столько секунд
@@ -126,6 +127,9 @@ gg_background: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_backgro
 # True — запрос делает слежка (первая страница, проверка лота): ей важны секунды, но люди
 # важнее. Ставится в начале watch_loop. Фон (gg_background) сильнее: полная загрузка из слежки — фон.
 gg_watch: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_watch", default=False)
+
+# True — запрос делает поток изменений GetGems (updates_loop): потолок выше, чем у людей (27.12.2026).
+gg_stream: contextvars.ContextVar[bool] = contextvars.ContextVar("gg_stream", default=False)
 
 # True — запрос делает Autobuy (strike/getgems_feed.py): потолок как у людей, а фон и слежка на это время
 # ужимаются на GG_STRIKE_RESERVE (пока жив ключ GG_STRIKE_KEY, его держит лента Autobuy).
@@ -232,7 +236,7 @@ async def _shared_wait(bg: bool, cap: int) -> float | None:
     try:
         r = await _shared.eval(_GG_LUA, 3, GG_KEY, GG_PAUSE_KEY, GG_STRIKE_KEY, now, GG_WINDOW, cap,
                                "1" if bg else "0", f"{_klass()}:{now:.6f}:{random.random():.6f}",
-                               tuning.GG_STRIKE_RESERVE if _klass() in "bw" else 0, _per_sec())
+                               tuning.GG_STRIKE_RESERVE if _klass() in "bw" and not gg_stream.get() else 0, _per_sec())
     except Exception as e:
         _fallback(e)
         return None
@@ -247,7 +251,7 @@ async def gg_slot() -> None:
     while True:
         bg = _is_bg()                         # каждый раз заново: загрузка могла стать срочной
         patience = None if bg else gg_patience.get()
-        cap = GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
+        cap = GG_STREAM_CAP if gg_stream.get() else GG_BG_CAP if bg else GG_WATCH_CAP if gg_watch.get() else GG_USER_CAP
         now = time.monotonic()
         while _gg_sent and now - _gg_sent[0] >= GG_WINDOW:
             _gg_sent.popleft()

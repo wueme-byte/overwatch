@@ -145,3 +145,23 @@ def test_no_bursts_background_slower_than_people_autobuy_at_once(monkeypatch):
         for t in tasks:
             t.cancel()
     asyncio.run(main())
+
+
+def test_stream_keeps_its_place_when_people_took_everything(monkeypatch):
+    """27.12.2026: люди выбрали лимит — поток изменений встал, зеркала устарели, и качать пришлось ещё больше."""
+    monkeypatch.setattr(net, "GG_STREAM_CAP", net.GG_USER_CAP + 1)
+
+    async def stream_slot():
+        net.gg_watch.set(True)
+        net.gg_stream.set(True)
+        await net.gg_slot()
+
+    async def main():
+        for _ in range(net.GG_USER_CAP):
+            await net.gg_slot()
+        human = asyncio.create_task(net.gg_slot())
+        await asyncio.wait_for(asyncio.create_task(stream_slot()), 1)
+        await asyncio.sleep(0.05)
+        assert not human.done()
+        human.cancel()
+    asyncio.run(main())

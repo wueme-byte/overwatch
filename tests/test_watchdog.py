@@ -8,12 +8,14 @@ class R:
     def __init__(self, at=None, e429=()):
         self.h = {"at": str(at)} if at else {}
         self.e429, self.kv, self.s = [f"{t:.6f}" for t in e429], {}, set()
+        self.used = 0                                  # запросов к GetGems за окно
         self.pt, self.gg = {}, {}                      # pt:denied, gg:denied
 
     async def hgetall(self, k): return dict({"pt:denied": self.pt, "gg:denied": self.gg}[k])
 
     async def hget(self, k, f): return self.h.get(f)
     async def zrangebyscore(self, k, a, b): return list(self.e429)
+    async def zcount(self, k, a, b): return self.used
     async def smembers(self, k): return set(self.s)
     async def get(self, k): return self.kv.get(k)
     async def set(self, k, v, ex=None): self.kv[k] = v
@@ -101,3 +103,25 @@ def test_getgems_key_denied(monkeypatch):
     assert check(1100 + 6 * 3600) == ["getgems"]
     r.gg = {}
     assert check(1200 + 6 * 3600) == ["ok:getgems"]
+
+
+def test_full_limit_and_late_stream(monkeypatch):
+    """27.12.2026: лимит GetGems был занят полчаса, поток отстал на 26 мин, а сторож молчал."""
+    told = []
+
+    async def tell(text):
+        told.append(text)
+        return True
+    monkeypatch.setattr(watchdog, "_tell", tell)
+    monkeypatch.setattr(watchdog.settings, "UPDATES_LIVE", True)
+    r = R(at=10_000)
+    r.used, r.kv[watchdog.mirror.CAUGHT] = 380, str(9_990_000)
+
+    def check(now):
+        r.h["at"] = str(now)
+        return asyncio.run(watchdog.check_once(r, now=now))
+    assert check(10_000) == [] and check(10_290) == []                          # всплеск короче окна — не тревога
+    assert check(10_360) == ["crowded"] and "6 мин" in told[-1]
+    assert check(10_700) == ["stream"] and "11 мин" in told[-1]
+    r.used, r.kv[watchdog.mirror.CAUGHT] = 200, str(10_750_000)
+    assert set(check(10_760)) == {"ok:crowded", "ok:stream"} and watchdog.FULL_KEY not in r.kv

@@ -331,7 +331,8 @@ async def collection_names() -> dict[str, str]:
 
 
 async def updates_loop(redis) -> None:
-    net.gg_watch.set(True)                       # людям всегда остаётся запас (net.gg_slot)
+    net.gg_watch.set(True)                       # в учёте — вместе со слежкой
+    net.gg_stream.set(True)                      # а место в лимите у потока своё (net.gg_slot)
     net.gg_patience.set(PATIENCE)
     await asyncio.sleep(25)                      # дать API подняться
     names: dict[str, str] = {}

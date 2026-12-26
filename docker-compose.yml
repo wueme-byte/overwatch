@@ -2,14 +2,14 @@
 services:
   redis:
     image: redis:7-alpine
-    # К4: потолок памяти (сервер 1 ГБ). При нехватке вытесняются только ключи со сроком
+    # К4: потолок памяти (сервер 2 ГБ; 200 → 350 27.12.2026: было занято 191). При нехватке вытесняются только ключи со сроком
     # жизни, первыми — те, что скоро истекут сами: кэши (минуты–6 ч) раньше статистики
     # (~90 дней). Ключи без срока — nft:hidden, nft:rarity:*, nft:floor, nft:supply,
     # hq:collections — не вытесняются никогда (аудит, шаг 3, 09.12.2026). Новый кэш
     # обязан ставить срок жизни, иначе он станет «вечным».
     # пароль — REDIS_PASSWORD в .env (26.12.2026): через Redis идут лоты для Autobuy и команды слежек
     # тот же пароль — в REDIS_URL: redis://:ПАРОЛЬ@redis:6379. Пусто — без пароля (локально)
-    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "volatile-ttl", "--requirepass", "${REDIS_PASSWORD:-}"]
+    command: ["redis-server", "--maxmemory", "350mb", "--maxmemory-policy", "volatile-ttl", "--requirepass", "${REDIS_PASSWORD:-}"]
     restart: always
 
   api:
