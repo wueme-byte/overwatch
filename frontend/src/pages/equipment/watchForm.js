@@ -13,6 +13,7 @@ export function formOfWatch(w) {
   if (p.min_price != null) v.minPrice = MIN_PRICE[p.min_price] || 'Any'
   if (p.patterns) v.patterns = p.patterns
   if (p.max_price != null) v.maxPrice = String(p.max_price)
+  if (w.tool === 'model') v.by = p.by || 'model'
   if (w.tool === 'rares') v.rarest = true
   return v
 }

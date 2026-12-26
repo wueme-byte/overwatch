@@ -3,6 +3,8 @@ import { fetchCollections } from '../../api/collections'
 import useSheetDrag from '../../hooks/useSheetDrag'
 import RarePreview from './RarePreview'
 import ModelPicker from './ModelPicker'
+import BackdropPicker from './BackdropPicker'
+import CompareBy from './CompareBy'
 import Emblem from './Emblem'
 import CollectionPicker from './CollectionPicker'
 import { TOOL_INFO, initialLang, saveLang } from './toolInfo'
@@ -29,7 +31,7 @@ function initial(fields, saved) {
     else if (f.type === 'collection') v[f.key] = ''
     else if (f.type === 'price') v[f.key] = ''
     else if (f.type === 'rarest') v[f.key] = false
-    else if (f.type === 'models') v[f.key] = []
+    else if (f.type === 'models' || f.type === 'backdrops') v[f.key] = []
     else v[f.key] = f.value
   }
   return v
@@ -81,6 +83,9 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
 
   const c = t.color
   const set = (k, val) => setV(prev => ({ ...prev, [k]: val }))
+  // другая коллекция — другие модели и фоны: прежний выбор к ней не относится
+  const setCollection = name => setV(prev => (prev.collection === name ? prev
+    : { ...prev, collection: name, ...(prev.models && { models: [] }), ...(t.id === 'model' && { backdrops: [] }) }))
   const toggleIn = (k, opt) => set(k, v[k].includes(opt) ? v[k].filter(x => x !== opt) : [...v[k], opt])
   const ready = fields.every(f => !FILLED[f.type] || FILLED[f.type](v[f.key]))
 
@@ -89,7 +94,8 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
       style={active ? { background: `${c}29`, borderColor: `${c}99`, color: '#fff' } : undefined}>{label}</button>
   )
   const idleText = editing ? tx.ui.save : tx.ui.start
-  const steps = fields.filter(f => f.key !== 'markets')
+  const visible = fields.filter(f => !f.when || f.when(v))
+  const steps = visible.filter(f => f.key !== 'markets')
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 60 }}>
@@ -104,9 +110,9 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
           <Flags short lang={lang} onPick={setLang} />
         </div>
 
-        {fields.map(f => {
+        {visible.map(f => {
           const ft = tx.field(t.id, f.key)
-          const hint = typeof ft.hint === 'function' ? ft.hint(v[f.key]) : ft.hint
+          const hint = typeof ft.hint === 'function' ? ft.hint(v[f.key], v) : ft.hint
           if (f.key === 'markets') {
             return <MarketsField key={f.key} label={ft.label} options={f.options} value={v[f.key]} onChange={m => set(f.key, m)} color={c} ui={tx.ui} />
           }
@@ -118,10 +124,14 @@ export default function ToolConfig({ t, saved, editing = null, onClose, onDeploy
                 <b style={{ flex: 1, fontSize: 14.5, fontWeight: 800 }}>{ft.label}</b>
               </div>
               {f.type === 'collection' && (
-                <CollectionPicker cols={cols} value={v[f.key]} onChange={name => set(f.key, name)} color={c} label={ft.label} text={tx.ui} />
+                <CollectionPicker cols={cols} value={v[f.key]} onChange={setCollection} color={c} label={ft.label} text={tx.ui} />
               )}
               {f.type === 'models' && (
                 <ModelPicker key={v[f.of]} collection={v[f.of]} value={v[f.key]} onChange={ms => set(f.key, ms)} color={c} text={tx.ui} />
+              )}
+              {f.type === 'seg' && <CompareBy options={f.options} labels={ft.labels} value={v[f.key]} onChange={o => set(f.key, o)} />}
+              {f.type === 'backdrops' && (
+                <BackdropPicker key={v[f.of]} collection={v[f.of]} value={v[f.key]} onChange={bs => set(f.key, bs)} text={tx.ui} />
               )}
               {f.type === 'rarest' && (
                 <RarePreview key={v[f.of]} collection={v[f.of]} onChange={ok => set(f.key, ok)} color={c} text={tx.ui} />

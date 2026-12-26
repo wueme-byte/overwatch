@@ -482,3 +482,34 @@
 }
 .eq-clear::after { content: ''; position: absolute; inset: -9px; }   /* пальцем попасть легче, чем видно */
 .eq-clear:active { border-color: #ffb547; color: #ffb547; }
+
+/* кнопки-чипы и выбор фона: общие для Bot Buy и Under model (BackdropPick) */
+.stk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.stk-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 9px; cursor: pointer;
+  font: 700 12px 'Manrope Variable', Manrope, sans-serif; color: #c8cdd6;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+}
+.stk-chip i { width: 9px; height: 9px; border-radius: 50%; }
+.stk-chip em { font: 700 9px 'JetBrains Mono', monospace; font-style: normal; color: #8a93a3; }
+.stk-chip b { color: #fff; }
+.stk-chip.on { color: #fff; background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.55); }
+.stk-chip:disabled { cursor: default; }
+.stk-bd { display: flex; flex-direction: column; gap: 8px; }
+.stk-bd-list { max-height: 210px; overflow-y: auto; overscroll-behavior: contain; }
+.stk-search {
+  height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); outline: none;
+  background: rgba(255,255,255,.04); color: #fff; font: 600 13px 'Manrope Variable', Manrope, sans-serif;
+  -webkit-user-select: text; user-select: text;
+}
+.eq-sheet .stk-chip.on { background: color-mix(in srgb, var(--c) 16%, transparent); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.eq-sheet .stk-chip i { width: 14px; height: 14px; border: 1px solid rgba(255,255,255,.35); }
+.eq-again { align-self: flex-start; }
+.eq-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.eq-seg button {
+  display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 56px; padding: 8px 12px; border-radius: 14px; cursor: pointer;
+  font: 800 14px/1.2 'Manrope Variable', Manrope, sans-serif; text-align: left; color: rgba(255,255,255,.65);
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12);
+}
+.eq-seg svg { flex: none; }
+.eq-seg button[aria-pressed=true] { color: #fff; background: color-mix(in srgb, var(--c) 16%, transparent); border-color: color-mix(in srgb, var(--c) 60%, transparent); }

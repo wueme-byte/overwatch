@@ -14,7 +14,7 @@ import alertcard
 from giftnames import tme_slug
 from alerts_text import t
 from models import NFTListing
-from watch_match import LotIndex, context, number_of
+from watch_match import by_bg, context, LotIndex, number_of
 from usual import Usual
 import clicks
 from config import tuning
@@ -41,8 +41,8 @@ def _condition(w: dict, lot: NFTListing, ctx: dict) -> str:
     if w.get("tool") == "model" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         return t(lang, "vs_model", pct=f"{pct:+.1f}", floor=_gram(floor))
-    if w.get("tool") == "black" and "vs_black" in ctx:
-        pct, floor = ctx["vs_black"]
+    if "vs_backdrop" in ctx:
+        pct, floor = ctx["vs_backdrop"]
         bg = html.escape(lot.attributes.get("Backdrop") or "")
         return t(lang, "vs_black", pct=f"{pct:+.1f}", floor=_gram(floor), bg=bg)
     if w.get("tool") == "rares" and "vs_model" in ctx:
@@ -253,8 +253,8 @@ def _headline(w: dict, lot: NFTListing, ctx: dict) -> tuple[str, str]:
     if tool == "rares" and "vs_model" in ctx:
         pct, floor = ctx["vs_model"]
         return _pct(pct), t(lang, "card_rare", rarity=str(ctx.get("rarity") or "?"), floor=_num(floor))
-    if tool == "black" and "vs_black" in ctx:
-        pct, floor = ctx["vs_black"]
+    if "vs_backdrop" in ctx:
+        pct, floor = ctx["vs_backdrop"]
         return _pct(pct), t(lang, "card_black", floor=_num(floor), bg=lot.attributes.get("Backdrop") or "")
     if tool == "numbers":
         n = number_of(lot)
@@ -288,6 +288,8 @@ def _criterion(w: dict, idx: LotIndex | None) -> str:
         return t(lang, "card_crit_rares", list=_rarest_models(idx)) if idx else ""
     if tool == "numbers":
         return t(lang, "card_crit_numbers", p=_num(Decimal(str((w.get("params") or {}).get("max_price") or 0))))
+    if tool == "model" and by_bg(w):
+        return t(lang, "card_crit_backdrop")
     return t(lang, f"card_crit_{tool}") if tool in ("sniper", "model", "arb", "black") else ""
 
 

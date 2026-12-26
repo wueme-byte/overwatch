@@ -8,6 +8,8 @@ LotIndex — лоты одной коллекции, разложенные од
   sniper — сохранённый поиск: модели, фоны, маркеты, условие цены (mode / price);
   model  — Under model (до 12.12 Model floor): лот дешевле флора СВОЕЙ модели на params.under % (флор — без
            самого лота), только у моделей, где в продаже не меньше MODEL_MIN_LOTS (13.12: без настройки);
+           params.by = "backdrop" (27.12.2026, просьба пользователя) — то же, но среди лотов на ТОМ ЖЕ ФОНЕ,
+           модель любая; backdrops — какие фоны, пусто — все;
   black  — Black hunter: лот на выбранном чёрном фоне (backdrops) дешевле остальных лотов на ТОМ ЖЕ
            фоне хотя бы на params.under % (13.12.2026; было «не дороже флора коллекции на over %» —
            чёрный фон стоит в 1.7–4 раза дороже флора, и инструмент не срабатывал никогда).
@@ -71,6 +73,11 @@ def _group(lots: list[NFTListing], key) -> dict:
     return out
 
 
+def by_bg(w: dict) -> bool:
+    """Слежка сравнивает цену внутри фона, а не модели: Black hunter и Under model «такой же фон»."""
+    return w.get("tool") == "black" or (w.get("tool") == "model" and (w.get("params") or {}).get("by") == "backdrop")
+
+
 class LotIndex:
     """Лоты коллекции в TON, по цене; плюс по модели, фону и маркету — раскладываются, когда понадобятся."""
 
@@ -115,11 +122,12 @@ class LotIndex:
             self._rarest[tiers] = {s for s, v in pcts.items() if v in top}
         return self._rarest[tiers]
 
-    def black_floor(self, lot: NFTListing) -> Decimal | None:
+    def backdrop_floor(self, lot: NFTListing) -> Decimal | None:
         """Самый дешёвый ДРУГОЙ лот на том же фоне (все маркеты), если их хотя бы BLACK_MIN_LOTS.
         Свой фон, а не все чёрные вместе: Black и Onyx Black стоят по-разному."""
-        bg = lot.attributes.get("Backdrop") or ""
-        others = sorted(o.price_ton for o in self.by_backdrop.get(bg, []) if o.nft_address != lot.nft_address)
+        same = self.by_backdrop.get(lot.attributes.get("Backdrop") or "", [])      # дешёвые первыми
+        few = same if len(same) <= BLACK_MIN_LOTS + 1 else same[:BLACK_MIN_LOTS + 1]   # всей группы не надо: фонов много
+        others = [o.price_ton for o in few if o.nft_address != lot.nft_address]
         return others[0] if len(others) >= BLACK_MIN_LOTS else None
 
     @property
@@ -236,7 +244,7 @@ def rarity_pct(idx: LotIndex, model: str | None) -> tuple[float | None, bool]:
 def _base(w: dict, idx: LotIndex) -> list[NFTListing]:
     """Кандидаты по фильтрам слежки, без условия цены (дешёвые первыми)."""
     tool = w.get("tool", "sniper")
-    if tool == "black":
+    if by_bg(w) and (tool == "black" or w["backdrops"]):
         bgs = w["backdrops"] or BLACKS
         out = [lot for b in bgs for lot in idx.by_backdrop.get(b, [])]
     elif w["models"]:
@@ -247,21 +255,21 @@ def _base(w: dict, idx: LotIndex) -> list[NFTListing]:
         out = apply_filters(out, None, backdrop=w["backdrops"])
     markets = set(w["markets"])
     out = [lot for lot in out if lot.marketplace.value in markets]
-    return sorted(out, key=lambda lot: lot.price_ton) if (w["models"] or tool == "black") else out
+    return sorted(out, key=lambda lot: lot.price_ton) if (w["models"] or by_bg(w)) else out
 
 
 def fits(w: dict, lot: NFTListing, idx: LotIndex) -> bool:
     """Подходит ли лот под условие цены инструмента (фильтры уже пройдены)."""
     tool = w.get("tool", "sniper")
     p = w.get("params") or {}
+    if by_bg(w):
+        ref = idx.backdrop_floor(lot)
+        return ref is not None and lot.price_ton <= ref * (1 - _pct(p.get("under"), "15%"))
     if tool == "model":
         if idx.model_count(lot.model) < MODEL_MIN_LOTS:
             return False
         floor = idx.model_floor(lot)
         return floor is not None and lot.price_ton <= floor * (1 - _pct(p.get("under"), "8%"))
-    if tool == "black":
-        ref = idx.black_floor(lot)
-        return ref is not None and lot.price_ton <= ref * (1 - _pct(p.get("under"), "15%"))
     if tool == "rares":
         if p.get("auto"):
             # 12.12: две самые редкие категории коллекции — сервер находит их сам
@@ -323,7 +331,7 @@ def matching(w: dict, idx: LotIndex, extra: list[NFTListing] | None = None) -> t
     для недельного отчёта «самое дешёвое было…»).
     extra — лоты маркета Telegram по фильтру слежки (в общей выдаче — только дешёвые);
     условие цены для них считается по флорам всей коллекции (idx)."""
-    if (not extra and not w["models"]
+    if (not extra and not w["models"] and not by_bg(w)
             and (w.get("tool") == "rares" or (w.get("tool") == "model" and _pct((w.get("params") or {}).get("under"), "8%") >= 0))):
         return _under_own_model(w, idx)
     base = _base(w, idx)
@@ -344,10 +352,10 @@ def context(w: dict, lot: NFTListing, idx: LotIndex) -> dict:
             market, floor, net = ex
             out["arb"] = (market, floor, (net - lot.price_ton) / lot.price_ton * 100)
         return out
-    if w.get("tool") == "black":
-        ref = idx.black_floor(lot)
+    if by_bg(w):
+        ref = idx.backdrop_floor(lot)
         if ref:
-            out["vs_black"] = ((lot.price_ton - ref) / ref * 100, ref)
+            out["vs_backdrop"] = ((lot.price_ton - ref) / ref * 100, ref)
         return out
     if w.get("tool") in ("rares", "numbers") and idx.floor:
         out["vs_floor"] = ((lot.price_ton - idx.floor) / idx.floor * 100, idx.floor)

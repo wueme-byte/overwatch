@@ -32,7 +32,9 @@ const LINES = {
     return `${(p.name || '').replace(/^.* (#\d+)$/, '$1')} · ${events.length >= 5 ? 'every move' : events.join(', ')}`
       + (p.under ? ` · cuts under ${fmt(p.under)} GRAM` : '')
   },
-  model: (w, p) => `${listText(w.models || [], 'any model')} · ${p.under ?? 10}%+ under its model floor`,
+  model: (w, p) => p.by === 'backdrop'
+    ? `${listText(w.backdrops || [], 'any backdrop')} · ${p.under ?? 10}%+ under others on it`
+    : `${listText(w.models || [], 'any model')} · ${p.under ?? 10}%+ under its model floor`,
   black: (w, p) => `${w.backdrops.join(', ')} · ${p.under ?? 15}%+ under other blacks`,
   rares: (w, p) => `${rarityText(p)} · ≤ floor +${p.over ?? 30}%`,
   numbers: (w, p) => `${(p.patterns || []).join(', ')} · ≤ ${fmt(p.max_price ?? 0)} GRAM`,

@@ -6,6 +6,7 @@
 //   example — пример срабатывания (как придёт в боте): номер и цена, без перевода
 //   config  — поля настройки: collection (выбор одной коллекции), models (модели коллекции из of),
 //             rarest (что поймает Rares в коллекции из of — RarePreview, только показ),
+//             backdrops (фоны коллекции из of), seg (один из двух, крупно); when — показывать ли поле,
 //             chips (одно из), multi (несколько из), price (своя цена в GRAM)
 //   search  — настраивается в Search («Overwatch this search»), шторки нет
 //   server  — у инструмента есть наблюдатель на сервере (12.12: Under model, Black hunter,
@@ -26,7 +27,10 @@ export const TOOL_INFO = {
     config: [
       { key: 'collection', type: 'collection' },
       // 13.12: те же модели, что в Search; ничего не выбрано — все модели
-      { key: 'models', type: 'models', of: 'collection' },
+      // 27.12: «дешевле других на том же фоне» — просьба пользователя; сервер — params.by
+      { key: 'by', type: 'seg', options: ['model', 'backdrop'], value: 'model' },
+      { key: 'models', type: 'models', of: 'collection', when: v => v.by !== 'backdrop' },
+      { key: 'backdrops', type: 'backdrops', of: 'collection', when: v => v.by === 'backdrop' },
       { key: 'under', type: 'chips', options: ['10%', '20%', '30%'], value: '10%' },
       markets,
     ],

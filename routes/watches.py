@@ -108,7 +108,9 @@ def _tool_params(tool: str, params: dict) -> dict:
         # 13.12: «Only models with 3+ / Any» убрано из настройки — всегда от MODEL_MIN_LOTS
         # (у модели из 1–2 лотов «флор» — случайная цена, «Any» давал шум)
         # 13.12: 5 % — шум (самый дешёвый лот модели и так чуть ниже следующего), варианты 10 / 20 / 30
-        return {"under": _percent(params.get("under"), (10, 20, 30), 10)}
+        # 27.12: by = backdrop — сравнивать с лотами на том же фоне, модель любая (просьба пользователя)
+        by = {"by": "backdrop"} if params.get("by") == "backdrop" else {}
+        return {"under": _percent(params.get("under"), (10, 20, 30), 10), **by}
     if tool == "black":
         # 13.12: дешевле ДРУГИХ чёрных лотов коллекции (раньше — «близко к флору коллекции»:
         # чёрный фон стоит в 1.7–4 раза дороже флора, и инструмент не срабатывал никогда)
@@ -186,7 +188,10 @@ def _tool_setup(body: NewWatch, models: list[str], backdrops: list[str]) -> tupl
         backdrops = [b for b in backdrops if b in ("Black", "Onyx Black")] or ["Black", "Onyx Black"]
         models = []
     elif body.tool == "model":
-        backdrops = []                          # 13.12: модели — как в Search; пусто — все модели
+        if params.get("by"):
+            models = []                         # сравниваем по фону: выбирают фоны, пусто — все
+        else:
+            backdrops = []                      # 13.12: модели — как в Search; пусто — все модели
     else:
         models, backdrops = [], []
     markets = [m for m in watches.MARKETS if m in body.markets] or list(watches.MARKETS)

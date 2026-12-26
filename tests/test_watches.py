@@ -9,6 +9,7 @@ from fastapi import HTTPException
 import catalog
 import alert_send
 import floor_drop
+import alert_compose
 import watcher
 import watches
 from alerts_text import lang_of, t
@@ -139,7 +140,7 @@ def test_black_hunter_tool(make_listing):
     thin = LotIndex([lot(make_listing, "p", "5", bg="Black"), lot(make_listing, "s", "30", bg="Black")])
     assert matching(w, thin)[0] == []                                     # других Black один — не с чем сравнить
     ctx = context(w, idx.by_backdrop["Black"][0], idx)
-    assert ctx["vs_black"][1] == Decimal("31")
+    assert ctx["vs_backdrop"][1] == Decimal("31")
 
 
 def test_alert_text_languages(make_listing):
@@ -927,3 +928,34 @@ def test_arbitrage_skips_usual_gap(make_listing):
     assert _arb(make_listing, ["9", "10"]) == ["9"]                     # о модели — один, самый дешёвый лот
     assert _arb(make_listing, ["10", "10.1", "10.2", "10.3"]) == []       # такая цена там обычна
     assert _arb(make_listing, ["8", "10.1", "10.2", "10.3"]) == ["8"]     # но этот дешевле и обычной
+
+
+def test_under_model_by_backdrop(make_listing, api, monkeypatch):
+    """27.12, просьба пользователя: «выбирать ещё фон без определённой модели»."""
+    lots = [lot(make_listing, "a", "20", bg="Sapphire", model="Night Owl"), lot(make_listing, "b", "25", bg="Sapphire"),
+            lot(make_listing, "c", "26", bg="Sapphire"), lot(make_listing, "d", "27", bg="Sapphire"),
+            lot(make_listing, "k", "8", bg="Amber"), lot(make_listing, "l", "10", bg="Amber"),
+            lot(make_listing, "m", "10", bg="Amber"), lot(make_listing, "n", "11", bg="Amber"),
+            lot(make_listing, "x", "1", bg="Black"), lot(make_listing, "y", "9", bg="Black")]      # чёрных мало — не с чем сравнить
+    idx = LotIndex(lots)
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 7)
+
+    def new(**kw):
+        return asyncio.run(route.create_watch(route.NewWatch(collection="Myth Masks", tool="model", models=["Night Owl"], **kw)))
+    any_bg = new(params={"by": "backdrop", "under": "20%"})
+    one = new(params={"by": "backdrop", "under": "20%"}, backdrops=["Sapphire"])
+    old = new(params={"by": "model", "under": "20%"}, backdrops=["Sapphire"])
+    assert (any_bg["models"], any_bg["backdrops"], any_bg["params"]) == ([], [], {"under": 20, "by": "backdrop"})
+    assert (one["models"], one["backdrops"]) == ([], ["Sapphire"]) and any_bg["id"] != one["id"]
+    assert (old["models"], old["backdrops"], old["params"]) == (["Night Owl"], [], {"under": 20})      # как раньше
+
+    def ids(w):
+        return [x.nft_address for x in matching(w, idx)[0]]
+    assert ids(any_bg) == ["k", "a"] and ids(one) == ["a"]
+    assert ids({**one, "backdrops": ["Amber"]}) == ["k"]
+    assert ids({**any_bg, "params": {"under": 30, "by": "backdrop"}}) == []
+    ru = {**one, "lang": "ru"}
+    cap = watcher._caption(ru, [lots[0]], idx=idx).replace("-", "−")
+    assert "−20.0% от других Sapphire 25" in cap and "модел" not in cap.split("Sapphire 25")[0].split("−20.0%")[1]
+    assert watcher._headline(ru, lots[0], context(ru, lots[0], idx))[0] == "−20.0%"
+    assert alert_compose._criterion(ru, idx) == "дешевле других на том же фоне"

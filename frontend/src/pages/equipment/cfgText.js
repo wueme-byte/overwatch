@@ -16,6 +16,7 @@ const EN = {
     foot: 'Checks every 30 s · the bot pings you in Telegram', full: 'You already have 5 overwatches — remove one first',
     failed: 'Something went wrong', marketsAll: n => `All ${n} markets`, change: 'CHANGE ›', done: 'DONE',
     pickCollection: 'Pick a collection', nothing: 'Nothing found', collectionsFailed: 'Couldn’t load collections — close and open this again',
+    allBackdrops: 'Any backdrop', choose: 'Choose ›', findBackdrop: 'Find a backdrop', ready: 'Done',
     allModels: 'Any model', models: n => `${n} models`, pickFirst: 'Pick a collection first', modelsFailed: 'Couldn’t load models — retry', modelsLoading: 'Loading models…',
     rarePick: 'Pick a collection — we find its rarest models.', rareLoading: 'Loading the models…', rareFailed: 'Couldn’t load this collection’s models.',
     retry: 'Try again', rareNone: 'No models rarer than 3% in this collection.', rareAuto: 'We pick them for you — nothing to set',
@@ -24,8 +25,10 @@ const EN = {
   collection: 'Collection',
   markets: 'Markets',
   model: {
+    by: { label: 'Compare the price with', labels: { model: 'Same model', backdrop: 'Same backdrop' } },
+    backdrops: { label: 'Which backdrops', hint: v => (v.length ? 'Any model' : 'None picked — any backdrop') },
     models: { label: 'Which models', hint: 'None picked — any model' },
-    under: { label: 'How much cheaper than the rest', hint: v => `Others from 12.4 → you get ${ex(12.4, -pc(v))} or less` },
+    under: { label: 'How much cheaper than the rest', hint: (v, all) => (all.by === 'backdrop' ? `Others on this backdrop from 12.4 → you get ${ex(12.4, -pc(v))} or less` : `Others from 12.4 → you get ${ex(12.4, -pc(v))} or less`) },
   },
   arb: {
     gap: { label: 'Profit at least', labels: { '5%': '+5%', '8%': '+8%', '12%': '+12%' }, hint: v => `Buy for 10 → resells for ${ex(10, pc(v))}+ after fees` },
@@ -69,6 +72,7 @@ const RU = {
     foot: 'Проверка каждые 30 с · бот напишет в Telegram', full: 'У вас уже 5 слежек — сначала удалите одну',
     failed: 'Что-то пошло не так', marketsAll: n => `Все ${n} маркетов`, change: 'ИЗМЕНИТЬ ›', done: 'ГОТОВО',
     pickCollection: 'Выберите коллекцию', nothing: 'Ничего не найдено', collectionsFailed: 'Не загрузились коллекции — закройте и откройте снова',
+    allBackdrops: 'Любой фон', choose: 'Выбрать ›', findBackdrop: 'Найти фон', ready: 'Готово',
     allModels: 'Любая модель', models: n => `${n} ${plural(n, ['модель', 'модели', 'моделей'])}`, pickFirst: 'Сначала выберите коллекцию', modelsFailed: 'Модели не загрузились — ещё раз', modelsLoading: 'Загружаю модели…',
     rarePick: 'Выберите коллекцию — найдём самые редкие модели.', rareLoading: 'Загружаю модели…', rareFailed: 'Не загрузились модели коллекции.',
     retry: 'Ещё раз', rareNone: 'В коллекции нет моделей реже 3%.', rareAuto: 'Выбираем сами — настраивать не нужно',
@@ -77,8 +81,10 @@ const RU = {
   collection: 'Коллекция',
   markets: 'Маркеты',
   model: {
+    by: { label: 'С чем сравнивать цену', labels: { model: 'Такая же модель', backdrop: 'Такой же фон' } },
+    backdrops: { label: 'Какие фоны', hint: v => (v.length ? 'Модель любая' : 'Ничего не выбрано — любой фон') },
     models: { label: 'Какие модели', hint: 'Ничего не выбрано — любая модель' },
-    under: { label: 'Насколько дешевле остальных', hint: v => `Остальные от 12.4 → придёт ${ex(12.4, -pc(v))} или дешевле` },
+    under: { label: 'Насколько дешевле остальных', hint: (v, all) => (all.by === 'backdrop' ? `Остальные на этом фоне от 12.4 → придёт ${ex(12.4, -pc(v))} или дешевле` : `Остальные от 12.4 → придёт ${ex(12.4, -pc(v))} или дешевле`) },
   },
   arb: {
     gap: { label: 'Прибыль не меньше', labels: EN.arb.gap.labels, hint: v => `Купил за 10 → продашь за ${ex(10, pc(v))}+ после комиссий` },
@@ -112,6 +118,7 @@ const UK = {
     foot: 'Перевірка кожні 30 с · бот напише в Telegram', full: 'У вас уже 5 стежень — спершу видаліть одне',
     failed: 'Щось пішло не так', marketsAll: n => `Усі ${n} маркетів`, change: 'ЗМІНИТИ ›', done: 'ГОТОВО',
     pickCollection: 'Оберіть колекцію', nothing: 'Нічого не знайдено', collectionsFailed: 'Колекції не завантажились — закрийте й відкрийте знову',
+    allBackdrops: 'Будь-який фон', choose: 'Вибрати ›', findBackdrop: 'Знайти фон', ready: 'Готово',
     allModels: 'Будь-яка модель', models: n => `${n} ${plural(n, ['модель', 'моделі', 'моделей'])}`, pickFirst: 'Спершу оберіть колекцію', modelsFailed: 'Моделі не завантажились — ще раз', modelsLoading: 'Завантажую моделі…',
     rarePick: 'Оберіть колекцію — знайдемо найрідкісніші моделі.', rareLoading: 'Завантажую моделі…', rareFailed: 'Моделі колекції не завантажились.',
     retry: 'Ще раз', rareNone: 'У колекції немає моделей, рідших за 3%.', rareAuto: 'Обираємо самі — налаштовувати не треба',
@@ -120,8 +127,10 @@ const UK = {
   collection: 'Колекція',
   markets: 'Маркети',
   model: {
+    by: { label: 'З чим порівнювати ціну', labels: { model: 'Така сама модель', backdrop: 'Такий самий фон' } },
+    backdrops: { label: 'Які фони', hint: v => (v.length ? 'Модель будь-яка' : 'Нічого не вибрано — будь-який фон') },
     models: { label: 'Які моделі', hint: 'Нічого не вибрано — будь-яка модель' },
-    under: { label: 'Наскільки дешевше за інші', hint: v => `Інші від 12.4 → прийде ${ex(12.4, -pc(v))} або дешевше` },
+    under: { label: 'Наскільки дешевше за інші', hint: (v, all) => (all.by === 'backdrop' ? `Інші на цьому фоні від 12.4 → прийде ${ex(12.4, -pc(v))} або дешевше` : `Інші від 12.4 → прийде ${ex(12.4, -pc(v))} або дешевше`) },
   },
   arb: {
     gap: { label: 'Прибуток не менше', labels: EN.arb.gap.labels, hint: v => `Купив за 10 → продаси за ${ex(10, pc(v))}+ після комісій` },
