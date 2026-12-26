@@ -15,16 +15,16 @@ const AROUND = [2, 1, 0, -1, -2]                     // какие номера 
 function Numbers({ now, target, mine, fast }) {
   return (
     <div className={`we-tape${fast ? ' fast' : ''}`} aria-hidden="true">
-      {AROUND.map(d => now + d).filter(n => n > 0).map(n => {
+      {AROUND.map(d => now + d).filter(n => n >= 0).map(n => {
         const own = n <= now && mine?.includes(n)     // чей номер, видно только когда он вышел
-        const cls = n === target ? (own ? ' own' : mine && n <= now ? ' taken' : ' goal') : own ? ' mine' : ''
-        return <span key={n} className={`we-n${cls}`} style={{ '--d': now - n }}><b>{n}</b></span>
+        const cls = n && n === target ? (own ? ' own' : mine && n <= now ? ' taken' : ' goal') : own ? ' mine' : ''
+        return <span key={n} className={`we-n${cls}`} style={{ '--d': now - n }}><b>{n || '#0'}</b></span>
       })}
     </div>
   )
 }
 
-// > 77 < : на какой номер смотреть. Стоят на месте у краёв зрачка, номера едут между ними
+// > 77 < : на какой номер смотреть; > #0 < — ещё никто не улучшил (now не задан — счётчик не прочитан). Стоят на месте у краёв зрачка, номера едут между ними
 const Marks = () => (
   <svg className="we-marks" viewBox="0 0 100 100" fill="none" aria-hidden="true"><path d="M4 44l5 6-5 6M96 44l-5 6 5 6" /></svg>
 )
@@ -37,7 +37,7 @@ export default function WatchEye({ now, target, mine, fast, shot = 0, tone = '',
       <div className="we-ball">
         <div className="we-iris"><i className="we-rays" /><i className="we-tint" /></div>
         <div className="we-pupil">
-          {big === undefined && now > 0 && <><Numbers now={now} target={target} mine={mine} fast={fast} /><Marks /></>}
+          {big === undefined && now != null && now >= 0 && <><Numbers now={now} target={target} mine={mine} fast={fast} /><Marks /></>}
           {big !== undefined && <b className="we-big">{big}</b>}
         </div>
         <i className="we-glint" />

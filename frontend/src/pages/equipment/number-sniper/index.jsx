@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { closeAlert, currentHunt, dismissHunt, listAlerts, numberSniperMe, stopHunt } from '../../../api/numberSniper'
 import { loadPref, savePref } from '../../../lib/cloudPrefs'
@@ -14,6 +14,7 @@ import Range from './Range'
 import Rules from './Rules'
 import './screen.css'
 import useBackButton from '../../../hooks/useBackButton'
+import useNoBounce from '../../../hooks/useNoBounce'
 import { INNER } from '../../../lib/backStack'
 import { isAppActive } from '../../../lib/appActive'
 import { loginOf } from '../../../lib/login'
@@ -133,9 +134,11 @@ export default function NumberSniper({ initial, onData, onClose }) {
     onData(data); onClose()
   }
   useBackButton(back, INNER)
+  const box = useRef(null)
+  useNoBounce(box)
 
   return createPortal(
-    <div className="ns" role="dialog" aria-label="Number Sniper">
+    <div className="ns" ref={box} role="dialog" aria-label="Number Sniper">
       <div className="ns-in">
         <div className="ns-head">
           <button className="ns-back" aria-label="Back" onClick={back}>
