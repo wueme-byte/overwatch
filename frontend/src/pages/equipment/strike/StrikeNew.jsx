@@ -7,7 +7,7 @@ import CollectionPicker from '../CollectionPicker'
 import ModelPicker from '../ModelPicker'
 import BackdropPick from './BackdropPick'
 import Bolt from './Bolt'
-import { MarketPick, PayRule, StrikeTotal, WhereItArrives } from './StrikeForm'
+import { MarketPick, PayRule, StrikeTotal, ChainPick } from './StrikeForm'
 import { useStrikeFloors } from './useStrikeFloors'
 
 // Настройка новой заявки Bot Buy: подарок, где покупать, сколько платить, сколько работать
@@ -30,6 +30,7 @@ export default function StrikeNew({ data, onDone }) {
   const [under, setUnder] = useState('10')
   const [qty, setQty] = useState(1)
   const [hours, setHours] = useState(0)
+  const [chain, setChain] = useState(true)            // подарки в блокчейне тоже
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const rid = useRef(null)                            // номер запроса: повтор не создаст вторую заявку
@@ -59,6 +60,7 @@ export default function StrikeNew({ data, onDone }) {
         markets: allMarkets ? data.markets : markets,
         max_price: rule === 'max' ? maxNano : 1_000_000 * NANO,
         under_pct: rule === 'floor' ? parseFloat(under) || 0 : 0,
+        skip_chain: !chain,
       }
       await strikeAdd({ ...strike, rid: requestId(rid, JSON.stringify(strike)) })
       onDone()
@@ -88,6 +90,8 @@ export default function StrikeNew({ data, onDone }) {
 
       <MarketPick live={data.markets} all={allMarkets} setAll={setAllMarkets} value={markets} onChange={setMarkets} />
 
+      <ChainPick value={chain} onChange={setChain} wallet={data.wallet} />
+
       <PayRule rule={rule} setRule={setRule} price={price} setPrice={setPrice} under={under} setUnder={setUnder}
         qty={qty} setQty={setQty} maxTon={maxTon} floors={floors} />
 
@@ -107,7 +111,6 @@ export default function StrikeNew({ data, onDone }) {
       </div>
 
       <StrikeTotal qty={qty} maxNano={maxNano} fee={fee} balance={data.balance} />
-      <WhereItArrives wallet={data.wallet} />
 
       {err && <p className="stk-note warn">{err}</p>}
       <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'STARTING…' : 'START BOT BUY'}</button>

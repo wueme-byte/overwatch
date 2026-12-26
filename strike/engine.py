@@ -58,7 +58,7 @@ def to_strike(row: dict) -> Strike:
     return Strike(id=row["id"], uid=row["uid"], collection=row["collection"], max_price=row["max_price"],
                   qty=row["qty"], bought=row["bought"], models=row["models"], backdrops=row["backdrops"],
                   markets=row["markets"], active=row["active"], created=row["created"], expires=row.get("expires"),
-                  under_pct=row.get("under_pct"))
+                  under_pct=row.get("under_pct"), skip_chain=bool(row.get("skip_chain")))
 
 
 class Engine:
@@ -101,7 +101,7 @@ class Engine:
         self._remember(col, o)                  # каждый лот — в живой минимум, ПОСЛЕ сравнения: не сравниваем с собой
         if self.halted() or o.market not in self.markets:
             return None
-        cands = [s for s in self.book.match(o, floors) if not o.onchain or self.led.account(s.uid)["wallet"]]
+        cands = self.book.match(o, floors)
         if not cands:
             return None
         similar = self.fair.similar(o)

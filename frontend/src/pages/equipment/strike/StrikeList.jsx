@@ -51,7 +51,7 @@ export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <b className="stk-name">{s.collection}</b>
                 <span className="stk-dim">
-                  {s.models.length ? s.models.join(', ') : 'Any model'} · {s.backdrops.length ? s.backdrops.join(', ') : 'Any backdrop'}
+                  {s.models.length ? s.models.join(', ') : 'Any model'} · {s.backdrops.length ? s.backdrops.join(', ') : 'Any backdrop'}{s.skip_chain ? ' · no on-chain' : ''}
                 </span>
               </span>
               <span style={{ textAlign: 'right' }}>

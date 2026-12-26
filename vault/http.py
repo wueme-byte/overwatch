@@ -135,7 +135,8 @@ def build_app(c) -> web.Application:
         active = sum(s["max_price"] * (s["qty"] - s["bought"]) for s in c.led.strikes(uid, active_only=True))
         big = active + max_price * qty >= c.confirm_from                             # все заявки вместе: частями не обойти
         sid = c.led.add_strike(uid, collection, max_price, qty=qty, models=b.get("models"), backdrops=b.get("backdrops"),
-                               markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None, rid=rid, confirm=big)
+                               markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None, rid=rid, confirm=big,
+                               skip_chain=b.get("skip_chain") is True)
         price = f"{under:g}% below floor" if 0 < under < 90 else f"up to {max_price / NANO:,.2f} GRAM"
         what = f"⚡ BOT BUY: {collection}, {price} × {qty}"
         todo = await c.before_first_gift(uid, markets)

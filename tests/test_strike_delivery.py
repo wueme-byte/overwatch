@@ -281,14 +281,16 @@ async def test_whole_way_through_the_courier(env):  # noqa: F811
 
 
 @sync
-async def test_onchain_lots_only_for_people_with_a_wallet(env):  # noqa: F811
+async def test_onchain_lots_are_bought_unless_switched_off(env):  # noqa: F811
     led, m, eng, _ = env
     fund(led, 1, 100)
-    led.add_strike(1, "Hoarse Horses", 12 * NANO)
+    led.add_strike(1, "Hoarse Horses", 12 * NANO, skip_chain=True)
     eng.reload()
     chain = dataclasses.replace(offer("10"), onchain=True)
     assert await eng.on_offer(chain) is None and m.fired == []
-    led.set_wallet(1, "UQme")
+    assert await eng.on_offer(offer("10", lot="L2")) == "bought"     # обычный — берём
+    led.add_strike(1, "Hoarse Horses", 12 * NANO)                    # по умолчанию — любые, даже без кошелька
+    eng.reload()
     assert await eng.on_offer(chain) == "bought"
 
 

@@ -75,6 +75,8 @@ class Ledger:
             self.db.execute("ALTER TABLE strikes ADD COLUMN rid TEXT")
         if "confirm" not in cols:                       # крупная заявка ждёт кнопку в чате с ботом (26.12)
             self.db.execute("ALTER TABLE strikes ADD COLUMN confirm INTEGER NOT NULL DEFAULT 0")
+        if "skip_chain" not in cols:                    # галочка «без подарков из блокчейна» (26.12)
+            self.db.execute("ALTER TABLE strikes ADD COLUMN skip_chain INTEGER NOT NULL DEFAULT 0")
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS strikes_rid ON strikes(uid, rid)")   # без номера (NULL) — не мешает
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(accounts)")}
         if "hold_until" not in cols:                    # пауза вывода после смены кошелька (24.12)
@@ -114,7 +116,14 @@ class Ledger:
     def payout_wallet(self, uid: int) -> str | None:
         """Кошелёк, на который уже можно отправлять деньги и подарки; None — не подключён или на паузе."""
         a = self.account(uid)
-        return None if a["hold_until"] and a["hold_until"] > time.time() else a["wallet"]
+        held = a["hold_until"] and a["hold_until"] > time.time()
+        return None if held and not self._paid_from(uid, a["wallet"]) else a["wallet"]
+
+    def _paid_from(self, uid: int, wallet: str | None) -> bool:
+        """Все деньги человека пришли с этого кошелька. На него можно отправлять без паузы: они вернутся туда же,
+        и подложенный кошелёк вору ничего не даст (26.12.2026: новый человек не должен ждать сутки)."""
+        rows = self.db.execute("SELECT DISTINCT json_extract(meta, '$.from') w FROM entries WHERE uid=? AND kind='deposit'", (uid,))
+        return bool(wallet) and [r["w"] for r in rows] == [wallet]
 
     def uid_by_code(self, code: str) -> int | None:
         row = self.db.execute("SELECT uid FROM accounts WHERE code=?", (code.strip().upper(),)).fetchone()
@@ -322,16 +331,18 @@ class Ledger:
 
     def add_strike(self, uid: int, collection: str, max_price: int, *, qty: int = 1,
                    models: list | None = None, backdrops: list | None = None, markets: list | None = None,
-                   expires: float | None = None, under_pct: float | None = None, rid: str = "", confirm: bool = False) -> int:
+                   expires: float | None = None, under_pct: float | None = None, rid: str = "", confirm: bool = False,
+                   skip_chain: bool = False) -> int:
         """Новая заявка. rid — номер запроса из приложения: повтор того же запроса вторую не создаёт."""
         old = self.strike_by_rid(uid, rid)
         if old:
             return old
         cur = self.db.execute(
-            "INSERT INTO strikes(uid, collection, models, backdrops, markets, max_price, qty, created, expires, under_pct, rid, confirm) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO strikes(uid, collection, models, backdrops, markets, max_price, qty, created, expires, under_pct, rid, confirm, skip_chain) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (uid, collection, json.dumps(models or []), json.dumps(backdrops or []),
-             json.dumps(markets or ["portals"]), int(max_price), int(qty), time.time(), expires, under_pct, rid or None, int(confirm)))
+             json.dumps(markets or ["portals"]), int(max_price), int(qty), time.time(), expires, under_pct, rid or None, int(confirm),
+             int(skip_chain)))
         return cur.lastrowid
 
     def strike_by_rid(self, uid: int, rid: str) -> int | None:

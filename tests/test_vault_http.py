@@ -119,8 +119,8 @@ def with_cashier(fn):
     return wrapper
 
 
-def put(led, uid, grams):
-    led.credit_deposit(f"d{uid}{grams}{time.time()}", led.account(uid)["code"], grams * NANO, "UQx")
+def put(led, uid, grams, sender="UQx"):
+    led.credit_deposit(f"d{uid}{grams}{time.time()}", led.account(uid)["code"], grams * NANO, sender)
 
 
 @sync
@@ -144,9 +144,10 @@ async def test_first_wallet_needs_proof_and_waits_a_day(led, c, call):
     assert await call("/withdraw", amount=NANO) == (400, {"error": "no_wallet"})
     assert await call("/wallet", address=w.address) == (409, {"error": "proof"})
     status, v = await call.connect(w)                                          # атака аудита 26.12: подложенный первый кошелёк
-    assert status == 200 and v["hold_until"] > time.time() + 23 * 3600
+    assert status == 200 and v["hold_until"] is None                           # денег ещё нет — пугать паузой незачем
     assert len(call.said) == 1 and "is connected" in call.said[0][1]           # человек об этом узнал
-    put(led, 1, 1)
+    put(led, 1, 1)                                                             # пополнили с другого кошелька
+    assert (await call("/account"))[1]["hold_until"] > time.time() + 23 * 3600
     assert await call("/withdraw", amount=NANO // 2, to=w.address) == (409, {"error": "hold"})
     led.db.execute("UPDATE accounts SET hold_until=?", (time.time() - 1,))
     assert await call("/withdraw", amount=NANO) == (400, {"error": "not_enough"})
@@ -154,6 +155,34 @@ async def test_first_wallet_needs_proof_and_waits_a_day(led, c, call):
     status, v = await call("/withdraw", amount=NANO, to=w.address)
     assert status == 200 and v["balance"] == 3 * NANO - WITHDRAW_FEE and v["hold_until"] is None
     assert (await call("/wallet", address=w.address))[0] == 200                # тот же кошелёк — подпись не нужна
+
+
+@sync
+@with_cashier
+async def test_new_person_does_not_wait(led, c, call):
+    """Подключил кошелёк, пополнил с него — вывод и подарки туда сразу. Чужому кошельку это не помогает."""
+    mine, thief = Wallet(1), Wallet(2)
+    await call.connect(mine)
+    put(led, 1, 5, mine.address)
+    status, v = await call("/withdraw", amount=NANO, to=mine.address)
+    assert status == 200 and v["hold_until"] is None and led.payout_wallet(1) == mine.address
+    await call.connect(thief)
+    assert await call("/withdraw", amount=NANO, to=thief.address) == (409, {"error": "hold"})
+    put(led, 1, 1, thief.address)                                              # и свой перевод вору паузу не снимет
+    assert (await call("/withdraw", amount=NANO))[1] == {"error": "hold"}
+
+
+@sync
+@with_cashier
+async def test_planted_first_wallet_gets_nothing(led, c, call):
+    """Вор подключил свой кошелёк до человека; человек подключил свой, пополнил; вор вернул свой."""
+    thief, mine = Wallet(1), Wallet(2)
+    await call.connect(thief)
+    await call.connect(mine)
+    put(led, 1, 5, mine.address)
+    assert led.payout_wallet(1) == mine.address
+    await call.connect(thief)
+    assert (await call("/withdraw", amount=NANO))[1] == {"error": "hold"} and led.payout_wallet(1) is None
 
 
 @sync
@@ -224,7 +253,8 @@ async def test_strike_rules(led, c, call):
     c.engine, c.markets = Eng(), {"portals": M()}
     assert (await call("/strike/add", **{**s, "max_price": 1}))[1] == {"error": "amount"}
     assert (await call("/strike/add", **{**s, "markets": ["nope"]}))[1] == {"error": "bad"}
-    status, v = await call("/strike/add", **s, hours=2, under_pct=10)
+    status, v = await call("/strike/add", **s, hours=2, under_pct=10, skip_chain=True)
+    assert v["strikes"][0]["skip_chain"] == 1
     assert status == 200 and v["strikes"][0]["under_pct"] == 10 and v["strikes"][0]["expires"] > time.time()
     assert (await call("/strike/active", 2, id=v["id"], active=False))[0] == 404   # чужую заявку не тронуть
     assert not (await call("/strike/active", id=v["id"], active=False))[1]["strikes"][0]["active"]

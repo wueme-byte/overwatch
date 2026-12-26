@@ -79,12 +79,18 @@ function Enough({ set, covers, qty }) {
   return <>enough for <b className="g">{qty} {qty === 1 ? 'gift' : 'gifts'}</b></>
 }
 
-// подарок из блокчейна приходит на кошелёк; нет кошелька — такие не покупаем, и говорить о них незачем (26.12.2026)
-export function WhereItArrives({ wallet }) {
+// подарок в блокчейне приходит на кошелёк, а не в Telegram: берём, пока человек сам не выключит (26.12.2026)
+export function ChainPick({ value: chain, onChange, wallet }) {
   return (
-    <p className="stk-note">
-      Gifts come straight to your Telegram.{wallet && ' On-chain ones go to your TON wallet.'}
-    </p>
+    <div className="stk-card">
+      <span className="stk-label">ON-CHAIN GIFTS</span>
+      <button className={`stk-all${chain ? ' on' : ''}`} role="checkbox" aria-checked={chain} onClick={() => onChange(c => !c)}>
+        <b>Buy on-chain gifts too</b><i>{chain ? '✓' : ''}</i>
+      </button>
+      {chain
+        ? <span className="stk-dim">They go to your TON wallet{wallet === false ? ', connect it in Vault' : ''}. The rest come to your Telegram.</span>
+        : <span className="stk-dim">Only gifts that come straight to your Telegram.</span>}
+    </div>
   )
 }
 

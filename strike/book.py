@@ -29,6 +29,7 @@ class Strike:
     created: float = 0.0
     expires: float | None = None          # срок работы (unix); None — пока не выключат
     under_pct: float | None = None        # «на N% ниже флора коллекции» (вместе с max_price — оба условия)
+    skip_chain: bool = False              # подарки в блокчейне не брать: только те, что придут в Telegram (26.12.2026)
 
     @property
     def left(self) -> int:
@@ -45,7 +46,7 @@ class Strike:
 
     def pays(self, o: Offer, floor: int | None = None) -> bool:
         """Подходит по площадке, сроку и цене (модель и фон ещё могут быть неизвестны)."""
-        if not self.active or self.left <= 0 or o.market not in self.markets:
+        if not self.active or self.left <= 0 or o.market not in self.markets or (o.onchain and self.skip_chain):
             return False
         if self.expires and o.seen_at > self.expires:
             return False

@@ -80,6 +80,7 @@ class StrikeBody(Auth):
     qty: int = Field(1, ge=1, le=100)
     hours: float = Field(0, ge=0, le=720)                 # срок работы; 0 — пока не выключат
     under_pct: float = Field(0, ge=0, lt=90)              # «на N% ниже флора коллекции»; 0 — нет
+    skip_chain: bool = False                              # не брать подарки в блокчейне
     rid: str = Field("", max_length=64)                    # номер запроса: повтор не создаёт вторую заявку
 
 
@@ -98,7 +99,7 @@ async def strike_add(body: StrikeBody):
     return await _cashier("/strike/add", {**_allowed(body), "collection": body.collection,
                                           "models": body.models, "backdrops": body.backdrops,
                                           "markets": body.markets, "max_price": body.max_price, "qty": body.qty,
-                                          "hours": body.hours, "under_pct": body.under_pct, "rid": body.rid})
+                                          "hours": body.hours, "under_pct": body.under_pct, "skip_chain": body.skip_chain, "rid": body.rid})
 
 
 @router.post("/strike/active")

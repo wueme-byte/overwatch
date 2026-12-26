@@ -390,7 +390,7 @@ class Cashier:
                 "history": self.led.history(uid), "totals": self.led.totals(uid), "treasury": self.chain.address,
                 "payload": comment_payload(a["code"]), "fee": WITHDRAW_FEE,
                 "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "confirm_from": CONFIRM_FROM, "paused": self.halted(),
-                "hold_until": None if self.led.payout_wallet(uid) else a["hold_until"]}
+                "hold_until": None if self.led.payout_wallet(uid) or not self.led.balance(uid) else a["hold_until"]}
 
     async def before_first_gift(self, uid: int, markets: list[str]) -> str:
         """Чего не хватает, чтобы купленное дошло, — говорим, когда заявку включают, а не после покупки."""
@@ -409,16 +409,16 @@ class Cashier:
                 "markets": list(self.markets), "paused": self.halted(), "wallet": bool(self.led.account(uid)["wallet"])}
 
     async def change_wallet(self, uid: int, wallet: str) -> None:
-        """Новый подтверждённый кошелёк. Был другой — вывод на паузе, и человек об этом узнаёт."""
+        """Новый подтверждённый кошелёк — человек об этом узнаёт. Вывод на паузе, если деньги пришли не с него."""
         first = not self.led.account(uid)["wallet"] and not self.led.account(uid)["safe_wallet"]
         until = self.led.set_wallet(uid, wallet, WALLET_HOLD)
         log.info("wallet uid=%s changed, hold=%s", uid, bool(until))
         if until and first:
-            await self.tell(uid, f"🔐 Vault: wallet {wallet[:4]}…{wallet[-4:]} is connected.\nWithdrawals open in {WALLET_HOLD // 3600} h.\n"
-                                 "Wasn't you? Connect your own wallet in Overwatch and don't top up until then.")
+            await self.tell(uid, f"🔐 Vault: wallet {wallet[:4]}…{wallet[-4:]} is connected.\n"
+                                 "Wasn't you? Connect your own wallet in Overwatch before you top up.")
         elif until:
-            await self.tell(uid, f"🔐 Vault: your withdrawal wallet was changed to {wallet[:4]}…{wallet[-4:]}\n"
-                                 f"Withdrawals to it open in {WALLET_HOLD // 3600} h.\n"
+            wait = "" if self.led.payout_wallet(uid) else f"Withdrawals to it open in {WALLET_HOLD // 3600} h.\n"
+            await self.tell(uid, f"🔐 Vault: your withdrawal wallet was changed to {wallet[:4]}…{wallet[-4:]}\n{wait}"
                                  "Wasn't you? Reconnect your old wallet in Overwatch — this cancels the change.")
 
     async def loop(self, fn, every: int) -> None:

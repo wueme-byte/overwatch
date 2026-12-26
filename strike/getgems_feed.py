@@ -83,7 +83,7 @@ class Feed:
         if (not name or td.get("type") != "putUpForSale" or ev.get("isOffchain") or td.get("currency") != "TON"
                 or not td.get("price") or time.time() - at > OLD):
             return None
-        return Offer(self.market.name, ev["address"], str(td["price"]), ev.get("name") or name, name, listed_at=at)
+        return Offer(self.market.name, ev["address"], str(td["price"]), ev.get("name") or name, name, onchain=True, listed_at=at)
 
     async def catch(self, o: Offer) -> str | None:
         """Лот подходит по цене: прочитать модель и фон, проверить объявление и отдать движку."""

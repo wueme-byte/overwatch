@@ -3,10 +3,12 @@
 // Готовое окно @tonconnect/ui весило ~217 КБ gzip — владелец: «ужас».
 //
 // Сеанс хранится в localStorage (так делает сам SDK): закрыл приложение и открыл — кошелёк
-// остаётся подключён. Манифест (название и иконка Overwatch в кошельке) кошелёк скачивает
+// остаётся подключён. У каждого аккаунта Telegram — свой сеанс (walletStore.js).
+// Манифест (название и иконка Overwatch в кошельке) кошелёк скачивает
 // с сайта сам, поэтому адрес всегда боевой.
 import { useSyncExternalStore } from 'react'
 import { TonConnect, isTelegramUrl, isWalletInfoRemote, toUserFriendlyAddress } from '@tonconnect/sdk'
+import { walletStore } from './walletStore'
 
 export const TREASURY = 'UQAfj2KY7X38d6JZ0pFD4Wz9Knke8ofQApbHK80_Oi_dc3Gx'      // казна Vault
 const MANIFEST = 'https://overwatchgifts.help/tonconnect-manifest.json'
@@ -17,7 +19,7 @@ export const TOP = ['telegram-wallet', 'tonkeeper', 'mytonwallet', 'tonhub']
 let connector = null
 function ton() {
   if (!connector) {
-    connector = new TonConnect({ manifestUrl: MANIFEST })
+    connector = new TonConnect({ manifestUrl: MANIFEST, storage: walletStore(window.Telegram?.WebApp?.initDataUnsafe?.user?.id) })
     connector.restoreConnection().catch(() => { /* сеанса нет или кошелёк его закрыл */ })
     watchReturn()
   }
