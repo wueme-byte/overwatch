@@ -57,6 +57,7 @@ class Courier:
         self._one = asyncio.Lock()
         self._last = self._rest = 0.0
         self._why = ""
+        self._tried: dict[tuple, float] = {}     # (подарок, человек) → когда отправляли, а ответа не дождались
         self.bot = None          # vault.cashier.Cashier: знает имя человека (username) и умеет его упомянуть (mention)
 
     async def start(self) -> None:
@@ -143,6 +144,10 @@ class Courier:
                 who = await self.owner(gift)
                 if who == uid:
                     return Delivery(True, ref=slug(gift), note=DONE)
+                tried = self._tried.get((gift, uid))
+                if who != self.me and tried and await self._paid(gift, uid, tried):
+                    del self._tried[gift, uid]
+                    return Delivery(True, ref=slug(gift), note=DONE)
                 saved = await self._saved(gift) if who == self.me else None
                 if saved is None:
                     return Delivery(False, reason=NOT_HERE)
@@ -154,7 +159,9 @@ class Courier:
                     log.info("человек %s аккаунту незнаком: %s", uid, type(e).__name__)
                     return Delivery(False, reason=NO_CHAT,
                                     note=f"To get it, say hi to our courier once: https://t.me/{self.username}")
+                self._tried[gift, uid] = time.time()
                 await self._send(saved, peer)
+                del self._tried[gift, uid]
                 return Delivery(True, ref=slug(gift), note=DONE)
             except Exception as e:                   # сеть, FLOOD_WAIT, кончились Stars
                 if "DISALLOWED" in str(e):           # дело в настройках человека — других не задерживаем
@@ -164,6 +171,16 @@ class Courier:
                 self._rest = time.monotonic() + REST
                 self._why = f"курьер не может передать {gift}: {type(e).__name__}: {e}"[:300]
                 return Delivery(False, reason=TROUBLE, ask=self._why)
+
+    async def _paid(self, gift: str, uid: int, since: float) -> bool:
+        """Передача этому человеку прошла — видно по тратам Stars. Владельца Telegram показывает не всегда: у кого
+        закрыта приватность, там только имя (26.12.2026, живой тест)."""
+        from pyrogram import raw
+        r = await self._ask(raw.functions.payments.GetStarsTransactions(
+            peer=raw.types.InputPeerSelf(), offset="", limit=30, outbound=True))
+        return any(getattr(getattr(t, "stargift", None), "slug", None) == slug(gift) and t.date >= since - 60
+                   and not (t.failed or t.refund) and getattr(getattr(t.peer, "peer", None), "user_id", None) == uid
+                   for t in r.history or [])
 
     async def _send(self, saved, peer) -> None:
         from pyrogram import raw

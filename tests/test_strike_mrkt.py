@@ -1,5 +1,6 @@
 """Autobuy на MRKT через GetGems: проверка перевода, покупка, вывод в Telegram, курьер, касса, поток лотов.
 Перевод — настоящий ответ GetGems от 24.12.2026 (getgems_offchain_tx.json), неподписанный."""
+import time
 import asyncio
 import copy
 import json
@@ -200,7 +201,7 @@ class FakeTelegram:
     """Аккаунт курьера (id 500) и один подарок."""
     def __init__(self):
         self.owner_id, self.known, self.stars, self.paid, self.fail = 500, True, 25, 0, None
-        self.opens, self.names, self.history, self.said = None, {}, [], []
+        self.opens, self.names, self.history, self.said, self.spent = None, {}, [], [], []
 
     async def resolve_peer(self, uid):
         if isinstance(uid, str):
@@ -219,6 +220,8 @@ class FakeTelegram:
     async def invoke(self, q):
         if isinstance(q, raw.functions.messages.GetHistory):
             return NS(messages=self.history)
+        if isinstance(q, raw.functions.payments.GetStarsTransactions):
+            return NS(history=self.spent)
         if isinstance(q, raw.functions.payments.TransferStarGift):
             self.owner_id = q.to_id.user_id
             return
@@ -254,6 +257,22 @@ async def test_courier_sends_once_even_if_the_answer_is_lost(hand):
     assert (await c.deliver(GIFT, 7)).reason == TROUBLE
     d = await c.deliver(GIFT, 7)
     assert d.ok and tg.paid == 1 and tg.owner_id == 7
+
+
+@sync
+async def test_lost_answer_and_hidden_owner(hand):
+    """Приватность закрыта: владельца не видно. Дошло ли, решают траты Stars — свежие и этому же человеку."""
+    tg, c = hand
+    tg.fail = TimeoutError()
+    await c.deliver(GIFT, 7)
+    tg.owner_id = None
+
+    def spent(uid=7, ago=0, failed=None):
+        return NS(stargift=NS(slug="PrettyPosy-59621"), date=time.time() - ago, failed=failed, refund=None, peer=NS(peer=NS(user_id=uid)))
+    for tg.spent in ([], [spent(uid=8)], [spent(ago=86400)], [spent(failed=True)]):
+        assert (await c.deliver(GIFT, 7)).reason == NOT_HERE
+    tg.spent = [spent()]
+    assert (await c.deliver(GIFT, 7)).ok and tg.paid == 1
 
 
 @sync
