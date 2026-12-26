@@ -21,7 +21,7 @@ import aiohttp
 
 from fetchers.portals import candidates, norm, slug_of
 from strike.markets.base import (
-    ARRIVED, AT_MARKET, NO_CHAT, NO_WALLET, NOT_HERE, RETURNED, STUCK, TROUBLE, Delivery, Fill, Market, locked,
+    ARRIVED, AT_MARKET, NO_CHAT, NO_WALLET, NOT_HERE, RETURNED, STUCK, TROUBLE, Delivery, Fill, Market, Refused, locked,
 )
 from models.money import NANO
 from strike.offer import Offer
@@ -312,6 +312,19 @@ class Portals(Market):
     async def funds(self) -> int:
         d = await self._call("GET", "/users/wallets/")
         return _nano(d.get("balance")) + _nano(d.get("frozen_funds"))
+
+    async def send_back(self, amount: int, to: str) -> str:
+        try:
+            d = await self._call("POST", "/users/wallets/withdraw", json={"amount": f"{Decimal(amount) / NANO:f}", "external_address": to})
+        except PortalsError as e:
+            if e.status < 500:
+                raise Refused(str(e)) from e
+            raise
+        except aiohttp.ClientConnectorError as e:
+            raise Refused(type(e).__name__) from e        # не соединились — запрос не ушёл
+        if d.get("hold_until"):
+            log.warning("Portals придержал возврат в казну до %s", d["hold_until"])
+        return str(d.get("id") or "")
 
     async def refresh_config(self) -> None:
         d = await self._call("GET", "/market/config")

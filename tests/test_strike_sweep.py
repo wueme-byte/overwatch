@@ -9,9 +9,12 @@ import pytest
 
 from models import Marketplace, NFTListing
 from models.money import NANO
+from strike.markets.base import Refused
 from strike.markets.portals import Portals
 from strike.prices import seal
 from strike.shelf import SHELF_KEY, WANT_KEY, Shelf, pick, want
+from vault.cashier import Cashier
+from vault.ledger import Ledger
 from tests.test_strike import FakeMarket, env, fund, offer, prices, sync  # noqa: F401
 
 COL = "Hoarse Horses"
@@ -130,20 +133,40 @@ def lot(name, market, price, model="Protein", currency="TON"):
                       model=model, currency=currency)
 
 
+def second_desk(shop, cash=1000):
+    """Вторая касса (GetGems): сама не ищет, лоты — из Search."""
+    gg = FakeMarket()
+    gg.name, gg.delivery_fee, gg.bal, gg.sellable, gg.checked = "getgems", NANO // 20, cash * NANO, True, []
+
+    async def check(o):
+        gg.checked.append(o.lot_id)
+        return gg.sellable
+    gg.check = check
+    shop.m.searches = True
+    shop.eng.markets["getgems"] = gg
+    return gg
+
+
+def on_shelf(shop, s, *lots):
+    w = want(s, ["getgems"])
+    shop.eng.shelf.data[s.id] = {"at": time.time(), "want": w, "lots": [vars(o) for o in lots]}
+
+
+BOTH = ["portals", "getgems"]
+
+
 @sync
 async def test_compares_all_markets_with_delivery(shop):
     from decimal import Decimal as D
-    gg = FakeMarket()
-    gg.name, gg.delivery_fee, gg.bal = "getgems", NANO // 20, 1000 * NANO
-    shop.m.searches = True
-    shop.eng.markets["getgems"] = gg
-    s = shop.order(9, markets=["portals", "getgems"])
+    gg = second_desk(shop)
+    s = shop.order(9, markets=BOTH)
     shop.m.lots = [offer("8")]                                             # с доставкой 8.35
     r = Redis()
     await shop.eng.shelf.load(r, [s], shop.eng.markets)
     await shop.eng.sweep(s)
     assert s.id not in shop.eng._swept and shop.m.fired == []              # GetGems ещё не знаем — не торопимся
     w = json.loads(r[WANT_KEY])[0]
+    assert w["markets"] == ["getgems"]
     lots = pick([lot("1", Marketplace.GETGEMS, D("8.2")), lot("2", Marketplace.GETGEMS, D("3"), currency="USDT"),
                  lot("3", Marketplace.MRKT, D("4")), lot("4", Marketplace.GETGEMS, D("5"), model="Zorro")], {**w, "models": ["Protein"]})
     assert [(o.market, o.lot_id, o.price) for o in lots] == [("getgems", "A1", "8.2")]
@@ -151,6 +174,128 @@ async def test_compares_all_markets_with_delivery(shop):
     await shop.eng.shelf.load(r, [s], shop.eng.markets)
     await shop.eng.sweep(s)
     assert gg.fired == [("A1", "8.2")] and shop.m.fired == []              # 8.25 с доставкой против 8.35
+
+
+@sync
+async def test_silent_search_and_unsellable_lots(shop):
+    gg = second_desk(shop)
+    s = shop.order(9, markets=BOTH)
+    shop.m.lots = [offer("8")]
+    gg.sellable = False
+    on_shelf(shop, s, offer("7", lot="G", market="getgems"))
+    await shop.eng.sweep(s)
+    assert gg.fired == [] and shop.m.fired == [("L1", "8")]                # GetGems не продаст — берём следующий
+    s = shop.order(9, markets=BOTH)
+    shop.m.lots = [offer("8.1", lot="L2")]
+    shop.eng._since[s.id] = time.time() - 61                               # Search молчит минуту — выбираем без него
+    await shop.eng.sweep(s)
+    assert shop.m.fired[-1] == ("L2", "8.1")
+
+
+@sync
+async def test_small_gain_is_not_worth_moving_money(shop):
+    gg = second_desk(shop, cash=0)
+    s = shop.order(9, markets=BOTH)
+    shop.m.lots = [offer("8")]                                             # 8.35 с доставкой, деньги здесь есть
+    on_shelf(shop, s, offer("8.25", lot="G", market="getgems"))            # 8.30: выгода 0.05
+    await shop.eng.sweep(s)
+    assert shop.m.fired == [("L1", "8")] and gg.fired == []
+
+
+@sync
+async def test_new_lot_where_there_is_no_money_moves_it(shop):
+    second_desk(shop, cash=0)
+    s = shop.order(9, markets=BOTH)
+    on_shelf(shop, s)
+    await shop.eng.sweep(s)
+    assert shop.eng.seat(s) == "portals"
+    new = offer("7", lot="G", market="getgems")
+    assert await shop.eng.on_offer(new) == "elsewhere" and shop.said == []
+    await shop.eng.sweep(s)                                                # лота ещё нет в Search, но мы его запомнили
+    assert shop.eng.seat(s) == "getgems" and shop.eng.need("portals") == 0 and shop.eng.need("getgems") > 0
+    shop.eng._since[s.id] -= 301                                           # деньги не приехали за 5 минут
+    shop.m.lots = [offer("8")]
+    await shop.eng.sweep(s)
+    assert shop.m.fired == [("L1", "8")]
+
+
+@sync
+async def test_money_travels_to_the_cheaper_market(tmp_path):
+    """Деньги человека на Portals, дешевле — на GetGems: касса → казна → касса GetGems → покупка. Сверка сходится всё время."""
+    from tests.test_strike import FakeChain
+    led, chain, pt, gg = Ledger(str(tmp_path / "v.db")), FakeChain(), FakeMarket(), FakeMarket()
+    c = Cashier(led, chain, markets={"portals": pt, "getgems": gg})
+    shop = NS(eng=c.engine, m=pt)
+    c.engine.markets["getgems"] = gg = second_desk(shop, cash=0)
+    c.markets = c.engine.markets
+    pt.keep, pt.bal, chain.bal, pt.lots, pt.asked, back = 2 * NANO, 12 * NANO, NANO, [], 0, []
+
+    async def on_sale(_s, _cap):
+        return []
+
+    async def send_back(amount, to):
+        back.append((amount, to))
+        pt.bal -= amount
+        return "R"
+    pt.on_sale, pt.send_back = on_sale, send_back
+    fund(led, 1, 10)
+    fund(led, 2, 1)                                                        # чужой GRAM в казне — его не трогаем
+    led.set_away("portals", {1: 10 * NANO})
+    prices(c.engine, 8)
+    led.add_strike(1, COL, 9 * NANO, markets=BOTH)
+    c.engine.reload()
+    s = c.engine.book.all()[0]
+    cheap = offer("7", lot="G", market="getgems")
+    on_shelf(shop, s, cheap)
+    await c.engine.sweep(s)
+    await c.pay()
+    assert back == [(9 * NANO + gg.delivery_fee, "UQtreasury")] and chain.sent == []       # сначала — домой
+    await c.pay()
+    await c.check()
+    assert len(back) == 1 and not c.halted()                               # в пути — второй раз не просим, сверка сходится
+    chain.bal += back[0][0]
+    await c._credit([{"hash": "x", "lt": 1, "amount": back[0][0] - NANO // 100, "sender": "0:" + "0" * 64, "comment": ""}])
+    assert c.coming() == 0 and led.away("portals") == {1: 10 * NANO - back[0][0]} and led.balance(1) == 10 * NANO
+    await c.pay()
+    to, amount, _ = chain.sent[0]
+    assert to == "UQportals" and amount == back[0][0]                      # фальшивая касса GetGems с тем же адресом
+    chain.bal -= amount
+    chain.seq += 1
+    gg.bal += amount
+    await c.pay()
+    await c.check()
+    assert not c.halted() and led.away("getgems") == {1: amount}
+    await c.engine.sweep(s)
+    assert gg.fired == [("G", "7")] and led.balance(1) == 10 * NANO - 7 * NANO - gg.delivery_fee
+
+
+@sync
+async def test_withdraw_brings_money_back_by_itself(tmp_path):
+    from tests.test_strike import FakeChain
+    led, chain, pt = Ledger(str(tmp_path / "v.db")), FakeChain(), FakeMarket()
+    c = Cashier(led, chain, markets={"portals": pt})
+    pt.keep, pt.bal, chain.bal, back = 2 * NANO, 12 * NANO, NANO // 10, []
+    fund(led, 1, 10)
+    led.set_away("portals", {1: 10 * NANO})
+    led.set_wallet(1, "UQx", 0)
+    led.request_withdraw(1, 5 * NANO, NANO // 100, "UQx", "r")
+
+    async def refuse(amount, to):
+        back.append(amount)
+        raise Refused("no")
+    pt.send_back = refuse
+    await c.pay()
+    await c.pay()
+    assert len(back) == 1 and c.coming() == 0                              # отказ: сразу снова не просим
+
+    async def lost(amount, to):
+        back.append(amount)
+        raise TimeoutError
+    pt.send_back = lost
+    led.set_state("back:portals", "0")
+    await c.pay()
+    await c.pay()
+    assert len(back) == 2 and c.coming() == back[1]                        # ответа нет — могли уйти: ждём, не повторяем
 
 
 @sync

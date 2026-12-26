@@ -23,6 +23,7 @@ from models.money import NANO
 from vault.ledger import Ledger
 from config.settings import settings
 from strike import courier
+from strike.markets.base import Refused
 from strike.offer import CHANNEL, Offer
 from strike.prices import unseal
 from logsetup import rarely
@@ -49,6 +50,11 @@ HOT_MAX = int(float(os.getenv("VAULT_HOT_MAX", "200")) * NANO)              # б
 SLACK = NANO // 2                       # комиссии сети: на столько казна может отстать от долга людям
 OFFER_MAX_AGE = 60                      # с — предложение из ленты старше не берём (повтор старого сообщения)
 DUST = NANO // 20                       # 0.05 GRAM: мельче и без кода — пыль
+BACK_MIN = NANO // 2                    # меньше 0.5 GRAM с кассы под заявку не возвращаем (под вывод — от 0.2: мельче не отличить от чужой пыли)
+BACK_FEE = NANO // 10                   # столько площадка и сеть могут удержать с возврата в казну
+BACK_LOST = 2 * 86400
+BACK_LATE = 1800                        # с — возврат не пришёл: говорим владельцу
+BACK_AGAIN = 600                        # с — площадка отказала: раньше не просим
 TRANSIT_S = 600                         # с — довоз «в пути», пока площадка не зачислит (для сверки)
 
 
@@ -137,6 +143,8 @@ class Cashier:
                 if uid:
                     log.info("deposit uid=%s %.4f", uid, g)
                     await self.tell(uid, f"Vault +{g:,.2f} GRAM ✓")
+                elif self._came_back(p):
+                    continue
                 elif p["amount"] < DUST:                  # спам копейками — одно сообщение в час, а не тысячи
                     await self.alarm("dust", "в казну сыплются мелкие переводы без кода (спам) — на балансы не влияет")
                 elif p["comment"].upper() != "RESERVE":   # RESERVE — владелец пополняет запас казны сам
@@ -160,6 +168,7 @@ class Cashier:
         w = await self._payable()
         if not w:
             await self.fund()
+            await self.recall()
             return
         await self.check()                       # сошлось ли всё — перед КАЖДОЙ выплатой (26.12); не узнали — не платим
         if self.halted():
@@ -258,8 +267,10 @@ class Cashier:
             return
         for name, m in self.desks().items():
             shares, have = self.engine.shares(name), await m.balance() + self.transit()
-            away, missing = self._share_out(name, shares, have - m.keep)
-            short = sum(shares.values()) + m.keep - have
+            away, missing = self._share_out(name, shares, have - m.keep + self.coming(name))
+            home, queued = self.led.at_home(), self._queued()
+            missing = {u: min(v, max(0, home.get(u, 0) - queued.get(u, 0))) for u, v in missing.items()}      # остальное ещё на другой кассе — см. recall
+            short = sum(shares.values()) + m.keep - have - sum(self._elsewhere(name, shares, away).values())
             if short < FUND_MIN:
                 continue
             bal, own = await self.chain.balance() - RESERVE, sum(missing.values())
@@ -296,6 +307,93 @@ class Cashier:
             except Exception as e:
                 log.warning("fund send: %s", e)
             return                                  # один перевод за раз
+
+    # ── деньги с кассы обратно в казну (26.12.2026): под вывод или на другую кассу, где дешевле ──
+    def _back(self) -> dict | None:
+        b = json.loads(self.led.get_state("back") or "null")
+        return b if b and b["status"] == "sent" else None
+
+    def coming(self, desk: str = "") -> int:
+        """Сколько едет в казну с этой кассы (или со всех)."""
+        b = self._back()
+        return b["amount"] if b and desk in ("", b["market"]) else 0
+
+    def _elsewhere(self, desk: str, shares: dict[int, int], away: dict[int, int]) -> dict[int, int]:
+        """Чьих денег сколько не хватает на кассе, потому что они на другой: их привезёт recall, а не запас Overwatch."""
+        out = {}
+        for u, v in shares.items():
+            other = sum(max(0, self.led.away(n).get(u, 0) - self.engine.shares(n).get(u, 0)) for n in self.desks() if n != desk)
+            if lack := min(other, max(0, v - away.get(u, 0))):
+                out[u] = lack
+        return out
+
+    def _queued(self) -> dict[int, int]:
+        """Кто сколько ждёт в очереди на вывод: эти деньги на кассы не везём."""
+        out: dict[int, int] = {}
+        for w in self.led.waiting_withdraws():
+            out[w["uid"]] = out.get(w["uid"], 0) + w["meta"]["payout"]
+        return out
+
+    async def recall(self) -> None:
+        b = self._back()
+        if b and time.time() - b["at"] > BACK_LOST:      # двое суток нет — больше на них не рассчитываем (сверка)
+            self.led.set_state("back", json.dumps({**b, "status": "lost"}))
+            return
+        if b:
+            if time.time() - b["at"] > BACK_LATE:
+                await self.alarm("back", f"{b['amount'] / NANO:,.2f} GRAM вышли с кассы {b['market']}, но в казну не пришли. "
+                                         "Проверь на площадке.", 6 * 3600)
+            return
+        if not self.engine or self.halted():
+            return
+        urgent, lack = self._queued(), {}
+        home, shares = self.led.at_home(), {n: self.engine.shares(n) for n in self.desks()}
+        for u in {*urgent, *(u for s in shares.values() for u in s)}:
+            want = urgent.get(u, 0) + sum(max(0, s.get(u, 0) - self.led.away(n).get(u, 0)) for n, s in shares.items())
+            if want > home.get(u, 0):
+                lack[u] = want - home.get(u, 0)
+        for name, m in self.desks().items():
+            if time.time() - float(self.led.get_state(f"back:{name}") or 0) < BACK_AGAIN:
+                continue
+            people = {u: x for u, a in self.led.away(name).items() if (x := min(lack.get(u, 0), a - shares[name].get(u, 0))) > 0}
+            left = max(0, await m.balance() - m.keep) if people else 0
+            for u in people:
+                people[u] = min(people[u], left)
+                left -= people[u]
+            amount = sum(people.values())
+            if amount >= (2 * BACK_FEE if urgent.keys() & people.keys() else BACK_MIN):
+                await self.check()
+                if self.halted():
+                    return
+                await self.send_back(name, amount, {u: a for u, a in people.items() if a})
+                return
+
+    async def send_back(self, name: str, amount: int, people: dict[int, int]) -> bool:
+        """Вернуть деньги с кассы в казну. Записываем до отправки: ответ может потеряться, а деньги — уйти."""
+        b = {"market": name, "amount": amount, "people": people, "at": time.time(), "status": "sent"}
+        self.led.set_state("back", json.dumps(b))
+        log.info("back %s %.2f GRAM", name, amount / NANO)
+        try:
+            await self.markets[name].send_back(amount, self.chain.address)
+        except Refused as e:
+            self.led.set_state("back", json.dumps({**b, "status": "failed"}))
+            self.led.set_state(f"back:{name}", str(time.time()))
+            await self.alarm(f"back:{name}", f"{name} не отдаёт {amount / NANO:,.2f} GRAM в казну: {e}", 6 * 3600)
+            return False
+        except Exception as e:
+            log.warning("back %s: %s: %s", name, type(e).__name__, e)      # могли и уйти — увидим по казне
+        return True
+
+    def _came_back(self, p: dict) -> bool:
+        """Перевод без кода — это наш возврат с кассы?"""
+        b = self._back()
+        if not b or p["comment"].upper().startswith(("OW-", "RESERVE")) or not b["amount"] - BACK_FEE <= p["amount"] <= b["amount"]:
+            return False
+        self.led.set_state("back", json.dumps({**b, "status": "done"}))
+        away = self.led.away(b["market"])
+        self.led.set_away(b["market"], {u: a - b["people"].get(str(u), 0) for u, a in away.items()})
+        log.info("back %s arrived", b["market"])
+        return True
 
     def _share_out(self, desk: str, shares: dict[int, int], cash: int) -> tuple[dict[int, int], dict[int, int]]:
         """Кому сейчас принадлежат деньги на кассе: сначала включённым заявкам, что осталось — тем, чьё там лежало.
@@ -351,7 +449,7 @@ class Cashier:
             have += cash
             if f and f.get("status") == "done" and f["market"] == name and "before" in f and cash >= f["before"] + f["amount"] - DUST:
                 self.led.set_state("fund", json.dumps({**f, "status": "arrived"}))      # дошёл — второй раз не считаем
-        have += self.transit()
+        have += self.transit() + self.coming()
         owe = self.led.total() + self.led.unpaid()
         if have + NANO // 100 < owe:
             self.led.set_state("halt", "1")
@@ -474,7 +572,8 @@ async def main() -> None:
             desk = Chain(f.read().strip(), os.getenv("TONCENTER_KEY"))
         await desk.start()
         markets["getgems"] = GetGems(desk)
-        if hand:                                     # без курьера отдать подарок с MRKT некому — не покупаем
+        # без курьера отдать подарок с MRKT некому; кошелёк кассы должен быть привязан к его аккаунту на GetGems (admin mrkt)
+        if hand and led.get_state("mrkt") == "1":
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, bot_token=os.getenv("BOT_TOKEN", ""), owner=int(os.getenv("ADMIN_CHAT_ID") or 0),
@@ -493,7 +592,8 @@ async def main() -> None:
         import redis.asyncio as aioredis
         from strike.engine import RESOLVE_EVERY
         r = aioredis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
-        jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r), c.engine.floors_loop(r), c.engine.sweep_loop(), c.engine.keepwarm_loop()]
+        jobs += [c.loop(c.configs, CONFIG_EVERY), c.loop(c.engine.resolve, RESOLVE_EVERY), c.listen(r),
+                 c.engine.floors_loop(r), c.engine.sweep_loop(), c.engine.shelf_loop(r), c.engine.keepwarm_loop()]
         if "getgems" in markets:
             from strike.getgems_feed import Feed
             net.use_shared(r)                      # лимит GetGems общий с api и watcher

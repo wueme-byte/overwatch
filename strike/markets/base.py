@@ -48,12 +48,17 @@ def locked(until: float) -> str:
     return f"Telegram lets this gift move from {day:%b} {day.day}. We'll send it then"
 
 
+class Refused(Exception):
+    """Площадка точно не выполнила просьбу — можно просить снова."""
+
+
 class Market:
     name = "base"
     delivery_fee: int = 0     # нано-GRAM: доставка подарка в Telegram (платит покупатель)
     searches: bool = False    # сама находит, что продаётся (on_sale); нет — берём из Search (strike/shelf.py)
     desk: str = ""            # у чьей кассы берёт деньги; пусто — у своей (mrkt покупает с кассы getgems)
     give_up: int = 120        # с — столько площадка не показывает покупку → её точно не было, деньги назад
+    extra: int = 0            # нано-GRAM: столько сверх цены должно быть на кассе в момент покупки (вернётся)
     keep: int = 0             # нано-GRAM: столько всегда должно лежать на кассе сверх денег под покупки
 
     async def honest(self, o) -> bool:                        # до оплаты: лот тот самый (модель, фон, имя)
@@ -64,6 +69,12 @@ class Market:
 
     async def on_sale(self, s, cap: int) -> list | None:      # что уже продаётся под заявку, дешёвые первыми (Offer)
         return None                                           # None — сама не ищет: возьмём из Search (strike/shelf.py)
+
+    async def check(self, o) -> bool:                         # лот из Search: ещё продаётся, по этой цене и нам его продадут
+        return True
+
+    async def send_back(self, amount: int, to: str) -> str:   # деньги с кассы в казну; Refused — точно не ушли
+        raise Refused("не умеет")
 
     async def buy(self, lot_id: str, price: str) -> Fill: ...
     async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)

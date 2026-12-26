@@ -19,14 +19,16 @@ from pytoniq_core import Cell
 from tonutils.contracts.nft.tlb import NFTTransferBody
 
 from fetchers import getgems as api
-from strike.markets.base import NO_WALLET, TROUBLE, Delivery, Fill, Market
+from strike.markets.base import NO_WALLET, TROUBLE, Delivery, Fill, Market, Refused
 from strike.offer import Offer
 from vault.chain import Chain, same_address
 from models.money import NANO
 
 log = logging.getLogger("strike.getgems")
 
-MAX_EXTRA = NANO // 10       # сверх цены в переводе не больше 0.1 GRAM (вживую GetGems просит 0.0048)
+# Сверх цены в переводе не больше 0.35 GRAM: новый контракт просит 0.0048, старый (6b95…) — 0.3 и всё возвращает
+# покупателю тем же заходом (26.12.2026, три настоящие покупки в сети: послано +0.3, вернулось 0.30–0.32)
+MAX_EXTRA = NANO * 35 // 100
 GAS = NANO // 20             # запас кошелька на комиссию самой отправки
 TRANSFER = NANO // 20        # 0.05 GRAM прикладываем к передаче подарка, лишнее возвращается на кассу
 VALID = 60                   # с — подписанная покупка действует столько, потом сеть её не примет никогда
@@ -70,6 +72,7 @@ def checked(tx: dict, sale: dict) -> tuple[int, Cell]:
 
 class GetGems(Market):
     name = "getgems"
+    extra = MAX_EXTRA + GAS
 
     def __init__(self, chain: Chain, poll: float = 1.0):
         self.chain, self.poll = chain, poll
@@ -126,6 +129,16 @@ class GetGems(Market):
             if time.time() > end:
                 return None
             await asyncio.sleep(self.poll)
+
+    async def check(self, o: Offer) -> bool:
+        """Search не знает, какой это контракт и продаст ли его GetGems через API, — читаем объявление."""
+        item = await api.nft(o.lot_id)
+        sale = item.get("sale") or {}
+        a = {x.get("traitType"): x.get("value") for x in item.get("attributes") or []}
+        if not self.sells(sale) or int(sale["fullPrice"]) != o.price_nano or (a.get("Model"), a.get("Backdrop")) != (o.model, o.backdrop):
+            return False
+        self.quote(o.lot_id, sale)
+        return True
 
     # ── покупка ──
     async def buy(self, lot_id: str, price: str) -> Fill:
@@ -224,6 +237,12 @@ class GetGems(Market):
         now = time.time()
         self._back[:] = [b for b in self._back if b[0] > now]    # список общий с Mrkt — не подменяем
         return await self.chain.balance() + sum(a for _, a in self._back)
+
+    async def send_back(self, amount: int, to: str) -> str:
+        async with self._one:
+            if not await self._send(to, amount, "Overwatch", await self.chain.seqno()):
+                raise Refused("сеть не приняла")
+        return ""
 
     async def deposit_target(self) -> tuple[str, str]:
         return self.chain.address, "Overwatch"

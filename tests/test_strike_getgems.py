@@ -1,4 +1,5 @@
 """Autobuy на GetGems: проверка перевода, покупка, перехват, пропавшая сеть, доставка, лента."""
+import dataclasses
 import asyncio
 import base64
 import functools
@@ -15,6 +16,7 @@ from tests.test_strike import prices
 from strike.getgems_feed import Feed
 from strike.markets import getgems as gg
 from models.money import NANO
+from strike.offer import Offer
 from vault.ledger import Ledger
 
 
@@ -274,7 +276,12 @@ def test_same_money_is_not_promised_to_two_desks(tmp_path):
     led.credit_deposit("d1", led.account(1)["code"], 15 * NANO, "UQx")
     led.add_strike(1, "Hoarse Horses", 10 * NANO, markets=["portals", "getgems"])
     eng = Engine(led, {"portals": Desk(0), "getgems": Desk(0)}, None, None, lambda: False)
-    assert eng.need("portals") == 10 * NANO and eng.need("getgems") == 5 * NANO
+    assert eng.need("portals") == eng.need("getgems") == 0               # ещё не смотрели, где дешевле, — не везём никуда
+    sid = eng.book.all()[0].id
+    eng._swept[sid] = 1
+    assert eng.need("portals") == 10 * NANO and eng.need("getgems") == 0
+    eng._seat[sid] = "getgems"
+    assert eng.need("portals") == 0 and eng.need("getgems") == 10 * NANO
 
 
 def test_autobuy_has_its_own_class_in_the_limit():
@@ -282,6 +289,17 @@ def test_autobuy_has_its_own_class_in_the_limit():
         net.gg_strike.set(True)
         return net._klass()
     assert asyncio.run(run_()) == "s"
+
+
+@sync
+async def test_lot_from_search_is_checked(env):
+    st, _, m = env
+    o = Offer("getgems", LOT, "10", "Hoarse Horse #1", "Hoarse Horses", "Protein", "Black")
+    assert await m.check(o)
+    for bad in ({"price": "9"}, {"model": "Zorro"}, {"backdrop": "Rosewood"}):
+        assert not await m.check(dataclasses.replace(o, **bad))
+    st["sale"] = {**st["sale"], "contractType": "offchain"}                # через API не продаётся
+    assert not await m.check(o)
 
 
 @sync

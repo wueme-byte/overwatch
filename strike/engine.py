@@ -54,6 +54,14 @@ PRICEY_EVERY = 86400    # с — об одной заявке «пропусти
 PRICES_EVERY = 30       # с — обновляем цены для сравнения
 SWEEP_EVERY = 60        # с — раз в столько смотрим всё, что продаётся: лента могла что-то пропустить, а баланс — вырасти
 SWEEP_GAP = 5           # с — между такими повторными просмотрами разных заявок
+SWEEP_AGAIN = 3         # с — между попытками, пока деньги едут или цены не пришли
+SWEEP_CHECKS = 10       # столько объявлений из Search читаем за один просмотр
+NO_SALE = 600           # с — объявление, которое нам не продадут, столько не перечитываем
+SHELF_WAIT = 60         # с — Search молчит: дальше выбираем без него
+SEAT_WAIT = 300         # с — ждём деньги на кассе; не приехали — берём там, где они есть
+MOVE_EVERY = 600        # с — чаще деньги одной заявки с кассы на кассу не возим
+MOVE_WORTH = NANO // 10  # 0.1 GRAM: ради меньшей выгоды не возим
+SHELF_EVERY = 3         # с
 SWEEP_FAILS = 3         # столько раз подряд не узнали, что продаётся, — ловим новые лоты и без этого
 SWEEP_TRIES = 5         # столько лотов пробуем за один просмотр: дешёвые часто перехватывают
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
@@ -84,6 +92,12 @@ class Engine:
         self.shelf = Shelf()                     # что продаётся на маркетах, которые сами не ищут, — из Search
         self._swept: dict[int, float] = {}       # заявка → когда просмотрели всё, что уже продаётся
         self._fails: dict[int, int] = {}
+        self._looked: dict[int, float] = {}      # заявка → когда просматривали в последний раз (удачно или нет)
+        self._since: dict[int, float] = {}       # …с какого времени не можем закончить просмотр
+        self._seat: dict[int, str] = {}          # заявка → касса, где лежат её деньги; нет — первая из её касс
+        self._moved: dict[int, float] = {}       # …когда её выбрали
+        self._hints: dict[int, dict[str, Offer]] = {}     # лоты из ленты, ради которых надо перевезти деньги
+        self._no: dict[tuple, float] = {}        # (лот, цена) → нам его не продадут
         self._told: dict[int, float] = {}        # заявка → когда писали, что пропустили дорогой лот
         self.reload()
 
@@ -119,7 +133,28 @@ class Engine:
         if similar is None or o.price_nano > similar * MAX_OVER:
             await self._pricey(cands[0], o, similar)
             return "pricey"
-        return await self._take(cands, o)
+        here = [s for s in cands if self.seat(s) == self.desk(o.market)]
+        if here:
+            return await self._take(here, o)
+        if (o.lot_id, o.price) not in self._no:      # деньги на другой кассе: решит просмотр — возможно, их перевезём
+            for s in cands:
+                self._hints.setdefault(s.id, {})[o.lot_id] = o
+                self._swept.pop(s.id, None)
+        return "elsewhere"
+
+    # ── на какой кассе деньги заявки ──
+    def desk(self, market: str) -> str:
+        return getattr(self.markets[market], "desk", "") or market
+
+    def _desks(self, s: Strike) -> list[str]:
+        return list(dict.fromkeys(self.desk(n) for n in self.markets if n in s.markets))
+
+    def seat(self, s: Strike) -> str | None:
+        """None — заявка ещё не просмотрела, где дешевле: деньги пока никуда не везём."""
+        desks = self._desks(s)
+        if self._seat.get(s.id) in desks:
+            return self._seat[s.id]
+        return desks[0] if desks and (len(desks) == 1 or s.id in self._swept) else None
 
     async def _take(self, cands: list[Strike], o: Offer) -> str | None:
         """Купить лот первому из заявок, у кого хватает денег."""
@@ -150,15 +185,25 @@ class Engine:
         while True:
             now = time.time()
             todo = [s for s in self.book.all() if not (s.expires and s.expires < now)]
-            s = next((s for s in todo if s.id not in self._swept), None)
-            if s is None and now - last > SWEEP_GAP:
-                s = min((s for s in todo if now - self._swept[s.id] > SWEEP_EVERY), key=lambda s: self._swept[s.id], default=None)
+            fresh = [s for s in todo if s.id not in self._swept and now - self._looked.get(s.id, 0) > SWEEP_AGAIN]
+            old = [s for s in todo if now - self._swept.get(s.id, now) > SWEEP_EVERY] if now - last > SWEEP_GAP else []
+            s = min(fresh or old, key=lambda s: self._looked.get(s.id, 0), default=None)     # по очереди: ждущая деньги других не держит
             if s and not self.halted():
                 last = now
                 await self.sweep(s)
             await asyncio.sleep(1)
 
+    async def shelf_loop(self, redis) -> None:
+        while True:
+            try:
+                await self.shelf.load(redis, self.book.all(), self.markets)
+            except Exception as e:
+                log.info("лоты Search: %s: %s", type(e).__name__, e)
+            await asyncio.sleep(SHELF_EVERY)
+
     async def sweep(self, s: Strike) -> None:
+        self._looked[s.id] = now = time.time()
+        self._since.setdefault(s.id, now)
         try:
             done = await self._sweep(s)
             self._fails.pop(s.id, None)
@@ -168,40 +213,80 @@ class Engine:
             done = n >= SWEEP_FAILS
         if done:
             self._swept[s.id] = time.time()
+            self._since.pop(s.id, None)
+            self._hints.pop(s.id, None)
+        else:
+            self._swept.pop(s.id, None)
 
-    async def _sweep(self, s: Strike) -> bool:
-        """Купить самое дешёвое из того, что уже продаётся, — по цене вместе с доставкой, на всех маркетах заявки.
-        True — дешевле брать нечего: дальше любой новый подходящий лот и есть самый дешёвый, его берём сразу.
-        False — рано (нет цен для сравнения, деньги ещё едут на кассу): скоро повторим."""
-        col = norm(s.collection)
-        floor = self.floor_now(col)
-        cap = s.cap(floor)
-        if cap is None:
-            return True
-        lots: list[Offer] = []
+    async def _on_sale(self, s: Strike, cap: int, floor: int | None) -> list[Offer] | None:
+        """Всё подходящее со всех маркетов заявки, дешёвое (с доставкой) первым. None — Search ещё не ответил."""
+        lots = dict(self._hints.get(s.id) or {})
         for name in set(s.markets) & set(self.markets):
             found = await self.markets[name].on_sale(s, cap)
             if found is None and (found := self.shelf.of(s, name)) is None:
-                return False
-            lots += found
-        lots = [o for o in lots if s.fits(o, floor)]
-        lots.sort(key=lambda o: o.price_nano + self.markets[o.market].delivery_fee)
-        tries = 0
-        for o in lots:
+                if time.time() - self._since[s.id] < SHELF_WAIT:
+                    return None
+                found = []
+            lots.update((o.lot_id, o) for o in found)
+        fit = [o for o in lots.values() if s.fits(o, floor) and time.time() - self._no.get((o.lot_id, o.price), 0) > NO_SALE]
+        return sorted(fit, key=self._total)
+
+    def _total(self, o: Offer) -> int:
+        return o.price_nano + self.markets[o.market].delivery_fee
+
+    async def _sweep(self, s: Strike) -> bool:
+        """Купить самое дешёвое из того, что уже продаётся. Деньги на другой кассе — перевезти их туда, если выгодно.
+        True — дешевле брать нечего: дальше любой новый подходящий лот и есть самый дешёвый, его берём сразу.
+        False — рано (нет цен для сравнения, деньги ещё едут на кассу): скоро повторим."""
+        floor = self.floor_now(norm(s.collection))
+        cap = s.cap(floor)
+        if cap is None:
+            return True
+        lots = await self._on_sale(s, cap, floor)
+        if lots is None:
+            return False
+        cash: dict[str, int] = {}
+
+        async def paid(o: Offer) -> bool:
+            d = self.desk(o.market)
+            if d not in cash:
+                cash[d] = await self.markets[d].balance()
+            return cash[d] >= o.price_nano + self.markets[o.market].extra
+
+        tries = checks = 0
+        for i, o in enumerate(lots):
             m = self.markets[o.market]
-            cost = o.price_nano + m.delivery_fee
-            if s.left <= 0 or tries >= SWEEP_TRIES or self.led.balance(s.uid) < cost:
+            if s.left <= 0 or tries >= SWEEP_TRIES or checks >= SWEEP_CHECKS or self.led.balance(s.uid) < self._total(o):
                 break
             similar = self.fair.similar(o)
             if similar is None:
                 return False
             if o.price_nano > similar * MAX_OVER:
                 continue
-            if await m.balance() < o.price_nano:
+            if not m.searches:
+                checks += 1
+                if not await m.check(o):
+                    self._no[o.lot_id, o.price] = time.time()
+                    continue
+            if not await paid(o):
+                if self.seat(s) == self.desk(o.market):
+                    if time.time() - self._since[s.id] < SEAT_WAIT:
+                        return False                     # уже едут
+                    continue
+                near = [x for x in lots[i + 1:] if self._total(x) - self._total(o) < MOVE_WORTH]
+                if any([await paid(x) for x in near[:3]]) or time.time() - self._moved.get(s.id, 0) < MOVE_EVERY:
+                    continue                             # почти столько же стоит там, где деньги уже есть
+                self._seat[s.id], self._moved[s.id], self._since[s.id] = self.desk(o.market), time.time(), time.time()
+                log.info("strike #%s: дешевле на %s (%s за %s) — везём деньги туда", s.id, o.market, o.gift, o.price)
                 return False
             tries += 1
             if await self._take([s], o) == "unsure":
-                break                                # деньги отложены, пока не узнаем итог
+                break                                    # деньги отложены, пока не узнаем итог
+            cash.clear()
+        if s.id in self._seat and time.time() - self._moved.get(s.id, 0) > MOVE_EVERY:
+            del self._seat[s.id]                         # ловить новое быстрее на первой кассе (Portals)
+        if len(self._no) > 5000:
+            self._no.clear()
         return True
 
     async def _pricey(self, s: Strike, o: Offer, similar: int | None) -> None:
@@ -377,28 +462,22 @@ class Engine:
         return sum(self.shares(market).values())
 
     def shares(self, market: str) -> dict[int, int]:
-        """Чьих денег сколько должно лежать на кассе площадки под включённые Strike: по каждому человеку —
-        сумма (цена+доставка)×сколько осталось купить, но не больше его баланса. Касса на две площадки
-        (GetGems и MRKT) считает Strike один раз, даже если в нём выбраны обе.
+        """Чьих денег сколько должно лежать на кассе площадки: по каждому человеку — сумма (цена+доставка)×сколько
+        осталось купить, но не больше его баланса. Касса на две площадки (GetGems и MRKT) считает заявку один раз.
 
-        Одни и те же деньги на двух кассах лежать не могут: площадки получают их по порядку, и если
-        баланса не хватает на все, последним достаётся остаток (24.12.2026)."""
-        left = {s.uid: max(0, self.led.balance(s.uid)) for s in self.book.all()}
-        desks: dict[str, set[str]] = {}
-        for name, m in self.markets.items():
-            desks.setdefault(getattr(m, "desk", "") or name, set()).add(name)
-        for name, group in desks.items():
-            fee = max(self.markets[n].delivery_fee for n in group)
-            per_user: dict[int, int] = {}
-            for s in self.book.all():
-                if group & set(s.markets) and s.left > 0:
-                    per_user[s.uid] = per_user.get(s.uid, 0) + (s.max_price + fee) * s.left
-            got = {uid: min(v, left[uid]) for uid, v in per_user.items()}
-            if name == market:
-                return got
-            for uid, v in got.items():
-                left[uid] -= v
-        return {}
+        Одни и те же деньги на двух кассах лежать не могут: деньги заявки — только на одной (seat), там, где
+        дешевле (26.12.2026). Не хватает баланса на все заявки — получают те, что поставлены раньше."""
+        left, out = {s.uid: max(0, self.led.balance(s.uid)) for s in self.book.all()}, {}
+        for s in sorted(self.book.all(), key=lambda s: (s.created, s.id)):
+            desk = self.seat(s)
+            if desk is None or s.left <= 0:
+                continue
+            fee = max(self.markets[n].delivery_fee for n in self.markets if n in s.markets and self.desk(n) == desk)
+            got = min((s.max_price + fee) * s.left, left[s.uid])
+            left[s.uid] -= got
+            if desk == market and got:
+                out[s.uid] = out.get(s.uid, 0) + got
+        return out
 
     def floor_now(self, col: str) -> int | None:
         """Флор для правила «ниже флора»: меньшее из Redis-флора и самых дешёвых свежих лотов ленты."""
@@ -428,7 +507,6 @@ class Engine:
         """Флоры коллекций (nft:floor — их же показывает Search) и самые дешёвые лоты моделей и фонов."""
         raw = await redis.hgetall("nft:floor") or {}
         self.floors = {norm(k): int(Decimal(v) * NANO) for k, v in raw.items() if v}
-        await self.shelf.load(redis, self.book.all(), self.markets)
         cols = sorted({s.collection for s in self.book.all()})
         await redis.set(WANTED_KEY, json.dumps(cols), ex=PRICES_EVERY * 4)       # warm.py держит их свежими
         for col in cols:

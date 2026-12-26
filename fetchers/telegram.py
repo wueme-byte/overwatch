@@ -216,14 +216,15 @@ class TelegramMarket:
     async def floor_ton(self, collection_name: str, skip: frozenset[str] = frozenset()) -> Decimal | None:
         """Самая дешёвая цена коллекции на маркете Telegram (в TON) — для флора.
         skip — адреса лотов (tg:<slug>), скрытых навсегда (nft:hidden, например «некупимый»
-        Myth Mask #2825, 10.12.2026): такой лот не задаёт флор, берём следующий из первых пяти."""
+        Myth Mask #2825, 10.12.2026): такой лот не задаёт флор, берём следующий.
+        Просим 50: на 5 Telegram 26.12.2026 отвечал пустой страницей (Vice Cream, 27 816 лотов)."""
         if not self.enabled:
             return None
         from pyrogram.raw import functions as F
         gift_id = await self._gift_id(collection_name)
         if gift_id is None:
             return None
-        r = await self._invoke(F.payments.GetResaleStarGifts(gift_id=gift_id, offset="", limit=5, sort_by_price=True))
+        r = await self._invoke(F.payments.GetResaleStarGifts(gift_id=gift_id, offset="", limit=50, sort_by_price=True))
         for g in r.gifts:
             if f"tg:{getattr(g, 'slug', '')}" in skip:
                 continue

@@ -2,6 +2,7 @@
     docker compose exec cashier python -m vault.admin                    — состояние
     docker compose exec cashier python -m vault.admin halt | go          — остановить / снова пустить выводы и Autobuy
     docker compose exec cashier python -m vault.admin pin portals АДРЕС  — новый адрес пополнения площадки
+    docker compose exec cashier python -m vault.admin mrkt on | off      — покупать ли на MRKT (действует после перезапуска кассира)
 После восстановления из копии кассир стоит (halt): сначала сверить выводы с переводами казны, потом go.
 """
 import os
@@ -18,6 +19,8 @@ def run(led: Ledger, *args: str) -> str:
             led.set_state("halt", "1" if args[0] == "halt" else "0")
         case ("pin", desk, address):
             led.set_state(f"pin:{desk}", friendly(address))
+        case ("mrkt", "on" | "off"):
+            led.set_state("mrkt", "1" if args[1] == "on" else "0")
         case ():
             pass
         case _:
