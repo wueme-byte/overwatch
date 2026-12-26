@@ -1,6 +1,7 @@
 import { gram } from '../../../api/vault'
 import { AUTOBUY_MARKETS } from '../../../lib/markets'
 import Bolt from './Bolt'
+import { lacking } from './orders'
 
 // Части настройки Bot Buy: где покупать, сколько платить, итог
 
@@ -73,9 +74,8 @@ export function PayRule({ rule, setRule, price, setPrice, under, setUnder, qty, 
 }
 
 // хватает ли Vault на все покупки
-function Enough({ set, covers, qty }) {
+function Enough({ set, qty }) {
   if (!set) return 'set a price'
-  if (covers < qty) return <>enough for <b className="a">{covers}</b> of {qty} — top up Vault</>
   return <>enough for <b className="g">{qty} {qty === 1 ? 'gift' : 'gifts'}</b></>
 }
 
@@ -114,17 +114,30 @@ export function OnSaleNow({ fits, best, chosen }) {
   )
 }
 
-export function StrikeTotal({ qty, maxNano, fee, balance }) {
+export function StrikeTotal({ qty, maxNano, fee, balance, onTopUp }) {
   const total = (maxNano + fee) * qty
   const covers = maxNano > 0 ? Math.floor(balance / (maxNano + fee)) : 0
   return (
     <div className="stk-sum">
       <div><span>{qty} × ({maxNano ? gram(maxNano) : '—'} + {gram(fee)} delivery)</span><span>{maxNano ? gram(total) : '—'}</span></div>
       <div className="strong"><span>You pay at most</span><span>{maxNano ? `${gram(total)} GRAM` : '—'}</span></div>
-      <div className={`stk-ammo${covers >= qty ? ' ok' : ''}`}>
-        <Bolt size={14} color={covers >= qty ? '#34e07a' : '#ffb547'} />
-        <span>Vault <b>{gram(balance)}</b> — <Enough set={maxNano > 0} covers={covers} qty={qty} /></span>
-      </div>
+      {maxNano > 0 && covers < qty ? <Lacking balance={balance} need={lacking(total, balance)} covers={covers} qty={qty} onTopUp={onTopUp} /> : (
+        <div className={`stk-ammo${covers >= qty ? ' ok' : ''}`}>
+          <Bolt size={14} color={covers >= qty ? '#34e07a' : '#ffb547'} />
+          <span>Vault <b>{gram(balance)}</b> — <Enough set={maxNano > 0} qty={qty} /></span>
+        </div>
+      )}
     </div>
+  )
+}
+
+// денег не хватает: сколько есть, сколько добавить и кнопка сразу на эту сумму (27.12.2026)
+function Lacking({ balance, need, covers, qty, onTopUp }) {
+  return (
+    <section className="stk-need">
+      <p>In your Vault<b>{gram(balance)}{covers > 0 ? `, enough for ${covers} of ${qty}` : ''}</b></p>
+      <p className="big">You need<b>{gram(need)} GRAM more</b></p>
+      <button className="stk-top-up" onClick={() => onTopUp(need)}>TOP UP {gram(need)} GRAM</button>
+    </section>
   )
 }

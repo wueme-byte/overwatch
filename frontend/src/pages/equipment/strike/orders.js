@@ -1,3 +1,5 @@
+import { NANO } from '../../../api/vault'
+
 // Заявки Bot Buy: какие работают прямо сейчас (общее для кнопки в Equipment и самого экрана)
 export const isDone = s => s.bought >= s.qty
 export const isEnded = (s, now) => !!s.expires && s.expires * 1000 < now
@@ -20,3 +22,19 @@ export function justBought(data, now) {
   const order = data.strikes.find(s => plain(s.collection).startsWith(name.slice(0, -1)))
   return order ? { collection: order.collection, gift: shot.gift, price: shot.price } : null
 }
+
+const CENT = NANO / 100
+/** Сколько не хватает до total: нано, вверх до 0.01 GRAM (меньше человек не введёт). */
+export const lacking = (total, balance) => Math.max(0, Math.ceil((total - balance) / CENT)) * CENT
+
+// доставка у площадок разная: fees приходят с сервера по каждой
+const feesOf = (s, data) => {
+  const all = (s.markets || data.markets || []).map(m => data.fees?.[m]).filter(f => f != null)
+  return all.length ? all : [data.delivery_fee || 0]
+}
+/** Работает, но Vault не хватит даже на один подарок. У «ниже флора» потолка цены нет — ждёт, только когда пусто. */
+export const isWaiting = (s, data) => isWorking(s, data.at)
+  && data.balance < Math.min(...feesOf(s, data)) + (s.under_pct ? 1 : s.max_price)
+/** Сколько добавить, чтобы хватило на всю заявку; null — точной суммы нет («ниже флора»). */
+export const lackingFor = (s, data) => (s.under_pct ? null
+  : lacking((s.max_price + Math.max(...feesOf(s, data))) * (s.qty - s.bought), data.balance))

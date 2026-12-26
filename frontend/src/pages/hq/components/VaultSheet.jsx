@@ -9,11 +9,13 @@ import VaultBalance from './VaultBalance'
 import VaultReceipts from './VaultReceipts'
 import { short } from './vaultText'
 import { isAppActive } from '../../../lib/appActive'
+import './wallet.css'
 
 /* Vault — кошелёк Overwatch (20.12.2026). 21.12: концепт «B · Терминал» (выбор владельца,
    холст кошелька): янтарный экран USER://VAULT (21.12, владелец: просто USER), мигающий курсор, история — бумажные чеки,
    свой цифровой набор вместо клавиатуры телефона (на маленьком экране она закрывала шторку).
    «+» на плашке в Portfolio открывает сразу пополнение (startMode='in').
+   Bot Buy открывает её с нужной суммой (startAmount) и ждёт деньги (onBalance).
    Пока шторка открыта — баланс обновляется раз в 5 с: пополнение видно, как только сеть подтвердит. */
 const GAS = NANO / 20            // 0.05 GRAM оставляем в кошельке на комиссию перевода
 
@@ -32,13 +34,13 @@ const ERRORS = {
   treasury_changed: 'top up is off for now — nothing was sent',
 }
 
-export default function VaultSheet({ address, initial, startMode = null, onClose }) {
+export default function VaultSheet({ address, initial, startMode = null, startAmount = '', onBalance, onClose }) {
   const sheetRef = useRef(null)
   const backdropRef = useRef(null)
   useSheetDrag(sheetRef, onClose, backdropRef)
   const [v, setV] = useState(initial)
   const [mode, setMode] = useState(startMode)     // 'in' | 'out' | null
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(startAmount)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)            // { ok, text }
   const rid = useRef(null)                        // номер текущего запроса на вывод
@@ -52,9 +54,12 @@ export default function VaultSheet({ address, initial, startMode = null, onClose
     return () => { alive = false }
   }, [mode, address])
 
+  const told = useRef(onBalance)
+  useEffect(() => { told.current = onBalance })
   useEffect(() => {
     let alive = true
-    const tick = () => { if (isAppActive()) vaultMe().then(x => alive && setV(x)).catch(() => {}) }
+    const fresh = x => { if (alive) { setV(x); told.current?.(x.balance) } }
+    const tick = () => { if (isAppActive()) vaultMe().then(fresh).catch(() => {}) }
     const id = setInterval(tick, 5000)
     return () => { alive = false; clearInterval(id) }
   }, [])

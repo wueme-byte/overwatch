@@ -18,7 +18,7 @@ const ERRORS = { limit: 'Up to 10 orders at once', amount: 'Check the price',
 
 let colsCache = null
 
-export default function StrikeNew({ data, onDone }) {
+export default function StrikeNew({ data, onTopUp, onDone }) {
   const [cols, setCols] = useState(colsCache || [])
   const [collection, setCollection] = useState('')
   const [models, setModels] = useState([])
@@ -48,8 +48,10 @@ export default function StrikeNew({ data, onDone }) {
   const pickCollection = c => { setCollection(c); setModels([]); setBackdrops([]); reset() }
   // доставка у площадок разная — считаем по самой дорогой из выбранных
   const chosen = allMarkets ? data.markets : markets
-  const fee = Math.max(0, ...chosen.map(m => data.fees?.[m] ?? data.delivery_fee))
+  const fees = chosen.map(m => data.fees?.[m] ?? data.delivery_fee)
+  const fee = Math.max(0, ...fees)
   const maxNano = Math.round(maxTon * NANO)
+  const broke = maxNano > 0 && data.balance < maxNano + Math.min(...fees)        // не хватит и на один: главная кнопка — пополнить
   const ready = collection && maxNano > 0 && (allMarkets || markets.length)
   const arm = async () => {
     if (!ready || busy) return
@@ -104,10 +106,12 @@ export default function StrikeNew({ data, onDone }) {
         </div>
       </div>
 
-      <StrikeTotal qty={qty} maxNano={maxNano} fee={fee} balance={data.balance} />
+      <StrikeTotal qty={qty} maxNano={maxNano} fee={fee} balance={data.balance} onTopUp={onTopUp} />
 
       {err && <p className="stk-note warn">{err}</p>}
-      <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'STARTING…' : 'START BOT BUY'}</button>
+      {broke
+        ? <button className="stk-later" disabled={!ready || busy} onClick={arm}>{busy ? 'Creating…' : 'Create the order now, top up later'}</button>
+        : <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'STARTING…' : 'START BOT BUY'}</button>}
     </>
   )
 }

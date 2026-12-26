@@ -1,7 +1,7 @@
 import { strikeList } from '../../api/strike'
 import { numberSniperMe } from '../../api/numberSniper'
 import { canWatch, listWatches } from '../../api/watches'
-import { isWorking } from './strike/orders'
+import { isWaiting, isWorking } from './strike/orders'
 
 /* Данные экрана Equipment грузятся заранее (26.12.2026): главная просит их, как только карточка Equipment встала в
    центр, экран берёт готовое и обновляет в фоне. Раньше кнопка Number Sniper появлялась последней и ряд прыгал:
@@ -11,7 +11,7 @@ const FRESH_MS = 20_000          // моложе — второй раз не с
 const LOADERS = {
   strike: async () => {
     const d = await strikeList(), at = Date.now()
-    return { ...d, at, armed: d.strikes.filter(x => isWorking(x, at)).length }
+    return { ...d, at, armed: d.strikes.filter(x => isWorking(x, at) && !isWaiting(x, { ...d, at })).length }
   },
   numbers: numberSniperMe,
   watches: listWatches,

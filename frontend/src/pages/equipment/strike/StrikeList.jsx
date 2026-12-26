@@ -3,7 +3,7 @@ import { strikeActive, strikeDelete } from '../../../api/strike'
 import { gram } from '../../../api/vault'
 import ConfirmDelete from '../ConfirmDelete'
 import { MiniGift } from './eye/LiveEye'
-import { isDone, isEnded, isWorking } from './orders'
+import { isDone, isEnded, isWaiting, isWorking, lackingFor } from './orders'
 
 function left(ts, now) {
   const h = (ts * 1000 - now) / 3600e3
@@ -12,11 +12,12 @@ function left(ts, now) {
   return h >= 1 ? `${Math.round(h)}H LEFT` : `${Math.max(1, Math.round(h * 60))}M LEFT`
 }
 
-function statusOf({ done, ended, armed }, s, now) {
+function statusOf({ done, ended, armed, waiting }, s, now) {
   if (done) return 'DONE'
   if (ended) return 'ENDED'
   if (s.active && s.confirm) return 'PRESS YES IN THE BOT CHAT'
   if (!armed) return 'PAUSED'
+  if (waiting) return 'WAITING FOR GRAM'
   return s.expires ? `WORKING · ${left(s.expires, now)}` : 'WORKING'
 }
 
@@ -27,7 +28,7 @@ const ASK = {
 }
 
 // Заявки человека: WORKING / PAUSED, куплено x/y и последние выстрелы HIT/MISS
-export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
+export default function StrikeList({ data, form, got, reload, onNew, onTopUp, onShow }) {
   const [busy, setBusy] = useState(0)
   const [failed, setFailed] = useState(null)    // у какой заявки что не вышло: { id, what: 'toggle' | 'delete' }
   const [asking, setAsking] = useState(null)    // какую заявку удаляем — ждём «да»
@@ -55,10 +56,11 @@ export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
     <>
       <div className="stk-row stk-top"><span>YOUR ORDERS</span><span>VAULT {gram(data.balance)}</span></div>
       {[...data.strikes].reverse().map(s => {
-        const done = isDone(s), ended = isEnded(s, now), armed = isWorking(s, now)
-        const on = armed && form === s.collection
+        const done = isDone(s), ended = isEnded(s, now), waiting = isWaiting(s, data), armed = isWorking(s, now)
+        const need = waiting ? lackingFor(s, data) : null
+        const on = armed && !waiting && form === s.collection
         return (
-          <div key={s.id} className={`stk-card order${armed ? ' armed' : ''}${on ? (got ? ' hot' : ' on') : ''}`} onClick={() => armed && onShow(s.collection)}>
+          <div key={s.id} className={`stk-card order${waiting ? ' waiting' : armed ? ' armed' : ''}${on ? (got ? ' hot' : ' on') : ''}`} onClick={() => armed && !waiting && onShow(s.collection)}>
             <div className="stk-row">
               <MiniGift collection={s.collection} />
               <span style={{ flex: 1, minWidth: 0 }}>
@@ -73,14 +75,15 @@ export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
               </span>
             </div>
             <div className="stk-row stk-mono">
-              <i className={`stk-dot${armed ? ' on' : ''}`} />
-              <span style={{ color: armed ? '#5dffa6' : '#a8a29a' }}>{statusOf({ done, ended, armed }, s, now)}</span>
+              <i className={`stk-dot${waiting ? ' wait' : armed ? ' on' : ''}`} />
+              <span style={{ color: waiting ? '#ffb547' : armed ? '#5dffa6' : '#a8a29a' }}>{statusOf({ done, ended, armed, waiting }, s, now)}</span>
               <span style={{ flex: 1 }} />
               {!done && !ended && (
                 <button className="stk-link" disabled={busy === s.id} onClick={e => { e.stopPropagation(); toggle(s) }}>{s.active ? 'PAUSE' : 'RESUME'}</button>
               )}
               <button className="stk-link del" disabled={busy === s.id} onClick={e => { e.stopPropagation(); setAsking(s) }}>DELETE</button>
             </div>
+            {waiting && <button className="stk-top-up" onClick={() => onTopUp(need)}>TOP UP{need ? ` ${gram(need)} GRAM` : ''}</button>}
             {failed?.id === s.id && (
               <p className="stk-note warn" role="alert">
                 {failed.what === 'delete' ? 'Not deleted. Tap DELETE again.' : s.active ? 'Not paused, it can still buy. Tap PAUSE again.' : 'Not resumed. Tap RESUME again.'}

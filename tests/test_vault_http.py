@@ -362,6 +362,7 @@ async def test_big_strike_waits_for_the_button(led, c, call):
         def reload(self): ...
     c.engine, c.markets = Eng(), {"portals": type("M", (), {"delivery_fee": 5})()}
     s = {"collection": "Hoarse Horses", "max_price": 20 * NANO}
+    led.credit_deposit("dep", led.account(1)["code"], 100 * NANO, "UQx")
     a = (await call("/strike/add", **s, rid="a"))[1]["id"]
     assert len(led.strikes(1, active_only=True)) == 1 and "is on" in call.said[-1][1]        # о каждой новой заявке — сообщение
     b = (await call("/strike/add", **s, rid="b"))[1]["id"]                       # вместе уже больше предела
@@ -436,3 +437,20 @@ async def test_deleted_order_never_buys(led, c, call):
     b = (await call("/strike/add", **s, max_price=40 * NANO, rid="b"))[1]["id"]  # крупная, ждёт кнопку
     await call("/strike/delete", id=b)
     assert (await call.tap("s", b))[1] == {"ok": False} and led.strikes(1, active_only=True) == []
+
+
+@sync
+@with_cashier
+async def test_order_without_gram_is_not_called_on(led, c, call):
+    """Денег нет — заявка сохранена, но «is on» не пишем: человек ждал бы зря (27.12.2026)."""
+    class Eng:
+        def reload(self): ...
+    c.engine, c.markets = Eng(), {"portals": type("M", (), {"delivery_fee": 5})()}
+    s = {"collection": "Hoarse Horses", "max_price": NANO}
+    await call("/strike/add", **s, rid="a")
+    assert "is saved" in call.said[-1][1] and "Top up" in call.said[-1][1] and "is on" not in call.said[-1][1]
+    await call("/strike/add", **s, under_pct=10, rid="b")
+    assert "Top up" in call.said[-1][1]
+    led.credit_deposit("dep", led.account(1)["code"], NANO + 5, "UQx")
+    await call("/strike/add", **s, rid="c")
+    assert "is on" in call.said[-1][1] and "Top up" not in call.said[-1][1]

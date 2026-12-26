@@ -124,4 +124,32 @@
   background: rgba(255,255,255,.04); color: #fff; font: 600 13px 'Manrope Variable', Manrope, sans-serif;
   -webkit-user-select: text; user-select: text;
 }
+/* пополнение внутри Bot Buy (27.12.2026): шаги, «деньги пришли», «не хватает» */
+.stk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: rgba(255,176,70,.045); border: 1px solid rgba(255,176,70,.24); }
+.stk-steps li { display: flex; align-items: center; gap: 14px; padding: 15px 16px; color: #8a93a3; font-size: 12.5px; font-weight: 600; }
+.stk-steps li + li { border-top: 1px solid rgba(255,255,255,.06); }
+.stk-steps i { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); font: 700 13px 'JetBrains Mono', monospace; }
+.stk-steps b { display: block; margin-bottom: 2px; font-size: 15px; font-weight: 800; }
+.stk-steps .on { color: #c8cdd6; background: rgba(167,139,250,.14); }
+.stk-steps .on b, .stk-steps .ok b { color: #fff; }
+.stk-steps .on i { border: 0; background: #a78bfa; color: #0b0716; }
+.stk-steps .ok i { border: 0; background: #34e07a; color: #04130a; }
+.stk-safe { margin: 0; text-align: center; font-size: 12.5px; font-weight: 600; color: #8a93a3; }
+.stk-later { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; cursor: pointer; color: #a8a29a; font: 600 13px 'Manrope Variable', Manrope, sans-serif; text-decoration: underline; text-underline-offset: 3px; }
+.stk-later:disabled { opacity: .45; }
+.stk-got { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; font-size: 13.5px; background: rgba(52,224,122,.1); border: 1px solid rgba(52,224,122,.35); }
+.stk-got b { color: #4dff9a; }
+.stk-got em { font: 700 12px 'JetBrains Mono', monospace; font-style: normal; white-space: nowrap; }
+.stk-need { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding: 14px; border-radius: 16px; background: rgba(255,181,71,.09); border: 1px solid rgba(255,181,71,.5); }
+.stk-need p { margin: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; color: #c8b592; }
+.stk-need p b { color: #fff; text-align: right; }
+.stk-need p.big, .stk-need p.big b { font-size: 16px; font-weight: 800; color: #ffb547; }
+.stk-top-up {
+  height: 52px; flex: none; border: 0; cursor: pointer; background: #ffb547; color: #120c02; font: 700 13px 'JetBrains Mono', monospace; letter-spacing: .1em;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.stk-top-up:active { filter: brightness(1.1); }
+.stk-card.order.waiting { padding-bottom: 14px; background: rgba(255,181,71,.07); border-color: rgba(255,181,71,.5); }
+.stk-card.order.waiting .stk-mini { opacity: 1; }
+.stk-dot.wait { background: #ffb547; }
 @media (prefers-reduced-motion: reduce) { .stk, .stk-dot.on, .stk-live { animation: none; } }

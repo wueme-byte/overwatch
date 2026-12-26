@@ -140,8 +140,13 @@ def build_app(c) -> web.Application:
         price = f"{under:g}% below floor" if 0 < under < 90 else f"up to {max_price / NANO:,.2f} GRAM"
         what = f"⚡ BOT BUY: {collection}, {price} × {qty}"
         todo = await c.before_first_gift(uid, markets)
+        # не хватит даже на один подарок (так же считает приложение: orders.js, isWaiting; 27.12.2026)
+        least = min(c.markets[m].delivery_fee for m in markets) + (1 if 0 < under < 90 else max_price)
+        poor = c.led.balance(uid) < least
+        if poor:
+            todo = "\n\n💰 Not enough GRAM in your Vault yet. Top up in Overwatch and it starts by itself." + todo
         if not big:
-            await c.tell(uid, f"{what} is on.{todo}\nWasn't you? Turn it off in Overwatch.")
+            await c.tell(uid, f"{what} is {'saved' if poor else 'on'}.{todo}\nWasn't you? Turn it off in Overwatch.")
         elif not await c.ask(uid, f"{what}. Turn it on?{todo}", "s", sid):
             c.led.confirm_strike(uid, sid, False)
             return refuse("no_chat", 409)

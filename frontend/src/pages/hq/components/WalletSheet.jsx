@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import useSheetDrag from '../../../hooks/useSheetDrag'
 import { TOP, walletList, connectWallet } from '../../../lib/ton'
 import { vaultProof } from '../../../api/vault'
+import './wallet.css'
 
 // строку для подписи ждём недолго: Vault закрыт или нет связи — подключаемся без неё, как раньше
 const PROOF_WAIT = 2500
@@ -11,7 +12,7 @@ const proofSoon = () => Promise.race([vaultProof().catch(() => ''), new Promise(
 /* Своё окно «Connect wallet» (20.12.2026) вместо готового окна TON Connect: легче в 5 раз
    и в стиле Portfolio. Сверху — популярные кошельки (Telegram Wallet первым), остальные —
    под «MORE WALLETS». Тап — открывается кошелёк; подключился — шторка закрывается сама
-   (её закрывает WalletButton, когда появляется адрес). Смахнуть вниз — закрыть. */
+   (её закрывает WalletButton или StrikeWallet, когда появляется адрес). Смахнуть вниз — закрыть. */
 export default function WalletSheet({ onClose }) {
   const sheetRef = useRef(null)
   const backdropRef = useRef(null)
