@@ -15,7 +15,7 @@ const AROUND = [2, 1, 0, -1, -2]                     // какие номера 
 function Numbers({ now, target, mine, fast }) {
   return (
     <div className={`we-tape${fast ? ' fast' : ''}`} aria-hidden="true">
-      {AROUND.map(d => now + d).filter(n => n >= 0).map(n => {
+      {AROUND.map(d => now + d).filter(n => n > 0 || (n === 0 && !now)).map(n => {
         const own = n <= now && mine?.includes(n)     // чей номер, видно только когда он вышел
         const cls = n && n === target ? (own ? ' own' : mine && n <= now ? ' taken' : ' goal') : own ? ' mine' : ''
         return <span key={n} className={`we-n${cls}`} style={{ '--d': now - n }}><b>{n || '#0'}</b></span>

@@ -176,7 +176,7 @@
 
 /* выбор номера */
 .ns-chosen { display: flex; align-items: center; gap: 12px; }
-.ns-chosen img { flex: none; border-radius: 15px; object-fit: cover; background: #0f2723; }
+.ns-chosen img { flex: none; box-sizing: border-box; padding: 6px; border-radius: 13px; object-fit: contain; background: #0f2723; }
 .ns-chosen span { flex: 1; min-width: 0; }
 .ns-chosen b { font-size: 18px; letter-spacing: -.3px; }
 

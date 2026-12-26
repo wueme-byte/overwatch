@@ -53,7 +53,7 @@ export default function Pick({ gift, live: real, onNext, onChangeGift }) {
   return (
     <>
       <div className="ns-chosen">
-        <GiftImg src={gift.img} width="56" height="56" />
+        <GiftImg src={gift.img} width="48" height="48" />
         <span><b>{gift.name}</b><small>{now ? `Now at #${num(now)}` : 'No numbers out yet'}</small></span>
         <button className="ns-link" onClick={onChangeGift}>Change</button>
       </div>
