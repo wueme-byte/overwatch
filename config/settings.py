@@ -52,9 +52,10 @@ class Settings:
     # Зеркало GetGems (24.12.2026, mirror.py): вместо полных перекачек — одна загрузка и изменения из
     # потока updates. Нужна и процессу слежки (watcher). Не задано — качаем целиком, как раньше.
     UPDATES_LIVE: bool = (os.getenv("UPDATES_LIVE") or "").strip() in ("1", "true", "yes")
-    # Vault — кошелёк Overwatch (20.12.2026, vault/). Кто видит: Telegram id через запятую,
-    # по умолчанию только владелец. Деньги трогает только контейнер cashier (VAULT_URL),
+    # Vault — кошелёк Overwatch (20.12.2026, vault/). VAULT_OPEN=1 — открыт всем (вместе с Bot Buy); не задано —
+    # только VAULT_USERS: Telegram id через запятую, по умолчанию владелец. Деньги трогает только контейнер cashier (VAULT_URL),
     # API лишь передаёт ему запросы с общим секретом VAULT_SECRET.
+    VAULT_OPEN: bool = os.getenv("VAULT_OPEN", "").strip() == "1"
     VAULT_USERS: frozenset = frozenset(
         int(x) for x in (os.getenv("VAULT_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
     VAULT_URL: str = os.getenv("VAULT_URL", "http://cashier:8010")

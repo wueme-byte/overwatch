@@ -134,6 +134,9 @@ async def test_person_comes_from_signature_only(led, c, call):
     for bad in ({"uid": 2}, {"init_data": signed(2, "9:OTHER")}, {"init_data": "x"}):
         assert (await call.http.post("/account", json=bad, headers=H)).status == 401
     assert (await call("/account", 3))[0] == 403                               # Vault не открыт
+    c.users = None                                                             # VAULT_OPEN: пускаем всех, но только с подписью
+    assert (await call("/account", 3))[0] == 200
+    assert (await call.http.post("/account", json={"init_data": "x"}, headers=H)).status == 401
     assert (await call.http.post("/account", data="{", headers=H)).status == 400
 
 

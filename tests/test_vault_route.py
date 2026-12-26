@@ -27,6 +27,13 @@ def test_stranger_is_refused(calls, monkeypatch):
     assert e.value.status_code == 403 and calls == []
 
 
+def test_open_to_everyone(calls, monkeypatch):
+    monkeypatch.setattr(route.settings, "HQ_DEV_USER", 8)
+    monkeypatch.setattr(route.settings, "VAULT_OPEN", True)
+    asyncio.run(route.vault_me(route.Auth()))
+    assert calls == [("/account", {"init_data": None})]
+
+
 def test_no_telegram_no_vault(calls, monkeypatch):
     monkeypatch.setattr(route.settings, "HQ_DEV_USER", 0)
     with pytest.raises(HTTPException) as e:

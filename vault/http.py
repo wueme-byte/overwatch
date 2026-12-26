@@ -51,7 +51,7 @@ def build_app(c) -> web.Application:
             uid = user["id"] if user else (c.dev_user if not init_data else 0)     # dev_user — только локально
             if not uid:
                 return refuse("Open from Telegram", 401)
-            if uid not in c.users:
+            if c.users is not None and uid not in c.users:
                 return refuse("Vault is not open yet", 403)
             b["fresh"] = not init_data or bool(verify_init_data(init_data, c.bot_token, MONEY_AGE))
             if money and not b["fresh"]:

@@ -63,12 +63,12 @@ class Cashier:
     day_limit, confirm_from = DAY_LIMIT, CONFIRM_FROM
 
     def __init__(self, ledger: Ledger, chain: Chain, *, bot_token: str = "", owner: int = 0, secret: str = "",
-                 markets: dict | None = None, users: frozenset = frozenset(), dev_user: int = 0, bot_secret: str = ""):
+                 markets: dict | None = None, users: frozenset | None = frozenset(), dev_user: int = 0, bot_secret: str = ""):
         self.led, self.chain = ledger, chain
         self.bot_token, self.owner, self.secret = bot_token, owner, secret
         self.bot_secret = bot_secret              # им представляется бот, передавая нажатие кнопки (vault/http.py)
         self.used_proofs: dict[str, float] = {}   # подписи кошельков, которые уже пригодились
-        self.users, self.dev_user = users, dev_user        # кому открыт Vault; dev_user — локально без Telegram
+        self.users, self.dev_user = users, dev_user        # кому открыт Vault (None — всем); dev_user — локально без Telegram
         self.proof_key = secrets.token_bytes(32)  # отметка на подтверждениях кошелька (walletproof)
         self._said: dict[str, float] = {}         # о чём уже писали владельцу (не спамить)
         self.markets = markets or {}              # Strike: площадки с ключом кассы (strike/markets)
@@ -577,7 +577,7 @@ async def main() -> None:
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, bot_token=os.getenv("BOT_TOKEN", ""), owner=int(os.getenv("ADMIN_CHAT_ID") or 0),
-                secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER,
+                secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=None if settings.VAULT_OPEN else settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER,
                 bot_secret=os.getenv("VAULT_BOT_SECRET", ""))
     if hand:
         hand.bot = c

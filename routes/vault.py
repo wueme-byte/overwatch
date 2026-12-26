@@ -1,8 +1,8 @@
 """Vault — кошелёк Overwatch в приложении (20.12.2026).
 
 Сам API денег не трогает: проверяет, кто это, и передаёт запрос вместе с подписью Telegram кассиру
-(контейнер cashier, vault/http.py) — тот проверяет её ещё раз сам (24.12.2026). Пока только VAULT_USERS
-(по умолчанию владелец). Все запросы — POST: initData в теле, не в адресе.
+(контейнер cashier, vault/http.py) — тот проверяет её ещё раз сам (24.12.2026). Кому открыт —
+VAULT_OPEN и VAULT_USERS (config/settings.py). Все запросы — POST: initData в теле, не в адресе.
 """
 import aiohttp
 from fastapi import APIRouter, HTTPException
@@ -28,7 +28,7 @@ class WithdrawBody(Auth):
 def _allowed(body: Auth) -> dict:
     """Vault открыт этому человеку → его подпись для кассира (номер кассир возьмёт из неё сам)."""
     uid = _user_id(body)
-    if uid not in settings.VAULT_USERS:
+    if not settings.VAULT_OPEN and uid not in settings.VAULT_USERS:
         raise HTTPException(status_code=403, detail="Vault is not open yet")
     return {"init_data": body.init_data}
 
