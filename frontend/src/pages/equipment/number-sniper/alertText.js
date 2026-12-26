@@ -2,6 +2,7 @@
 // Сообщения бота — на сервере, number_sniper/alert_text.py: слова там и тут одни и те же.
 export const ALERT_TEXT = {
   en: {
+    falls: 'Price falls to {k} ⭐ by', noGift: 'You do not have this gift yet. Get one before your number comes up.',
     ask: 'Wait for {n}?', askSub: 'We watch the numbers. When yours is next, the bot calls you and you tap Upgrade yourself.',
     left: 'Numbers to go', time: 'About', price: 'You pay in Telegram', chance: 'Chance', good: 'Good', fair: 'Fair', low: 'Low',
     lowNote: 'Many people want this number, or numbers go too fast here.', risk: 'If someone is faster, you may get the next number.',
@@ -14,6 +15,7 @@ export const ALERT_TEXT = {
     e_taken: 'Someone on Overwatch is already waiting for this number. Pick another one.', e_no_gift: 'No gift of this kind is ready to upgrade.', e_many: 'You already wait for 5 numbers.', e_gone: 'This number just went by. Pick another one.', e_no_chat: 'The bot cannot write to you. Open @Overwatch_Gifts_bot, press Start and try again.', e_other: 'No connection. Try again in a minute.',
   },
   ru: {
+    falls: 'Цена упадёт до {k} ⭐ к', noGift: 'У тебя пока нет этого подарка. Он нужен до того, как подойдёт твой номер.',
     ask: 'Ждать {n}?', askSub: 'Мы следим за номерами. Когда твой будет следующим, бот позовёт, а «Улучшить» нажмёшь ты.',
     left: 'Осталось номеров', time: 'Примерно через', price: 'Заплатишь в Telegram', chance: 'Шанс', good: 'Хороший', fair: 'Средний', low: 'Низкий',
     lowNote: 'Этот номер хотят многие, или номера здесь идут слишком быстро.', risk: 'Если кто-то успеет раньше, тебе может достаться соседний номер.',
@@ -26,6 +28,7 @@ export const ALERT_TEXT = {
     e_taken: 'Этот номер в Overwatch уже кто-то ждёт. Выбери другой.', e_no_gift: 'У тебя нет такого подарка, готового к улучшению.', e_many: 'Ты уже ждёшь 5 номеров.', e_gone: 'Этот номер только что прошёл. Выбери другой.', e_no_chat: 'Бот не может тебе написать. Открой @Overwatch_Gifts_bot, нажми Start и попробуй снова.', e_other: 'Нет связи. Попробуй через минуту.',
   },
   uk: {
+    falls: 'Ціна впаде до {k} ⭐ до', noGift: 'У тебе ще немає цього подарунка. Він потрібен до того, як підійде твій номер.',
     ask: 'Чекати {n}?', askSub: 'Ми стежимо за номерами. Коли твій буде наступним, бот покличе, а «Покращити» натиснеш ти.',
     left: 'Залишилося номерів', time: 'Приблизно через', price: 'Заплатиш у Telegram', chance: 'Шанс', good: 'Хороший', fair: 'Середній', low: 'Низький',
     lowNote: 'Цей номер хочуть багато людей, або номери тут ідуть надто швидко.', risk: 'Якщо хтось встигне раніше, тобі може дістатися сусідній номер.',
@@ -38,6 +41,7 @@ export const ALERT_TEXT = {
     e_taken: 'На цей номер в Overwatch уже хтось чекає. Обери інший.', e_no_gift: 'У тебе немає такого подарунка, готового до покращення.', e_many: 'Ти вже чекаєш на 5 номерів.', e_gone: 'Цей номер щойно пройшов. Обери інший.', e_no_chat: 'Бот не може тобі написати. Відкрий @Overwatch_Gifts_bot, натисни Start і спробуй знову.', e_other: 'Немає зв’язку. Спробуй за хвилину.',
   },
   zh: {
+    falls: '价格降至 {k} ⭐', noGift: '你还没有这个礼物。请在你的编号到来之前准备好。',
     ask: '等待 {n}？', askSub: '我们盯着编号。轮到你的编号时，机器人会叫你，由你自己点击升级。',
     left: '还差编号', time: '大约', price: '在 Telegram 支付', chance: '机会', good: '较高', fair: '一般', low: '较低',
     lowNote: '很多人想要这个编号，或者这里的编号走得太快。', risk: '如果别人更快，你可能会得到下一个编号。',
@@ -50,6 +54,7 @@ export const ALERT_TEXT = {
     e_taken: 'Overwatch 上已有人在等这个编号，请换一个。', e_no_gift: '你没有可升级的这种礼物。', e_many: '你已经在等 5 个编号。', e_gone: '这个编号刚刚过去，请换一个。', e_no_chat: '机器人无法给你发消息。请打开 @Overwatch_Gifts_bot，点击 Start 后重试。', e_other: '没有连接，请稍后再试。',
   },
   tr: {
+    falls: 'Fiyat {k} ⭐ olur', noGift: 'Bu hediye henüz sende yok. Numaran gelmeden önce edinmelisin.',
     ask: '{n} beklensin mi?', askSub: 'Numaraları biz izleriz. Sıra seninkine gelince bot seni çağırır, Yükselt’e sen dokunursun.',
     left: 'Kalan numara', time: 'Yaklaşık', price: 'Telegram’da ödersin', chance: 'Şans', good: 'İyi', fair: 'Orta', low: 'Düşük',
     lowNote: 'Bu numarayı çok kişi istiyor ya da numaralar burada çok hızlı ilerliyor.', risk: 'Biri daha hızlı olursa sana sonraki numara gelebilir.',
@@ -62,6 +67,7 @@ export const ALERT_TEXT = {
     e_taken: 'Overwatch’ta biri bu numarayı zaten bekliyor. Başka bir numara seç.', e_no_gift: 'Yükseltmeye hazır böyle bir hediyen yok.', e_many: 'Zaten 5 numara bekliyorsun.', e_gone: 'Bu numara az önce geçti. Başka bir numara seç.', e_no_chat: 'Bot sana yazamıyor. @Overwatch_Gifts_bot’u aç, Start’a bas ve tekrar dene.', e_other: 'Bağlantı yok. Bir dakika sonra dene.',
   },
   ar: {
+    falls: 'ينخفض السعر إلى {k} ⭐', noGift: 'ليست لديك هذه الهدية بعد. تحتاجها قبل أن يحين رقمك.',
     ask: 'هل ننتظر {n}؟', askSub: 'نحن نراقب الأرقام. عندما يحين رقمك يناديك البوت، وتضغط ترقية بنفسك.',
     left: 'الأرقام المتبقية', time: 'بعد حوالي', price: 'تدفع في Telegram', chance: 'الفرصة', good: 'جيدة', fair: 'متوسطة', low: 'ضعيفة',
     lowNote: 'كثيرون يريدون هذا الرقم، أو أن الأرقام هنا سريعة جدًا.', risk: 'إذا سبقك أحد فقد تحصل على الرقم التالي.',
@@ -74,6 +80,7 @@ export const ALERT_TEXT = {
     e_taken: 'هناك من ينتظر هذا الرقم في Overwatch. اختر رقمًا آخر.', e_no_gift: 'ليس لديك هدية من هذا النوع جاهزة للترقية.', e_many: 'أنت تنتظر 5 أرقام بالفعل.', e_gone: 'مرّ هذا الرقم للتو. اختر رقمًا آخر.', e_no_chat: 'لا يستطيع البوت مراسلتك. افتح ‎@Overwatch_Gifts_bot واضغط Start ثم حاول مجددًا.', e_other: 'لا يوجد اتصال. حاول بعد دقيقة.',
   },
   fa: {
+    falls: 'قیمت به {k} ⭐ می‌رسد', noGift: 'هنوز این هدیه را نداری. باید پیش از رسیدن شماره‌ات آن را داشته باشی.',
     ask: 'منتظر {n} بمانیم؟', askSub: 'ما شماره‌ها را زیر نظر داریم. وقتی نوبت شمارهٔ تو شد ربات خبرت می‌کند و خودت ارتقا را می‌زنی.',
     left: 'شماره‌های باقی‌مانده', time: 'حدود', price: 'در تلگرام می‌پردازی', chance: 'شانس', good: 'خوب', fair: 'متوسط', low: 'کم',
     lowNote: 'خیلی‌ها این شماره را می‌خواهند، یا شماره‌ها اینجا خیلی سریع جلو می‌روند.', risk: 'اگر کسی سریع‌تر باشد، شاید شمارهٔ بعدی به تو برسد.',

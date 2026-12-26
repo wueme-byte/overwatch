@@ -1,5 +1,7 @@
 """ALERT: человек улучшает сам, мы зовём его вовремя и честно говорим, чем кончилось."""
 import asyncio
+import io
+import time
 
 import pytest
 from fastapi import HTTPException
@@ -147,3 +149,88 @@ def test_every_language_has_every_message():
 def test_calls_are_loud_even_in_quiet_hours(said):
     asyncio.run(alert_tell.say("now", {"user_id": 7, "number": 5, "title": "X", "now": 4, "lang": "en"}))
     assert said[-1]["disable_notification"] is False
+
+
+def young(now=0, price=700_000, rate=0.0, ends=3600):
+    """Creamy Bowl, 26.12.2026: улучшение открыто, цена падает с миллиона, номеров ещё нет."""
+    hunts.sync([], [route.sniper.Counter(id="2", title="Creamy Bowl", slug="CreamyBowl", now=now, total=250_000, price=price,
+                                         rate=rate, until=time.time() + ends, floor=25).model_dump()])
+
+
+def call_for(number):
+    return asyncio.run(route.start(route.AlertBody(gift_id="2", number=number, lang="ru")))
+
+
+def test_new_gift_can_be_waited_for_before_its_first_number(said):
+    young()
+    assert [c["title"] for c in hunts.opening()] == ["Creamy Bowl"]
+    p = asyncio.run(route.plan(route.sniper.PlanBody(gift_id="2", number=777)))
+    assert (p["now"], p["left"], p["price"], p["floor"]) == (0, 776, 700_000, 25)
+    assert call_for(777)["now"] == 0 and "700,000 ⭐ ↘ 25 ⭐" in said[-1]["text"]
+    hunts.counters["2"]["until"] = time.time() - alerts.hunts.YOUNG_AFTER - 1
+    assert hunts.opening() == []
+    with pytest.raises(HTTPException) as e:
+        call_for(778)                                                # уже не новая — только с подарком
+    assert e.value.detail == "no_gift"
+
+
+def test_people_without_the_gift_do_not_hold_numbers(said, monkeypatch):
+    young()
+    c = hunts.counters["2"]
+    call_for(777)                                                    # у меня такого подарка нет
+    assert alerts.add(8, c, 777, "en")["number"] == 777              # номер всё равно свободен для хозяина подарка
+    assert alerts.add(9, c, 777, "en", guest=True)["number"] == 777
+    with pytest.raises(hunts.Taken):
+        alerts.add(10, c, 777, "en")
+    monkeypatch.setattr(alerts, "MAX_ALL", 2)
+    with pytest.raises(alerts.Many):
+        alerts.add(11, c, 5000, "en", guest=True)
+    assert alerts.add(12, c, 5000, "en")
+
+
+def test_when_numbers_fly_the_call_comes_earlier(said):
+    """10 номеров в секунду: сообщение идёт секунды, «следующий — твой» звать уже поздно."""
+    young(now=100)
+    call_for(20_000)
+
+    def go(now):
+        return [k for k, _ in alerts.sync([{"gift_id": "2", "now": now, "rate": 10.0}])[1]]
+    assert [go(n) for n in (13_000, 14_000, 19_300, 19_400, 19_940, 19_950, 20_000)] == [[], ["soon"], [], ["ready"], [], ["now"], ["passed"]]
+
+
+def test_old_table_gets_the_new_column(ns):  # noqa: F811
+    con = alerts.store.connect()
+    con.execute(alerts.SCHEMA.replace(alerts.SCHEMA[alerts.SCHEMA.index(",\n    guest"):], "\n)"))
+    con.commit()
+    con.close()
+    counter()
+    assert alerts.add(7, hunts.counters["1"], 1020, "en")["number"] == 1020
+
+
+def test_picture_of_a_gift_nobody_has_yet(ns, monkeypatch):  # noqa: F811
+    from PIL import Image
+    big = io.BytesIO()
+    Image.new("RGBA", (512, 512), "red").save(big, "PNG")
+
+    async def get(url):
+        assert url.endswith("/originals/2/Original.png")
+        return big.getvalue()
+    monkeypatch.setattr(shelf.giftart, "_get", get)
+    assert asyncio.run(shelf.art(2)) is None                         # чужих id не качаем
+    young()
+    assert Image.open(io.BytesIO(asyncio.run(shelf.art(2)))).size == (256, 256)
+
+
+def test_owner_preview_looks_like_having_the_gift_but_holds_nothing(said, monkeypatch):
+    connect()
+    young()
+
+    async def state(uid):
+        return {"connected": True, "can_view": True, "stars": 0, "gifts": []}
+    monkeypatch.setattr(shelf, "state", state)
+    ask = lambda: asyncio.run(route.sniper.me(route.Auth()))["gifts"]      # noqa: E731
+    assert ask() == []                                               # остальные видят только правду
+    monkeypatch.setattr(route.sniper.settings, "NUMBER_SNIPER_PREVIEW", frozenset({7}))
+    assert [(g["name"], g["count"], g["ready"]) for g in ask()] == [("Creamy Bowl", 1, True)]
+    call_for(777)
+    assert alerts.add(8, hunts.counters["2"], 777, "en")["number"] == 777      # настоящему хозяину номер не занят

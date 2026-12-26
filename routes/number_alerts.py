@@ -30,7 +30,7 @@ async def plan(body: sniper.PlanBody):
     c = sniper._counter(body.gift_id)
     sniper._reachable(c, body.number)
     return {"now": c["now"], "left": body.number - 1 - c["now"], "rate": c["rate"], "price": c["price"],
-            "chance": alerts.chance(body.number, c["rate"])}
+            "chance": alerts.chance(body.number, c["rate"]), **hunts.falling(c)}
 
 
 @router.post("/number-sniper/alert/start")
@@ -40,15 +40,17 @@ async def start(body: AlertBody):
     sniper._reachable(c, body.number)
     if not hunts.alive():
         raise HTTPException(status_code=503, detail="Sniper is resting")
-    try:                                         # номер занимает только тот, кому есть что улучшать (аудит, 26.12.2026)
+    try:                                         # номер держим только за тем, кому есть что улучшать (аудит, 26.12.2026)
         mine = (await shelf.state(uid))["gifts"]
     except (bot.Offline, bot.BotError) as e:
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
-    if not any(g["id"] == body.gift_id and g["ready"] for g in mine):
+    fresh = any(c["id"] == body.gift_id for c in hunts.opening())     # только что открыли: можно ждать и до покупки подарка
+    has = any(g["id"] == body.gift_id and (g["ready"] or fresh) for g in mine)
+    if not has and not fresh:
         raise HTTPException(status_code=409, detail="no_gift")
     lang = body.lang if body.lang in alert_text.LANGS else "en"
     try:
-        a = await asyncio.to_thread(alerts.add, uid, c, body.number, lang)
+        a = await asyncio.to_thread(alerts.add, uid, c, body.number, lang, not has)
     except hunts.Taken:
         raise HTTPException(status_code=409, detail="taken") from None
     except alerts.Many:

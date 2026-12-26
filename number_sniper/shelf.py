@@ -1,13 +1,17 @@
 """Полка: неулучшенные подарки человека, собранные по видам. Готовые к улучшению — первыми."""
 import asyncio
 import base64
+import io
 import logging
 import time
 
+from PIL import Image
+
+import giftart
 import giftnames
 from common import redis
 
-from . import bot, store
+from . import bot, hunts, store
 
 log = logging.getLogger("NumberSniper")
 
@@ -17,6 +21,7 @@ PAGE = 100
 MAX_PAGES = 20                # до 2000 подарков
 CACHE = 30                    # с — повторный вход не дёргает Telegram
 FILE_TTL = 30 * 86400
+ART_SIZE = 256
 _cache: dict[int, tuple[float, str, dict]] = {}
 
 
@@ -114,14 +119,27 @@ async def _remember_art(raw: list[dict]) -> None:
             await redis.setex(f"ns:file:{gift_id}", FILE_TTL, file_id)
 
 
+async def _drawn(gift_id: int) -> bytes | None:
+    raw = await giftart._get(f"{giftart.CDN}/originals/{gift_id}/Original.png")
+
+    def small() -> bytes:
+        img, out = Image.open(io.BytesIO(raw)).convert("RGBA"), io.BytesIO()
+        img.thumbnail((ART_SIZE, ART_SIZE))
+        img.save(out, "WEBP", quality=88)
+        return out.getvalue()
+    return await asyncio.to_thread(small) if raw else None
+
+
 async def art(gift_id: int) -> bytes | None:
-    """Картинка вида подарка (webp). Только тех, что уже встречались на чьей-то полке."""
+    """Картинка вида подарка (webp): с чьей-то полки, а у открытых коллекций — и из общего справочника."""
     ready = await redis.get(f"ns:art:{gift_id}")
     if ready:
         return base64.b64decode(ready)
     file_id = await redis.get(f"ns:file:{gift_id}")
-    if not file_id:
+    if not file_id and str(gift_id) not in hunts.counters:
         return None
-    data = await bot.download(file_id)
+    data = await bot.download(file_id) if file_id else await _drawn(gift_id)
+    if not data:
+        return None
     await redis.setex(f"ns:art:{gift_id}", FILE_TTL, base64.b64encode(data).decode())
     return data

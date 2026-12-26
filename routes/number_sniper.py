@@ -69,6 +69,13 @@ def _caught(uid: int) -> list[dict]:
     return sorted(hunts.caught(uid) + alerts.caught(uid), key=lambda c: -c["ended"])
 
 
+def _as_if_owned(gifts: list[dict]) -> list[dict]:
+    """Просмотр глазами хозяина подарка. Номер за таким сигналом не держим: в number_alerts он гость."""
+    own = {g["id"] for g in gifts}
+    return [{"id": c["id"], "name": c["title"], "count": 1, "ready": True, "price": None, "total": c["total"]}
+            for c in hunts.opening() if c["id"] not in own] + gifts
+
+
 @router.post("/number-sniper/me")
 async def me(body: Auth):
     uid = _allowed(body)
@@ -76,7 +83,10 @@ async def me(body: Auth):
         out = await shelf.state(uid)
     except (bot.Offline, bot.BotError) as e:
         raise HTTPException(status_code=503, detail="Telegram is not answering") from e
+    if uid in settings.NUMBER_SNIPER_PREVIEW:
+        out = out | {"gifts": _as_if_owned(out["gifts"])}
     return {**out, "hunt": await asyncio.to_thread(hunts.current, uid), "live": uid in settings.NUMBER_SNIPER_LIVE,
+            "fresh": hunts.opening(),
             "practice": [],      # practice читает сайт до 26.12.2026
             "caught": await asyncio.to_thread(_caught, uid), "alerts": await asyncio.to_thread(alerts.mine, uid)}
 
@@ -193,10 +203,12 @@ class Counter(BaseModel):
     id: str = GIFT_ID
     title: str = Field(..., max_length=100)
     slug: str = Field(..., pattern=r"^[A-Za-z0-9]{1,60}$")
-    now: int = Field(..., gt=0)
+    now: int = Field(..., ge=0)               # 0 — улучшение открыли, но номеров ещё нет
     total: int = Field(..., gt=0)
     price: int = Field(..., ge=0)
     rate: float = Field(..., ge=0)
+    until: float | None = None                # цена ещё падает: до какого времени и до скольких звёзд
+    floor: int | None = Field(None, ge=0)
 
 
 class Report(BaseModel):
@@ -218,6 +230,7 @@ class Live(BaseModel):
 class Seen(BaseModel):
     gift_id: str = GIFT_ID
     now: int = Field(..., ge=0)
+    rate: float = Field(0, ge=0)
 
 
 class SyncBody(BaseModel):

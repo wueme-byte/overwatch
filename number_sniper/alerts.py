@@ -13,7 +13,9 @@ from . import hunts, numbers, store
 MAX_AGE = 30 * 86400
 MAX_MINE, MAX_ALL = 5, 300
 SHOW_ENDED = 86400            # с — столько итог ещё виден в списке, если его не закрыли
-STAGES = ((0, 3, "now"), (2, 2, "ready"), (5, 1, "soon"))      # осталось номеров не больше → ступень и сообщение
+# осталось номеров не больше (или столько выйдет за столько секунд) → ступень и сообщение
+# «жми»: проверка счётчика, доставка сообщения, взгляд и нажатие — вместе около 5 секунд
+STAGES = ((0, 5, 3, "now"), (2, 60, 2, "ready"), (5, 600, 1, "soon"))
 FAST, QUICK = 1 / 30, 1 / 300                                # номеров в секунду: человек почти не успевает / успевает не всегда
 
 SCHEMA = """
@@ -32,7 +34,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     lang    TEXT    NOT NULL DEFAULT 'en',
     created REAL    NOT NULL,
     ended   REAL,
-    seen    INTEGER NOT NULL DEFAULT 0
+    seen    INTEGER NOT NULL DEFAULT 0,
+    guest   INTEGER NOT NULL DEFAULT 0         -- подарка у человека ещё нет: позовём, но номер за ним не держим
 )"""
 
 
@@ -43,6 +46,8 @@ class Many(Exception):
 def _connect() -> sqlite3.Connection:
     con = store.connect()
     con.execute(SCHEMA)
+    if "guest" not in {r["name"] for r in con.execute("PRAGMA table_info(alerts)")}:      # таблица до 26.12.2026
+        con.execute("ALTER TABLE alerts ADD COLUMN guest INTEGER NOT NULL DEFAULT 0")
     return con
 
 
@@ -72,20 +77,22 @@ def caught(user_id: int) -> list[dict]:
                                              " WHERE user_id = ? AND status = 'hit' ORDER BY ended DESC LIMIT 200", (user_id,))]
 
 
-def add(user_id: int, counter: dict, number: int, lang: str) -> dict:
+def add(user_id: int, counter: dict, number: int, lang: str, guest: bool = False) -> dict:
+    """guest — подарка ещё нет: такой сигнал номер не занимает и чужих мест не отнимает (аудит, 26.12.2026)."""
     with closing(_connect()) as con, con:
         active = con.execute("SELECT * FROM alerts WHERE status = 'active'").fetchall()
         for r in active:
             if (r["gift_id"], r["number"]) == (counter["id"], number):
                 if r["user_id"] == user_id:
                     return _view(r)
-                raise hunts.Taken                       # двоих на один номер не зовём: достанется он одному
-        if len(active) >= MAX_ALL or sum(r["user_id"] == user_id for r in active) >= MAX_MINE:
+                if not guest and not r["guest"]:
+                    raise hunts.Taken                       # двоих на один номер не зовём: достанется он одному
+        if sum(r["guest"] == guest for r in active) >= MAX_ALL or sum(r["user_id"] == user_id for r in active) >= MAX_MINE:
             raise Many
-        i = con.execute("INSERT INTO alerts (user_id, gift_id, title, slug, number, start, now, lang, created)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        i = con.execute("INSERT INTO alerts (user_id, gift_id, title, slug, number, start, now, lang, created, guest)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (user_id, counter["id"], counter["title"], counter["slug"], number, counter["now"],
-                         counter["now"], lang, time.time())).lastrowid
+                         counter["now"], lang, time.time(), int(guest))).lastrowid
         return _view(con.execute("SELECT * FROM alerts WHERE id = ?", (i,)).fetchone())
 
 
@@ -107,17 +114,20 @@ def sync(reports: list[dict]) -> tuple[list[dict], list[tuple[str, dict]]]:
     for r in reports:
         if c := hunts.counters.get(r["gift_id"]):
             c["now"] = max(c["now"], r["now"])
+            if r.get("rate"):
+                c["rate"] = r["rate"]
     news, wanted, t = [], {}, time.time()
     with closing(_connect()) as con, con:
         con.execute("UPDATE alerts SET status = 'stopped', ended = ? WHERE status = 'active' AND created < ?", (t, t - MAX_AGE))
         for r in con.execute("SELECT * FROM alerts WHERE status = 'active'").fetchall():
-            now = max(r["now"], hunts.counters.get(r["gift_id"], {}).get("now", 0))
+            c = hunts.counters.get(r["gift_id"], {})
+            now, rate = max(r["now"], c.get("now", 0)), c.get("rate", 0)
             left = r["number"] - 1 - now
             if left < 0:
                 con.execute("UPDATE alerts SET status = 'passed', now = ?, ended = ? WHERE id = ?", (now, t, r["id"]))
                 news.append(("passed", dict(r) | {"now": now}))
                 continue
-            stage, kind = next(((s, k) for most, s, k in STAGES if left <= most), (0, ""))
+            stage, kind = next(((s, k) for most, sec, s, k in STAGES if left <= max(most, rate * sec)), (0, ""))
             if stage > r["stage"]:
                 news.append((kind, dict(r) | {"now": now, "left": left}))
             if now != r["now"] or stage > r["stage"]:

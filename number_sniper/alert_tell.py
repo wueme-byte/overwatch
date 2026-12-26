@@ -6,7 +6,7 @@ import time
 import alert_send
 from alert_compose import APP_LINK
 
-from . import alert_text, alerts, bot, shelf
+from . import alert_text, alerts, bot, hunts, shelf
 
 log = logging.getLogger("NumberSniper")
 
@@ -16,7 +16,10 @@ _jobs: set[asyncio.Task] = set()
 
 
 async def say(kind: str, a: dict) -> dict:
-    body = {"chat_id": a["user_id"], "text": alert_text.text(kind, a)}
+    text, c = alert_text.text(kind, a), hunts.counters.get(a.get("gift_id"))
+    if kind in ("set", "ready", "now") and hunts.falling(c):       # цена сначала огромная: человек должен видеть её до нажатия
+        text += f"\n\n{c['price']:,} ⭐ ↘ {c['floor']} ⭐"
+    body = {"chat_id": a["user_id"], "text": text}
     if kind in LOUD:
         body["disable_notification"] = False
     if kind in ("set", "ready"):

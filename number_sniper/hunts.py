@@ -18,6 +18,7 @@ TURN = 3600                  # с — мест нет: самая старая �
 WATCH_KEEP = 12              # с — столько после последнего вопроса экрана снайпер ещё следит за коллекцией
 MAX_WATCH = 3                # столько коллекций сразу: каждая — вопросы Telegram раз в секунду
 SILENT = 30                  # с — снайпер молчит дольше: считаем, что его нет
+YOUNG_AFTER = 86400          # с — столько после конца падения цены коллекция ещё «только что открыта» (serve.YOUNG_AFTER)
 ENDED = ("hit", "miss", "passed", "failed", "stopped")
 
 SCHEMA = """
@@ -144,6 +145,17 @@ def stop(user_id: int) -> None:
 def dismiss(user_id: int) -> None:
     with closing(_connect()) as con, con:
         con.execute("UPDATE hunts SET seen = 1 WHERE user_id = ? AND status != 'active'", (user_id,))
+
+
+def opening() -> list[dict]:
+    """Только что открытые коллекции: цена улучшения ещё падает (или упала меньше суток назад). Номеров может не быть."""
+    t = time.time()
+    return [c for c in list(counters.values()) if (c.get("until") or 0) + YOUNG_AFTER > t]
+
+
+def falling(c: dict | None) -> dict:
+    """{"until", "floor"}: до какого времени и до скольких звёзд падает цена; уже не падает — пусто."""
+    return {"until": c["until"], "floor": c["floor"]} if c and (c.get("until") or 0) > time.time() else {}
 
 
 def watch(gift_id: str) -> dict:

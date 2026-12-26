@@ -30,7 +30,7 @@ export default function Pick({ gift, live: real, onNext, onChangeGift }) {
   }, [gift.id])
 
   const live = useWatch(gift.id)
-  const lines = useCraftLines(live?.live ? live.now : 0)
+  const lines = useCraftLines(live?.live ? live.now : 0, null, info?.now === 0 && !live?.now)
 
   if (!info) return (
     <>
@@ -45,18 +45,19 @@ export default function Pick({ gift, live: real, onNext, onChangeGift }) {
   const gone = n <= now, over = n > info.total       // тираж мог быть меньше, чем успели набрать
   const time = eta(n - now, rate)
   const hint = () => {
+    if (!now && !n) return 'Type the number you want'
     if (gone) return `Type a number above #${num(now)}`
     if (over) return `Only ${num(info.total)} exist`
-    return time ? `Comes up in ${time}` : 'Nobody is upgrading right now'
+    return time ? `Comes up in ${time}` : now ? 'Nobody is upgrading right now' : 'Waiting for the first upgrade'
   }
   return (
     <>
       <div className="ns-chosen">
         <GiftImg src={gift.img} width="56" height="56" />
-        <span><b>{gift.name}</b><small>Now at #{num(now)}</small></span>
+        <span><b>{gift.name}</b><small>{now ? `Now at #${num(now)}` : 'No numbers out yet'}</small></span>
         <button className="ns-link" onClick={onChangeGift}>Change</button>
       </div>
-      <WatchEye size="mid" now={now} target={gone || over ? null : n} fast={rate > 4} label={`Number ${now}`} />
+      <WatchEye size="mid" now={now} target={gone || over ? null : n} fast={rate > 4} tone={now ? '' : 'busy'} label={now ? `Number ${now}` : 'No numbers yet'} />
       <p className="ns-word" role="status">{hint()}</p>
       <Terminal name={gift.name} lines={lines} rate={rate} size="low" />
       <div className="ns-bar">

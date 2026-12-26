@@ -66,6 +66,9 @@ class Settings:
     NUMBER_SNIPER_OPEN: bool = os.getenv("NUMBER_SNIPER_OPEN", "1").strip() != "0"
     NUMBER_SNIPER_USERS: frozenset = frozenset(
         int(x) for x in (os.getenv("NUMBER_SNIPER_USERS") or os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())
+    # временно (26.12.2026): этим людям Alert показывает только что открытые подарки так, будто они у них есть
+    NUMBER_SNIPER_PREVIEW: frozenset[int] = frozenset(
+        int(x) for x in (os.getenv("NUMBER_SNIPER_PREVIEW") or "").split(",") if x.strip())
     # Настоящая охота (26.12.2026): тратит подарки и звёзды человека. Только этим id, по умолчанию — владелец; пусто — никому.
     NUMBER_SNIPER_LIVE: frozenset = frozenset(
         int(x) for x in os.getenv("NUMBER_SNIPER_LIVE", os.getenv("ADMIN_CHAT_ID") or "").split(",") if x.strip())

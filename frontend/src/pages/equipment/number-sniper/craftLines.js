@@ -4,6 +4,7 @@ import { isAppActive } from '../../../lib/appActive'
 
 // Живой счётчик → строки терминала (Terminal.jsx)
 const SHOW = 40, STEP_MS = 90, WATCH_MS = 1000, SPREAD = 30
+const IDLE_MS = 3000, IDLE = ['research is running', 'no upgrades yet', 'waiting for the first one']      // коллекцию открыли, номеров ещё нет
 
 /** Снайпер следит за коллекцией, пока экран открыт: { now, rate, live } раз в секунду. on = false — не спрашиваем. */
 export function useWatch(giftId, on = true) {
@@ -38,8 +39,9 @@ function endLines({ number, numbers, shots, ended, status }) {
 }
 
 /** Строки по живому счётчику: был 100, стал 104 — выходят #101…#104, растянуто, а не пачкой.
-    end — законченная охота: один раз печатаем её конец, дальше снова живой счётчик. */
-export function useCraftLines(now, end = null) {
+    end — законченная охота: один раз печатаем её конец, дальше снова живой счётчик.
+    idle — ещё никто ничего не улучшил: раз в IDLE_MS пишем, что ждём первого. */
+export function useCraftLines(now, end = null, idle = false) {
   const [lines, setLines] = useState([])
   const s = useRef({ last: 0, queue: [], id: 0, ended: false })
   useEffect(() => {
@@ -61,6 +63,14 @@ export function useCraftLines(now, end = null) {
     }
     c.last = now
   }, [now, end])
+  useEffect(() => {
+    if (!idle) return
+    let i = 0
+    const say = () => { const c = s.current; c.queue.push({ id: ++c.id, kind: 'note', text: IDLE[i++ % IDLE.length] }) }
+    say()
+    const timer = setInterval(say, IDLE_MS)
+    return () => clearInterval(timer)
+  }, [idle])
   useEffect(() => {
     const timer = setInterval(() => {
       const q = s.current.queue

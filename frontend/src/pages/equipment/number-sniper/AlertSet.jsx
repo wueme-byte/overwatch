@@ -23,6 +23,7 @@ export default function AlertSet({ gift, number, onStarted, onGone }) {
     alertPlan(gift.id, number).then(p => alive && setPlan(p)).catch(e => alive && setError(e.code || 'other'))
     return () => { alive = false }
   }, [gift.id, number])
+  const until = plan?.until && new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', numberingSystem: 'latn' }).format(plan.until * 1000)
   const say = error && (t[`e_${error}`] || t.e_other)
 
   const start = async () => {
@@ -41,7 +42,7 @@ export default function AlertSet({ gift, number, onStarted, onGone }) {
   if (!plan) return <><WatchEye tone={error ? 'shut' : 'busy'} /><p className="ns-word" role="status" dir={dir}>{say || '…'}</p></>
   return (
     <>
-      <WatchEye size="mid" now={plan.now} target={number} label={`Number ${plan.now}`} />
+      <WatchEye size="mid" now={plan.now} target={number} tone={plan.now ? '' : 'busy'} label={`Number ${plan.now}`} />
       {flags}
       <div className="ns-permit" dir={dir}>
         <div className="ns-lead"><h1>{fill(t.ask, { n: number })}</h1><p className="ns-sub ns-mid"><b><bdi>{gift.name}</bdi></b><br />{t.askSub}</p></div>
@@ -49,8 +50,10 @@ export default function AlertSet({ gift, number, onStarted, onGone }) {
           <div><dt>{t.left}</dt><dd>{num(plan.left)}</dd></div>
           <div><dt>{t.time}</dt><dd>{about(plan.left, plan.rate, lang) || t.unknown}</dd></div>
           <div><dt>{t.price}</dt><dd>{num(plan.price)} ⭐</dd></div>
+          {until && <div><dt>{fill(t.falls, { k: num(plan.floor) })}</dt><dd>{until}</dd></div>}
           <div><dt>{t.chance}</dt><dd className={`ns-ch-${plan.chance}`}>{t[plan.chance]}</dd></div>
         </dl>
+        {gift.count === 0 && <p className="ns-warn">{t.noGift}</p>}
         <p className="ns-sub ns-mid">{plan.chance === 'low' && <>{t.lowNote} </>}{t.risk}</p>
       </div>
       <div className="ns-bar" dir={dir}>
