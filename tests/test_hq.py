@@ -1,5 +1,7 @@
 """Штаб (hq.py): разбор ответа Bot API, оценка по флору, изменение за неделю."""
 import asyncio
+
+import pytest
 import json
 
 import history
@@ -255,3 +257,26 @@ def test_gifts_valued_by_their_model(make_listing):
     assert by[2] == (300.0, "model")              # Black: модель 300 > чёрный флор 160
     assert by[3] == (4.0, "floor")                # модели нет в продаже — флор коллекции
     assert data["total_ton"] == 604.0
+
+
+def test_portfolio_survives_one_lost_connection(monkeypatch):
+    calls, broken = [], [1]
+
+    class Answer:
+        async def __aenter__(self):
+            calls.append(1)
+            if len(calls) <= broken[0]:
+                raise hq.aiohttp.ClientConnectionError("нет связи")
+            return self
+        async def __aexit__(self, *a): ...
+        async def json(self, content_type=None): return {"ok": True}
+
+    async def nap(s): ...
+    monkeypatch.setattr(hq.net, "session", lambda: type("S", (), {"post": lambda *a, **k: Answer()})())
+    monkeypatch.setattr(hq.asyncio, "sleep", nap)
+    assert asyncio.run(hq._ask("u", {})) == {"ok": True} and len(calls) == 2
+    calls.clear()
+    broken[0] = 9                                      # связи нет совсем — честная ошибка, без бесконечных попыток
+    with pytest.raises(hq.aiohttp.ClientConnectionError):
+        asyncio.run(hq._ask("u", {}))
+    assert len(calls) == 2

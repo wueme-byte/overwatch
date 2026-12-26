@@ -13,6 +13,7 @@ export function useRarity(collectionName, models) {
   useEffect(() => { modelsRef.current = models })
 
   useEffect(() => {
+    if (!collectionName) return         // коллекцию ещё не выбрали (настройки инструмента)
     let alive = true, tries = 0, timer
     const again = () => { if (alive && ++tries < 24) timer = setTimeout(load, 5000) }
     const load = () => fetchRarity(collectionName)

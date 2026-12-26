@@ -9,6 +9,7 @@ export function useModelSprite(collectionName) {
   const [sprite, setSprite] = useState(null)
 
   useEffect(() => {
+    if (!collectionName) return         // коллекцию ещё не выбрали (настройки инструмента)
     let alive = true, tries = 0, timer
     const again = () => { if (alive && ++tries < 15) timer = setTimeout(load, 4000) }
     const load = () => fetchModelSprite(collectionName)

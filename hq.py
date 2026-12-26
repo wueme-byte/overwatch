@@ -159,14 +159,25 @@ class NotStarted(Exception):
     (getUserGifts → «user not found»; 15.12.2026, @Tonyitsme видел «Connection lost»)."""
 
 
+async def _ask(url: str, params: dict) -> dict:
+    """Связь с Telegram моргнула — пробуем ещё раз: у человека вместо Portfolio была ошибка (26.12.2026)."""
+    for last in (False, True):
+        try:
+            async with net.session().post(url, data=params, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                return await resp.json(content_type=None)
+        except aiohttp.ClientConnectionError:
+            if last:
+                raise
+            await asyncio.sleep(0.5)
+
+
 async def fetch_gifts(user_id: int) -> list[dict]:
     """Все подарки из профиля, кроме безлимитных (те ничего не стоят)."""
     url = BOT_API.format(token=settings.BOT_TOKEN)
     out, offset = [], ""
     for _ in range(MAX_PAGES):
         params = {"user_id": user_id, "exclude_unlimited": "true", "limit": PAGE, "offset": offset}
-        async with net.session().post(url, data=params, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-            body = await resp.json(content_type=None)
+        body = await _ask(url, params)
         if not body.get("ok"):
             if "user not found" in str(body.get("description") or "").lower():
                 raise NotStarted(user_id)
