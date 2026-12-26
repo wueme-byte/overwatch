@@ -61,7 +61,11 @@ GG_KEEP = _num("GG_KEEP", 24 * 3600)          # с — GetGems не отвеча
 MIRROR_LAG = _num("MIRROR_LAG", 300)          # с — поток updates отстал больше: зеркалу не верим, качаем целиком
 MIRROR_FRESH = _num("MIRROR_FRESH", 90)       # с — поток свежее этого: первая страница слежке нужна только для страховки
 FP_BACKUP = _num("FP_BACKUP", 30)             # с — страховка: первую страницу слежка берёт и при свежем потоке, но не чаще
-MIRROR_FULL_EVERY = _num("MIRROR_FULL_EVERY", 6 * 3600)  # с — плановая полная загрузка для сверки зеркала
+# 27.12.2026: 6 ч → 20 ч. Поток не потерял ни одного изменения из 3410, а сверка 53 коллекций — это 2850 запросов
+MIRROR_FULL_EVERY = _num("MIRROR_FULL_EVERY", 20 * 3600)  # с — плановая полная загрузка для сверки зеркала (< mirror.TTL)
+# все коллекции наготове (warm.ready_loop)
+READY_EVERY = _num("READY_EVERY", 5 * 3600)   # с — копия старше: обновить (раньше, чем истечёт, STALE_TTL = 6 ч)
+READY_BELOW = _num("READY_BELOW", 150)        # …только пока за окно ушло меньше запросов к GetGems
 COLD_PER_IP = _num("COLD_PER_IP", 10)         # новых (не загруженных) коллекций на адрес…
 COLD_WINDOW = _num("COLD_WINDOW", 300)        # …за столько секунд (catalog.py)
 

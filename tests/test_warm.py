@@ -1,5 +1,7 @@
 """Подогрев (warm.py): штабы по весу, свежие копии не качаем (13.12.2026)."""
 import asyncio
+import json
+import pytest
 
 import warm
 import contextlib
@@ -75,3 +77,43 @@ def test_warm_skips_fresh_copies(monkeypatch):
             await warm.warm_loop(Orch())
     asyncio.run(run())
     assert fetched == ["Hoarse Horses"]                                 # Myth Masks свежая — пропущена
+
+
+def test_next_cold_takes_missing_then_oldest():
+    ages = {"A": 100, "B": None, "C": warm.tuning.READY_EVERY + 5, "D": warm.tuning.READY_EVERY + 50}
+    names, now = list(ages), 10_000
+    assert warm.next_cold(names, ages, {}, now) == "B"
+    assert warm.next_cold(names, ages, {"B": now - 10}, now) == "D"              # только что не вышло — не зацикливаемся
+    assert warm.next_cold(["A"], ages, {}, now) is None
+
+
+def test_ready_loop_waits_while_people_need_the_limit(monkeypatch):
+    """27.12.2026: все коллекции наготове, но людям это не мешает."""
+    used, loaded, naps = [warm.tuning.READY_BELOW + 1], [], []
+
+    class Orch:
+        class redis:
+            @staticmethod
+            async def get(k): return json.dumps([{"name": "Lol Pops"}, {"name": "Snow Globes"}])
+
+        async def copy_age(self, n): return 1 if n in loaded else None
+
+        async def ensure_fresh(self, n, max_age):
+            assert warm.net.gg_background.get()
+            loaded.append(n)
+
+    async def usage(r): return {"bg": 0, "user": used[0]}
+
+    async def sleep(s):
+        naps.append(s)
+        if len(naps) == 3:
+            assert loaded == []                    # лимит занят людьми — ничего не начали
+            used[0] = 10
+        if len(naps) == 7:
+            raise asyncio.CancelledError
+    monkeypatch.setattr(warm.net, "gg_usage", usage)
+    monkeypatch.setattr(warm.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(warm.ready_loop(Orch()))
+    assert loaded == ["Lol Pops", "Snow Globes"]
+    assert warm.tuning.READY_EVERY < 6 * 3600 and warm.tuning.MIRROR_FULL_EVERY < 24 * 3600     # успеваем до STALE_TTL и mirror.TTL

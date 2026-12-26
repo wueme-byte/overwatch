@@ -33,6 +33,7 @@ WARM_EVERY = tuning.WARM_EVERY
 HQ_SEEN_KEY = "hq:seen"           # = hq.SEEN_KEY (не импортируем hq, чтобы не тянуть Telegram)
 HQ_OLD_KEY = "hq:collections"     # прежний общий set (до 13.12.2026) — переносится один раз
 HQ_KEEP = 7 * 86400               # Portfolio не открывали неделю — коллекцию не греем
+READY_RETRY = 15 * 60              # с — коллекция не загрузилась: раньше не повторяем
 MAX_HQ = 15                       # потолок: лимит GetGems общий с поиском (штаб открыт всем —
                                   # коллекций много; остальные оцениваются по запасной копии)
 
@@ -76,6 +77,34 @@ async def _autobuy_collections(redis) -> list[str]:
     except Exception as e:
         log.warning(f"autobuy collections: {type(e).__name__}: {e!r}")
         return []
+
+
+def next_cold(names: list[str], ages: dict[str, float | None], tried: dict[str, float], now: float) -> str | None:
+    """Кого догрузить: сначала тех, у кого копии нет совсем, потом самую старую. Недавно пробовали — подождёт."""
+    due = [n for n in names if (ages[n] is None or ages[n] > tuning.READY_EVERY) and now - tried.get(n, 0) > READY_RETRY]
+    return max(due, key=lambda n: float("inf") if ages[n] is None else ages[n], default=None)
+
+
+async def ready_loop(orchestrator) -> None:
+    """Все коллекции всегда наготове (27.12.2026): у 71 из 125 копии не было, и первый открывший ждал 20–30 с, а в
+    толпе минуты. По одной и только когда лимит GetGems свободен. Дальше копию держит зеркало — без запросов к GetGems."""
+    net.gg_background.set(True)
+    await asyncio.sleep(90)
+    r, tried = orchestrator.redis, {}
+    while True:
+        name = None
+        try:
+            names = [c["name"] for c in json.loads(await r.get("nft:collections") or "[]")]
+            ages = {n: await orchestrator.copy_age(n) for n in names}
+            name = next_cold(names, ages, tried, time.time())
+            if name and sum((await net.gg_usage(r)).values()) > tuning.READY_BELOW:
+                name = None                       # лимит сейчас нужнее людям
+            if name:
+                tried[name] = time.time()
+                await orchestrator.ensure_fresh(name, tuning.READY_EVERY)
+        except Exception as e:
+            log.warning(f"наготове {name}: {type(e).__name__}: {e!r}")
+        await asyncio.sleep(3 if name else 20)
 
 
 async def warm_loop(orchestrator):

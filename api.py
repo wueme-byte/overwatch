@@ -49,7 +49,7 @@ from events import events_loop
 from fetchers import portals
 from ptfeed import feed_loop as portals_feed_loop
 from updates import updates_loop
-from warm import warm_loop
+from warm import ready_loop, warm_loop
 from watcher import watch_loop
 
 setup_logging()
@@ -97,6 +97,7 @@ async def lifespan(app: FastAPI):
     floor_task = asyncio.create_task(floor_loop(redis, catalog.collections_list))
     # коллекции из NEW держим загруженными, чтобы открывались сразу
     warm_task = asyncio.create_task(warm_loop(orchestrator))
+    ready_task = asyncio.create_task(ready_loop(orchestrator))
     # картинки моделей всех коллекций — заранее, по одной (sprites.py)
     sprites_task = asyncio.create_task(sprites.sprites_loop(redis, catalog.collections_list))
     # слежки «Следить»: проверяет коллекции, бот пишет в чат (watcher.py). С WATCHER_SEPARATE —
@@ -132,6 +133,7 @@ async def lifespan(app: FastAPI):
     supply_task.cancel()
     floor_task.cancel()
     warm_task.cancel()
+    ready_task.cancel()
     sprites_task.cancel()
     if watch_task:
         watch_task.cancel()
