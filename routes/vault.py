@@ -89,6 +89,15 @@ class StrikeState(Auth):
     active: bool
 
 
+class StrikeId(Auth):
+    id: int
+
+
+@router.post("/strike/delete")
+async def strike_delete(body: StrikeId):
+    return await _cashier("/strike/delete", {**_allowed(body), "id": body.id})
+
+
 @router.post("/strike/list")
 async def strike_list(body: Auth):
     return await _cashier("/strikes", _allowed(body))

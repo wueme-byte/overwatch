@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createHash } from 'node:crypto'
+import { oldPhones } from './oldPhones.js'
 
 // Чужой скрипт на странице не запустится (аудит, 26.12.2026): только наши файлы, telegram.org и встроенные
 // скрипты index.html — по их хешу. Хеш считается при сборке, вручную ничего обновлять не надо.
@@ -21,5 +22,6 @@ const csp = () => ({
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), csp()],
+  css: { postcss: { plugins: [oldPhones()] } },
   base: mode === 'production' ? '/' : '/overwatch/',
 }))

@@ -77,6 +77,8 @@ class Ledger:
             self.db.execute("ALTER TABLE strikes ADD COLUMN confirm INTEGER NOT NULL DEFAULT 0")
         if "skip_chain" not in cols:                    # галочка «без подарков из блокчейна» (26.12)
             self.db.execute("ALTER TABLE strikes ADD COLUMN skip_chain INTEGER NOT NULL DEFAULT 0")
+        if "gone" not in cols:                          # удалённая человеком (26.12): строка остаётся — на неё ссылаются покупки
+            self.db.execute("ALTER TABLE strikes ADD COLUMN gone INTEGER NOT NULL DEFAULT 0")
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS strikes_rid ON strikes(uid, rid)")   # без номера (NULL) — не мешает
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(accounts)")}
         if "hold_until" not in cols:                    # пауза вывода после смены кошелька (24.12)
@@ -303,16 +305,14 @@ class Ledger:
     # ── Strike (21.12.2026): заявки на автовыкуп и деньги под покупку ──
     def strikes(self, uid: int | None = None, active_only: bool = False) -> list[dict]:
         q, a = "SELECT * FROM strikes", []
-        cond = []
+        cond = ["gone=0"]
         if uid is not None:
             cond.append("uid=?")
             a.append(uid)
         if active_only:
             cond.append("active=1 AND confirm=0 AND bought<qty AND (expires IS NULL OR expires>?)")
             a.append(time.time())
-        if cond:
-            q += " WHERE " + " AND ".join(cond)
-        rows = self.db.execute(q + " ORDER BY id", a).fetchall()
+        rows = self.db.execute(q + " WHERE " + " AND ".join(cond) + " ORDER BY id", a).fetchall()
         return [{**dict(r), "models": json.loads(r["models"]), "backdrops": json.loads(r["backdrops"]),
                  "markets": json.loads(r["markets"]), "active": bool(r["active"]), "confirm": bool(r["confirm"])} for r in rows]
 
@@ -355,7 +355,12 @@ class Ledger:
         return [dict(r) for r in rows]
 
     def set_strike_active(self, uid: int, strike_id: int, active: bool) -> bool:
-        cur = self.db.execute("UPDATE strikes SET active=? WHERE id=? AND uid=?", (int(active), strike_id, uid))
+        cur = self.db.execute("UPDATE strikes SET active=? WHERE id=? AND uid=? AND gone=0", (int(active), strike_id, uid))
+        return cur.rowcount > 0
+
+    def delete_strike(self, uid: int, strike_id: int) -> bool:
+        """Человек удалил заявку. Новых покупок по ней не будет; начатая доведётся до конца, подарок придёт."""
+        cur = self.db.execute("UPDATE strikes SET gone=1, active=0, confirm=0 WHERE id=? AND uid=? AND gone=0", (strike_id, uid))
         return cur.rowcount > 0
 
     def reserve_buy(self, strike_id: int, uid: int, *, price: int, fee: int, gift: str, lot_id: str, market: str) -> int:

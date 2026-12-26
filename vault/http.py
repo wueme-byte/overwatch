@@ -163,6 +163,13 @@ def build_app(c) -> web.Application:
             c.engine.reload()
         return web.json_response(c.strike_view(uid))
 
+    async def strike_delete(uid, b):
+        if not c.led.delete_strike(uid, int(b["id"])):
+            return refuse("not_found", 404)
+        if c.engine:
+            c.engine.reload()
+        return web.json_response(c.strike_view(uid))
+
     async def confirm(req):
         """Бот передаёт нажатие кнопки: кто нажал, ему сказал сам Telegram."""
         if not c.bot_secret or not hmac.compare_digest(req.headers.get("X-Bot-Secret", "").encode(), c.bot_secret.encode()):
@@ -183,6 +190,7 @@ def build_app(c) -> web.Application:
         app.router.add_post(path, run)
 
     for path, handler in (("/account", account), ("/proof", proof), ("/wallet", wallet), ("/withdraw", withdraw),
-                          ("/strikes", strikes), ("/strike/add", strike_add), ("/strike/active", strike_active)):
+                          ("/strikes", strikes), ("/strike/add", strike_add), ("/strike/active", strike_active),
+                          ("/strike/delete", strike_delete)):
         post(path, handler)
     return app

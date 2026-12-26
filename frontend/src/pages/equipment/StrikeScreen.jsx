@@ -27,7 +27,7 @@ function say({ data, form, got, count, bought }) {
   if (data.paused) return ['> one moment', 'Nothing is being bought right now']
   if (got && bought) return ['> got it', `${bought.gift} for ${gram(bought.price)}`]
   if (!count) return ['> looking around', data.strikes.length ? 'No order is working' : 'Add an order and it starts buying']
-  const order = form && data.strikes.findLast(s => s.collection === form && isWorking(s, data.at))
+  const order = form && [...data.strikes].reverse().find(s => s.collection === form && isWorking(s, data.at))      // findLast нет до iOS 15.4
   return order ? ['> looking for', `${form}, ${priceOf(order)}`] : ['> watching the market', 'New listings, every second']
 }
 

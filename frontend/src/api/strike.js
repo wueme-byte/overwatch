@@ -20,4 +20,5 @@ async function post(path, extra = {}) {
 
 export const strikeList = () => post('/strike/list')
 export const strikeAdd = s => post('/strike/add', s)
+export const strikeDelete = id => post('/strike/delete', { id })
 export const strikeActive = (id, active) => post('/strike/active', { id, active })

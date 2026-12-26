@@ -20,7 +20,7 @@ from vault.cashier import Cashier, WITHDRAW_FEE
 from vault.chain import friendly
 from vault.http import build_app
 from models.money import NANO
-from vault.ledger import Ledger
+from vault.ledger import Ledger, NotEnough
 
 BOT = "1:T"
 H = {"X-Vault-Secret": "s3"}
@@ -410,3 +410,26 @@ def test_proof_of_real_wallets():
         w, _pub, _priv, _words = kind.create(client)
         state = base64.b64encode(w.state_init.serialize().to_boc()).decode()
         assert walletproof._key_in_state(w.address, state, bytes(w.public_key.as_bytes)), kind.__name__
+
+
+@sync
+@with_cashier
+async def test_deleted_order_never_buys(led, c, call):
+    class Eng:
+        def reload(self): ...
+    c.engine, c.markets = Eng(), {"portals": type("M", (), {"delivery_fee": 5})()}
+    s = {"collection": "Hoarse Horses", "qty": 2}
+    put(led, 1, 100)
+    a = (await call("/strike/add", **s, max_price=NANO, rid="a"))[1]["id"]
+    buy = {"price": NANO, "fee": 5, "gift": "G #1", "lot_id": "L", "market": "portals"}
+    e = led.reserve_buy(a, 1, **buy)                                             # покупка уже началась
+    assert (await call("/strike/delete", 2, id=a))[0] == 404                     # чужую не удалить
+    assert (await call("/strike/delete", id=a))[1]["strikes"] == []
+    with pytest.raises(NotEnough):
+        led.reserve_buy(a, 1, **{**buy, "lot_id": "M"})
+    led.settle_buy(e, True)                                                      # начатая дошла до конца: деньги учтены
+    assert led.balance(1) == 99 * NANO - 5 and len(led.open_buys()) == 1
+    assert (await call("/strike/active", id=a, active=True))[0] == 404 and (await call("/strike/delete", id=a))[0] == 404
+    b = (await call("/strike/add", **s, max_price=40 * NANO, rid="b"))[1]["id"]  # крупная, ждёт кнопку
+    await call("/strike/delete", id=b)
+    assert (await call.tap("s", b))[1] == {"ok": False} and led.strikes(1, active_only=True) == []

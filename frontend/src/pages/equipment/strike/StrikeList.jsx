@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { strikeActive } from '../../../api/strike'
+import { strikeActive, strikeDelete } from '../../../api/strike'
 import { gram } from '../../../api/vault'
+import ConfirmDelete from '../ConfirmDelete'
 import { MiniGift } from './eye/LiveEye'
 import { isDone, isEnded, isWorking } from './orders'
 
@@ -19,15 +20,27 @@ function statusOf({ done, ended, armed }, s, now) {
   return s.expires ? `WORKING · ${left(s.expires, now)}` : 'WORKING'
 }
 
+const TOOL = { short: 'bot buy', name: 'Bot Buy', color: '#a78bfa' }
+const ASK = {
+  open: { title: 'Delete this order?', keep: 'Keep it', note: 'The bot stops buying for it. Your GRAM stays in your Vault.' },
+  over: { title: 'Delete this order?', keep: 'Keep it', note: 'It leaves your list. The gifts it bought stay yours.' },
+}
+
 // Заявки человека: WORKING / PAUSED, куплено x/y и последние выстрелы HIT/MISS
 export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
   const [busy, setBusy] = useState(0)
-  const [failed, setFailed] = useState(0)       // у какой заявки не переключилось
+  const [failed, setFailed] = useState(null)    // у какой заявки что не вышло: { id, what: 'toggle' | 'delete' }
+  const [asking, setAsking] = useState(null)    // какую заявку удаляем — ждём «да»
   const now = data.at                           // «сейчас» — когда пришёл ответ (чистая отрисовка)
   const toggle = async s => {
-    setBusy(s.id); setFailed(0)
+    setBusy(s.id); setFailed(null)
     // не вышло — говорим прямо: человек уверен, что поставил на паузу, а бот продолжил бы покупать
-    try { await strikeActive(s.id, !s.active); await reload() } catch { setFailed(s.id) }
+    try { await strikeActive(s.id, !s.active); await reload() } catch { setFailed({ id: s.id, what: 'toggle' }) }
+    setBusy(0)
+  }
+  const remove = async s => {
+    setAsking(null); setBusy(s.id); setFailed(null)
+    try { await strikeDelete(s.id); await reload() } catch { setFailed({ id: s.id, what: 'delete' }) }
     setBusy(0)
   }
   if (!data.strikes.length) {
@@ -66,15 +79,20 @@ export default function StrikeList({ data, form, got, reload, onNew, onShow }) {
               {!done && !ended && (
                 <button className="stk-link" disabled={busy === s.id} onClick={e => { e.stopPropagation(); toggle(s) }}>{s.active ? 'PAUSE' : 'RESUME'}</button>
               )}
+              <button className="stk-link del" disabled={busy === s.id} onClick={e => { e.stopPropagation(); setAsking(s) }}>DELETE</button>
             </div>
-            {failed === s.id && (
+            {failed?.id === s.id && (
               <p className="stk-note warn" role="alert">
-                {s.active ? 'Not paused, it can still buy. Tap PAUSE again.' : 'Not resumed. Tap RESUME again.'}
+                {failed.what === 'delete' ? 'Not deleted. Tap DELETE again.' : s.active ? 'Not paused, it can still buy. Tap PAUSE again.' : 'Not resumed. Tap RESUME again.'}
               </p>
             )}
           </div>
         )
       })}
+      {asking && (
+        <ConfirmDelete tool={TOOL} icon={<MiniGift collection={asking.collection} />} collection={asking.collection} text={isDone(asking) || isEnded(asking, now) ? ASK.over : ASK.open}
+          onCancel={() => setAsking(null)} onConfirm={() => remove(asking)} />
+      )}
       {data.shots?.length > 0 && (
         <div className="stk-shots">
           <span className="stk-label">LAST TRIES</span>
