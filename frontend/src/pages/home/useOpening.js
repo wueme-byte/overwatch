@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 /* Карточка главной «запускается» перед тем, как открыть экран (26.12.2026, Equipment): пока идёт короткая анимация,
    догружаются данные. Ждём не дольше MAX_MS — дальше экран догрузит сам. */
-const MIN_MS = 650, MAX_MS = 1800
+const MIN_MS = 810, MAX_MS = 1800          // 810 — три мигания курсора (EquipmentVisual.css, .term-cur)
 const wait = ms => new Promise(done => setTimeout(done, ms))
 
 export default function useOpening(active, go) {

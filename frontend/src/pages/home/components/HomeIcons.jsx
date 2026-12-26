@@ -19,6 +19,7 @@ export const ThemeIcon = () => (
 
 export const TerminalIcon = () => (
   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 7l5 5-5 5M12 18h8"/>
+    <path d="M4 7l5 5-5 5"/><path className="term-line" d="M12 18h8"/>
+    <path className="term-cur" d="M16.5 4.5v15" strokeWidth="5.5" strokeLinecap="butt"/>      {/* толстый курсор — пока карточка открывается */}
   </svg>
 )

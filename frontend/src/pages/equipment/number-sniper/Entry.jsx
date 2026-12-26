@@ -9,7 +9,7 @@ import { isAppActive } from '../../../lib/appActive'
    Нажали — стрелка продавилась, на экранчике 777, открывается экран. Стили — в equipment.css (.eq-ns):
    screen.css приходит только вместе с самим экраном. */
 const OPEN_MS = 340
-const SHOW = [555, 'xd', 777, 420, 67, '(:'], NEXT_MS = 2600
+const SHOW = [555, '( ^.^ )', 777, 420, 67, '(:'], NEXT_MS = 2600
 const ARROW = 'M5 1H28Q31 1 33 3L41 13Q43 15 41 17L33 27Q31 29 28 29H5Q1 29 1 25V5Q1 1 5 1Z'
 
 export default function NumberSniperEntry({ data, onOpen }) {

@@ -51,8 +51,8 @@ export default function HomeCard({ card, position, dragOffset, isTouching, openi
       {/* контент */}
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '0 22px 22px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-          <div style={{
-            width: 34, height: 34, borderRadius: 10,
+          <div className="home-ic" style={{
+            position: 'relative', width: 34, height: 34, borderRadius: 10,
             background: 'rgba(255,255,255,0.06)',
             border: `1px solid ${card.border}`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',

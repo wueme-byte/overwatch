@@ -35,7 +35,7 @@ const cards = [
     border: 'rgba(255,181,71,0.25)',
     glow: 'rgba(200,120,20,0.35)',
     visual: <EquipmentVisual />,
-    prepare: preloadEquipment,      // запуск стойки, пока грузятся данные (useOpening.js)
+    prepare: preloadEquipment,      // курсор в >_ мигает, пока грузятся данные (useOpening.js)
   },
   {
     id: 'themes', title: 'Themes', path: '/themes',
