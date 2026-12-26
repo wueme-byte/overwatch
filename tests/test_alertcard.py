@@ -32,6 +32,8 @@ def test_every_tool_renders_with_and_without_picture():
     for tool in alertcard.TOOLS:
         _img(alertcard.render_lot(alertcard.Card(tool, "−19.0%", "от флора модели 29.5 TON", [_lot(gift)])))
     _img(alertcard.render_lot(alertcard.Card("sniper", "NEW", "", [_lot(None)])))      # картинки нет
+    _img(alertcard.render_lot(alertcard.Card("rares", "−20.0%", "редкость 1.5% · от флора модели 150 GRAM", [_lot(gift)],
+                                             more="средняя цена продаж 95 GRAM · за неделю: 1")))
 
 
 def test_long_words_do_not_break_the_card():

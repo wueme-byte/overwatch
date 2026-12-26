@@ -14,10 +14,10 @@ import alertcard
 import net
 import quiet
 import sales
+import usual
 import watches
 from config.settings import settings
 from models import NFTListing
-from resale import Resale
 from watch_match import LotIndex
 from alert_compose import CardSpec, _buttons, _caption, _card_spec, lot_ref
 from config import tuning   # «ручки» — в одном месте (п.10), переопределяются через .env
@@ -138,8 +138,14 @@ async def remember_lot(lot: NFTListing, collection: str) -> None:
         log.warning(f"лот для кнопок {lot.name}: {type(e).__name__}")
 
 
+async def recent_sales(collection: str, model: str, backdrop: str | None) -> list[tuple]:
+    """(цена, время) трёх последних продаж таких же: у чёрного фона — чёрных, у остальных — нечёрных."""
+    found = await asyncio.to_thread(sales.last, collection, model, None, 0, usual.LAST)
+    return [(s.price, s.ts) for s in usual.alike(found, backdrop)[:3]]
+
+
 async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
-                checked: bool = False, also: list[str] | None = None, worth: dict[str, Resale] | None = None) -> bool:
+                checked: bool = False, also: list[str] | None = None, worth: dict[str, usual.Usual] | None = None) -> bool:
     """Одно сообщение о лотах слежки: карточка (стиль B) с подписью. False — писать некуда
     (человек заблокировал бота)."""
     single = lots[0] if len(lots) == 1 else None
@@ -149,10 +155,10 @@ async def _send(w: dict, lots: list[NFTListing], idx: LotIndex | None = None,
     sold = []
     if single and single.model:
         with suppress(Exception):
-            sold = [(s.price, s.ts) for s in await asyncio.to_thread(sales.last, w["collection"], single.model, limit=3)]
+            sold = await recent_sales(w["collection"], single.model, single.attributes.get("Backdrop"))
     caption = _caption(w, lots, idx, checked, also, sold, worth)
     try:
-        spec = _card_spec(w, lots, idx)
+        spec = _card_spec(w, lots, idx, worth)
     except Exception as e:
         log.warning(f"карточка слежки {w.get('id')}: {type(e).__name__}: {e!r}")
         spec = None

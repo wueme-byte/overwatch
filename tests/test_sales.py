@@ -1,18 +1,18 @@
-"""История продаж (sales.py), её источники и «сколько заработаешь» (resale.py), 25.12.2026."""
+"""История продаж (sales.py), её источники и средняя цена продаж (usual.py), 25.12.2026."""
 import asyncio
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from decimal import Decimal as D
 
 import pytest
 
-import resale
 import sales
+import usual
 import sales_gg
 import sales_past
 from fetchers import portals
 from models import Sale
-from watch_match import LotIndex
 
 COL, NOW = "Loot Bags", 1_798_000_000
 
@@ -199,52 +199,63 @@ def test_missing_traits_are_filled_by_the_same_sale():
     assert sales.last(COL) == [full]
 
 
-# ── сколько заработаешь ──
+# ── средняя цена продаж ──
 
-def test_fair_price_low_quarter_or_next_lot():
+def test_average_is_the_middle_of_different_gifts():
     sold = [sale(i, p) for i, p in enumerate([100, 110, 120, 130, 900], 1)]
-    assert resale.fair_price(sold, None, NOW) == 110              # завышенная 900 цену не поднимает
-    assert resale.fair_price(sold, D(105), NOW) == 105            # дороже следующего лота не продать
-    assert resale.fair_price(sold[:4], D(105), NOW) is None       # продаж мало — не обещаем
+    assert usual.usual(sold, [], NOW).price == 120                # завышенная 900 цену не поднимает
+    ring = [sale(7, 900, 60 * i) for i in range(1, 10)]           # один подарок гоняют туда-сюда
+    u = usual.usual(ring, [], NOW)
+    assert u.price is None and u.week == 1                        # продажа по сути одна — цену не называем
+    assert usual.usual([sale(i, 5, 40 * sales.DAY) for i in range(1, 6)], [], NOW) == usual.Usual(None)
 
 
-def test_one_gift_sold_many_times_counts_once():
-    ring = [sale(7, 900, 60 * i) for i in range(1, 10)]
-    assert resale.fair_price(ring, None, NOW) is None
+def test_old_sales_follow_the_market():
+    """Рынок коллекции вырос с 10 до 15 — продажи десятидневной давности весят в полтора раза больше."""
+    points = [(int(NOW - 11 * sales.DAY + i), D(10)) for i in range(20)] + [(int(NOW - 3600 + i), D(15)) for i in range(20)]
+    sold = [sale(i, 100, 10 * sales.DAY) for i in range(1, 4)]
+    assert usual.usual(sold, points, NOW).price == 150
+    crash = [(ts, p if p == 10 else D(1)) for ts, p in points]
+    assert usual.usual(sold, crash, NOW).price == 50              # поправка — не больше чем вдвое
 
 
-def test_month_is_used_when_week_is_poor():
-    sold = [sale(i, 100, 10 * sales.DAY) for i in range(1, 6)]
-    assert resale.fair_price(sold, None, NOW) == 100
+def test_only_clearly_bad_is_bad():
+    u = usual.Usual(D(100), 3)
+    assert not usual.bad(D(80), u) and not usual.bad(D(119), u) and usual.bad(D(125), u)
+    assert not usual.bad(D(500), usual.Usual(None)) and not usual.bad(D(500), None)      # не знаем — не плохой
 
 
-def test_profit_is_after_fee():
-    r = resale.resale(D(88), [sale(i, 109) for i in range(1, 6)], D(120), NOW)
-    assert r.price == 109 and r.profit == D("18.82")
+def test_black_is_compared_with_black():
+    black, plain = replace(sale(1, 400), backdrop="Black"), replace(sale(2, 100), backdrop="Persimmon")
+    assert usual.alike([black, plain], "Black") == [black] and usual.alike([black, plain], "Mint Green") == [plain]
+    assert usual.alike([black, plain], None) == [plain]
 
 
-def test_assess_uses_other_lots_and_skips_unknown(make_listing):
+def test_assess_reads_history(make_listing):
     now = time.time()
     sales.add([sale(i, 100, now=now) for i in range(1, 6)])
-    lots = [make_listing(nft_address=a, model=m, price_ton=D(p)) for a, m, p in
-            (("a", "Aero", 80), ("b", "Aero", 90), ("c", "Rare one", 5))]
-    out = asyncio.run(resale.assess(COL, lots[:1] + lots[2:], LotIndex(lots)))
-    assert out == {"a": resale.Resale(D(90), D("8.20"))}
+    lots = [make_listing(nft_address=a, model=m, price_ton=D(p), attributes={"Backdrop": sale(1, 1).backdrop}) for a, m, p in
+            (("a", "Aero", 80), ("c", "Rare one", 5))]
+    out = asyncio.run(usual.assess(COL, lots))
+    assert out["a"].price == 100 and out["a"].week == 5 and out["c"].price is None
 
 
-def test_caption_shows_profit_and_recent_sales(make_listing):
-    from alert_compose import _buttons, _caption
+def test_message_shows_average_and_recent_sales(make_listing):
+    from alert_compose import _buttons, _caption, _card_spec
     lot = make_listing(model="Pink Crush", name="Myth Mask #1")
     w = {"id": 1, "collection": "Myth Masks", "tool": "model", "lang": "ru", "mode": "tool", "price": None,
          "models": [], "backdrops": [], "markets": [], "params": {}}
     sold = [(D("14.2"), time.time() - 3 * 3600), (D("13.9"), time.time() - 86400)]
-    text = _caption(w, [lot], sold=sold, worth={"a1": resale.Resale(D(6), D("1.8234"))})
-    assert "≈ +1.8 GRAM, если перепродать" in text
+    worth = {lot.nft_address: usual.Usual(D("14.06"), 3)}
+    text = _caption(w, [lot], sold=sold, worth=worth)
+    assert "📊 Средняя цена продаж 14.1 GRAM · за неделю: 3" in text and "перепродать" not in text
     assert "🧾 продажи Pink Crush: 14.2 · 13.9 GRAM · последняя 3 ч назад" in text
-    assert "💰" not in _caption(w, [lot], worth={"a1": resale.Resale(D(4), D("-1"))})
+    assert _card_spec(w, [lot], None, worth).card.more == "средняя цена продаж 14.1 GRAM · за неделю: 3"
+    few = {lot.nft_address: usual.Usual(None, 1)}                  # продаж мало — молчим об этом (владелец, 26.12)
+    assert "📊" not in _caption(w, [lot], worth=few) and _card_spec(w, [lot], None, few).card.more == ""
+    assert "📊" not in _caption(w, [lot]) and _card_spec(w, [lot], None).card.more == ""
+    assert _card_spec({**w, "lang": "fa"}, [lot], None, worth).card.more == ""             # этих букв нет в шрифте карточки
     assert "startapp=h" in _buttons(w, lot)["inline_keyboard"][-1][0]["url"]
-    other = make_listing(nft_address="b2", name="Myth Mask #2", model="Other")
-    assert "💰 +1.8" in _caption(w, [lot, other], worth={"a1": resale.Resale(D(6), D("1.8234"))})
 
 
 def test_sales_route(monkeypatch):

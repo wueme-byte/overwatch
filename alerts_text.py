@@ -9,7 +9,7 @@ LANGS = ("en", "ru", "zh", "tr", "ar", "fa")
 
 T: dict[str, dict[str, str]] = {
     "en": {
-        "resale": "≈ +{p} GRAM if you resell, after fees", "btn_sales": "📈 Sales history",
+        "avg": "average sale price {p} GRAM", "avg_week": "this week: {n}", "btn_sales": "📈 Sales history",
         "rarity_tiers": "Model rarity", "sales": "last sales of {model}: {list} GRAM · latest {ago}", "ago_m": "{n} min ago", "ago_h": "{n} h ago", "ago_d": "{n} d ago",
         "night_title": "Found overnight: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Not interested", "muted": "OK — this lot won't come again", "targeted": "TARGET locked — I'll report every move of this gift", "target_full": "You already have 5 overwatches — remove one in Equipment", "fast": "found {n} s after listing", "gone_lot": "This lot is no longer known",
@@ -31,7 +31,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: nothing matched this week",
     },
     "ru": {
-        "resale": "≈ +{p} GRAM, если перепродать, после комиссии", "btn_sales": "📈 История продаж",
+        "avg": "средняя цена продаж {p} GRAM", "avg_week": "за неделю: {n}", "btn_sales": "📈 История продаж",
         "rarity_tiers": "Редкость моделей", "sales": "продажи {model}: {list} GRAM · последняя {ago}", "ago_m": "{n} мин назад", "ago_h": "{n} ч назад", "ago_d": "{n} дн. назад",
         "night_title": "За ночь нашли: {n}",
         "btn_target": "🔴 TARGET", "btn_mute": "Не интересно", "muted": "Понял — об этом лоте больше не пишу", "targeted": "TARGET взят — сообщу о каждом движении этого подарка", "target_full": "У тебя уже 5 слежек — убери одну в Equipment", "fast": "нашли через {n} с после выставления", "gone_lot": "Этот лот уже не найти",
@@ -53,7 +53,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: за неделю ничего не подошло",
     },
     "zh": {
-        "resale": "转售约赚 +{p} GRAM（已扣手续费）", "btn_sales": "📈 成交记录",
+        "avg": "平均成交价 {p} GRAM", "avg_week": "本周：{n}", "btn_sales": "📈 成交记录",
         "rarity_tiers": "模型稀有度", "sales": "{model} 最近成交：{list} GRAM · 最近一次 {ago}", "ago_m": "{n} 分钟前", "ago_h": "{n} 小时前", "ago_d": "{n} 天前",
         "night_title": "夜间：{n} 个发现",
         "btn_target": "🔴 TARGET", "btn_mute": "不感兴趣", "muted": "好的——不再推送此拍品", "targeted": "已锁定 TARGET——将报告这件礼物的每个动向", "target_full": "你已有 5 个监控——请在 Equipment 中删除一个", "fast": "上架后 {n} 秒发现", "gone_lot": "找不到此拍品了",
@@ -74,7 +74,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}：本周没有符合条件的拍品",
     },
     "tr": {
-        "resale": "≈ yeniden satarsan +{p} GRAM, komisyon sonrası", "btn_sales": "📈 Satış geçmişi",
+        "avg": "ortalama satış fiyatı {p} GRAM", "avg_week": "bu hafta: {n}", "btn_sales": "📈 Satış geçmişi",
         "rarity_tiers": "Model nadirliği", "sales": "{model} satışları: {list} GRAM · son satış {ago}", "ago_m": "{n} dk önce", "ago_h": "{n} sa önce", "ago_d": "{n} gün önce",
         "night_title": "Gece boyunca: {n} bulgu",
         "btn_target": "🔴 TARGET", "btn_mute": "İlgilenmiyorum", "muted": "Tamam — bu lot bir daha gelmeyecek", "targeted": "TARGET kilitlendi — bu hediyenin her hareketini bildireceğim", "target_full": "Zaten 5 takibin var — Equipment’te birini kaldır", "fast": "listelendikten {n} sn sonra bulundu", "gone_lot": "Bu lot artık bulunamıyor",
@@ -96,7 +96,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: bu hafta uygun ürün yok",
     },
     "ar": {
-        "resale": "≈ ‎+{p} GRAM عند إعادة البيع بعد العمولة", "btn_sales": "📈 سجل المبيعات",
+        "avg": "متوسط سعر البيع {p} GRAM", "avg_week": "هذا الأسبوع: {n}", "btn_sales": "📈 سجل المبيعات",
         "rarity_tiers": "ندرة الطرازات", "sales": "مبيعات {model}: {list} GRAM · الأخيرة {ago}", "ago_m": "منذ {n} د", "ago_h": "منذ {n} س", "ago_d": "منذ {n} يوم",
         "night_title": "خلال الليل: {n} من الاكتشافات",
         "btn_target": "🔴 TARGET", "btn_mute": "غير مهتم", "muted": "حسنًا — لن تصلك هذه القطعة مجددًا", "targeted": "تم تثبيت TARGET — سأبلغك بكل تحرّك لهذه الهدية", "target_full": "لديك 5 مراقبات بالفعل — احذف واحدة في Equipment", "fast": "وُجدت بعد {n} ث من العرض", "gone_lot": "لم تعد هذه القطعة متاحة",
@@ -117,7 +117,7 @@ T: dict[str, dict[str, str]] = {
         "week_empty": "{name}: لا شيء مطابق هذا الأسبوع",
     },
     "fa": {
-        "resale": "≈ ‎+{p} GRAM در صورت فروش مجدد، پس از کارمزد", "btn_sales": "📈 تاریخچه فروش",
+        "avg": "میانگین قیمت فروش {p} GRAM", "avg_week": "این هفته: {n}", "btn_sales": "📈 تاریخچه فروش",
         "rarity_tiers": "کمیابی مدل‌ها", "sales": "فروش‌های {model}: {list} GRAM · آخرین {ago}", "ago_m": "{n} دقیقه پیش", "ago_h": "{n} ساعت پیش", "ago_d": "{n} روز پیش",
         "night_title": "در طول شب: {n} یافته",
         "btn_target": "🔴 TARGET", "btn_mute": "علاقه ندارم", "muted": "باشه — این لات دیگر ارسال نمی‌شود", "targeted": "TARGET قفل شد — هر حرکت این هدیه را گزارش می‌کنم", "target_full": "شما ۵ پایش دارید — یکی را در Equipment حذف کنید", "fast": "{n} ثانیه پس از عرضه پیدا شد", "gone_lot": "این لات دیگر پیدا نمی‌شود",

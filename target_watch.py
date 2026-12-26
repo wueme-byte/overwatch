@@ -14,6 +14,7 @@ import asyncio
 import html
 import json
 import logging
+from contextlib import suppress
 from dataclasses import replace
 from decimal import Decimal
 
@@ -24,7 +25,7 @@ import markets
 import sources
 import watch_lots
 import watches
-from alert_compose import _buttons, _card_lot, _num, _pct, rarity_bits
+from alert_compose import _buttons, _card_lot, _num, _pct, rarity_bits, sold_line
 from alert_send import MAX_PER_USER_HOUR, MAX_PER_WATCH_HOUR
 from alerts_text import t
 from common import redis
@@ -78,7 +79,8 @@ async def _why_gone(name: str, addr: str | None) -> tuple[str, Decimal | None] |
     return None
 
 
-def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | None = None) -> tuple[str, str, str]:
+def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | None = None,
+          sold: list | None = None) -> tuple[str, str, str]:
     """(подпись, главная цифра карточки, пояснение на карточке) на языке человека.
     15.12: как у всех инструментов — модель с эмодзи и редкостью, фон."""
     lang = w.get("lang")
@@ -102,8 +104,9 @@ def _text(w: dict, gift: str, ev: Event, lot: NFTListing | None, rarity: dict | 
     if model:
         who = (f"\n\n{alertcard.model_emoji(w['collection'], model)}<b>{html.escape(model)}</b>"
                + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else ""))
+    past = sold_line(lang, model, sold)                    # 26.12: и у цели видно, за сколько такие продают
     where = f"\n\n💎 <b>{_num(lot.price_ton)} {args['cur']}</b> · {lot.marketplace.value}" if lot else ""
-    return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>", big, what
+    return f"{head}{who}{where}\n<blockquote>{mark} {html.escape(line)}</blockquote>" + (f"\n{past}" if past else ""), big, what
 
 
 def _market(value: str | None) -> Marketplace:
@@ -122,7 +125,13 @@ async def _send(w: dict, gift: str, ev: Event, lot: NFTListing | None, last: See
         rarity = await redis.hgetall(f"nft:rarity:{w['collection']}")
     except Exception:
         rarity = {}
-    caption, big, what = _text(w, gift, ev, lot, rarity)
+    model = (lot.model if lot else None) or (w.get("models") or [None])[0]
+    backdrop = (lot.attributes.get("Backdrop") if lot else None) or (w.get("backdrops") or [None])[0]
+    sold = []
+    if model:
+        with suppress(Exception):
+            sold = await alert_send.recent_sales(w["collection"], model, backdrop)
+    caption, big, what = _text(w, gift, ev, lot, rarity, sold)
     if lot:
         await alert_send.remember_lot(lot, w["collection"])     # «Открыть в Overwatch» — на этот лот
     payload = {"chat_id": w["user_id"], "parse_mode": "HTML", "reply_markup": _buttons(w, lot), "caption": caption}

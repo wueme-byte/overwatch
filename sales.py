@@ -121,6 +121,14 @@ def describe(collection: str, number: int, model: str | None, backdrop: str | No
                      _name_id(con, collection), number))
 
 
+def points(collection: str, since: float) -> list[tuple[int, Decimal]]:
+    """(время, цена) всех продаж коллекции, старые первыми — по ним видно, как двигался рынок (usual.level)."""
+    with closing(_connect()) as con:
+        rows = con.execute("SELECT s.ts, s.price_mton FROM sales s JOIN names c ON c.id = s.collection "
+                           "WHERE c.name = ? AND s.ts >= ? ORDER BY s.ts", (collection, int(since))).fetchall()
+    return [(ts, Decimal(price) / 1000) for ts, price in rows]
+
+
 def last(collection: str, model: str | None = None, backdrop: str | None = None,
          since: float = 0, limit: int = 100) -> list[Sale]:
     """Последние продажи, новые первыми: модели, фона или модели на этом фоне."""

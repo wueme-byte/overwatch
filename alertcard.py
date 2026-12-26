@@ -119,6 +119,7 @@ class Card:
     big: str                  # главная цифра: «−4.1%», «#777»
     what: str = ""            # пояснение к ней (пусто — языка нет в шрифте)
     lots: list[Lot] = field(default_factory=list)
+    more: str = ""            # вторая строка плашки: «средняя цена продаж 48 GRAM · за неделю: 3»
     total: int = 0            # сводка: сколько лотов всего (на карточке — до 4)
     title: str = ""           # сводка: заголовок («Сейчас в продаже · 59»); пусто — «×59»
 
@@ -304,14 +305,23 @@ def _price_row(img, d, price: str, market: str, y: int):
     _spaced(d, (S - M - _spaced_len(d, mk, fm, 6), y + fp.size - 52), mk, fm, (255, 255, 255, 160), 6)
 
 
+MORE_H = 68                   # высота второй строки плашки, px
+
+
 def _badge(d, card: Card, color):
     """Плашка снизу: главная цифра цветом инструмента и пояснение."""
     fb, fw = chakra(58), manrope(38, 650)
     bw = d.textlength(card.big, font=fb)
     lines = _wrap(d, card.what, fw, S - 2 * M - bw - 80, max_lines=2) if card.what else []
-    bh = max(96, 40 + 46 * len(lines))
-    by = S - M - bh
+    bh = max(96, (20 if card.more else 40) + 46 * len(lines))      # со второй строкой — плотнее, чтобы не задеть цену
+    by = S - M - bh - (MORE_H if card.more else 0)
     d.rectangle((M, by, S - M, S - M), fill=(*color, 30), outline=(*color, 130), width=3)
+    if card.more:                                    # 26.12: под причиной — за сколько такие продают на самом деле
+        width = S - 2 * M - 60
+        fm = _fit(d, card.more, (36, 32, 28), width, font=lambda size: manrope(size, 750))
+        d.line((M + 30, by + bh, S - M - 30, by + bh), fill=(255, 255, 255, 45), width=2)
+        d.text((M + 30, by + bh + (MORE_H - fm.size * 1.3) / 2), _wrap(d, card.more, fm, width, max_lines=1)[0], font=fm,
+               fill=(255, 255, 255))
     d.text((M + 30, by + bh / 2 - 34), card.big, font=fb, fill=color)
     ty = by + bh / 2 - 23 * len(lines)
     for line in lines:
@@ -351,7 +361,7 @@ def render_lot(card: Card) -> bytes:
     gx, gy, gs = S - M - 500, 176, 500
     _gift(img, d, lot.image, gx, gy, gs, color)
     _left_column(d, lot, lot.number, M, gx - M - 30)
-    _price_row(img, d, lot.price, lot.market, 720)
+    _price_row(img, d, lot.price, lot.market, 664 if card.more else 720)
     _badge(d, card, color)
     return _out(img)
 

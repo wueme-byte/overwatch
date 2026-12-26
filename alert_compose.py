@@ -14,8 +14,8 @@ import alertcard
 from giftnames import tme_slug
 from alerts_text import t
 from models import NFTListing
-from resale import Resale
 from watch_match import LotIndex, context, number_of
+from usual import Usual
 import clicks
 from config import tuning
 from config.settings import settings
@@ -161,7 +161,7 @@ def _rarest_models(idx: LotIndex, limit: int = 3) -> str:
 
 
 def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, checked: bool = False,
-             also: list[str] | None = None, sold: list | None = None, worth: dict[str, Resale] | None = None) -> str:
+             also: list[str] | None = None, sold: list | None = None, worth: dict[str, Usual] | None = None) -> str:
     """Подпись под карточкой — блоками, чтобы читалось с одного взгляда (13.12.2026, просьба владельца):
     шапка (инструмент · коллекция) / модель и лот / крупно цена / в рамке — почему пришло / пометки.
     Сводка: шапка и заголовок / пояснение / в рамке — лоты, по строке на каждый."""
@@ -183,15 +183,15 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
                   model + (f" · {mine}" if mine else "") + (f" · {html.escape(bg)}" if bg else "")
                   + (f"\n{html.escape(lot.name)}" if lot.model else ""),
                   f"💎 <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"]
-        if gain := _gain(lot, worth):
-            blocks[-1] += f"\n💰 <b>{t(lang, 'resale', p=gain)}</b>"
+        if avg := _average(lang, (worth or {}).get(lot.nft_address)):
+            blocks[-1] += f"\n📊 {avg[0].upper()}{avg[1:]}"
         if reasons:
             blocks.append("<blockquote>" + "\n".join(reasons) + "</blockquote>")
         if tiers and w.get("tool") == "rares":
             # все категории редкости — только у Rares (он и ищет редкое); у остальных хватает «· 2%» у модели
             blocks.append(f"{t(lang, 'rarity_tiers')}:\n{tiers}")
-        if sold and lot.model:          # шаг 11: за сколько модель недавно продавалась и как давно последняя
-            blocks.append(f"🧾 {t(lang, 'sales', model=html.escape(lot.model), list=' · '.join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))}")
+        if line := sold_line(lang, lot.model, sold):      # шаг 11: за сколько модель недавно продавалась и как давно последняя
+            blocks.append(line)
         # 15.12 владелец: «⚡ нашли через N с после выставления» и «✓ цена проверена только что» — убраны
         if also:            # лот нашли и другие слежки человека (шаг 4): одно сообщение вместо нескольких
             names = " · ".join(f"{alertcard.tool_of(x)[2]} {alertcard.tool_of(x)[0]}" for x in also)
@@ -208,18 +208,25 @@ def _caption(w: dict, lots: list[NFTListing], idx: LotIndex | None = None, check
         n = number_of(lot)
         what = html.escape(lot.model or lot.name) + (f" {html.escape(str(r))}" if r else "") + (f" · #{n}" if n else "")
         rows.append(f"{alertcard.model_emoji(w['collection'], lot.model)}{what}"
-                    f" — <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}"
-                    + (f" · 💰 +{gain}" if (gain := _gain(lot, worth)) else ""))
+                    f" — <b>{_num(lot.price_ton)} {CUR}</b> · {lot.marketplace.value}")
     blocks.append("<blockquote>" + "\n".join(rows) + "</blockquote>"
                   + (f"\n{t(lang, 'more', n=len(lots) - 5)}" if len(lots) > 5 else ""))
     return "\n\n".join(blocks)
 
 
-def _gain(lot: NFTListing, worth: dict[str, Resale] | None) -> str:
-    """Сколько заработаешь на перепродаже (resale.py): «18.8». Не знаем или выгоды нет — пусто."""
-    r = (worth or {}).get(lot.nft_address)
-    p = r.profit.quantize(Decimal("0.1" if r.profit >= 1 else "0.01")) if r else 0
-    return _num(p) if p > 0 else ""
+def sold_line(lang: str | None, model: str | None, sold: list | None) -> str:
+    """«🧾 продажи Hellspawn: 50 · 71.5 · 50 GRAM · последняя 4 ч назад»; продаж не знаем — пусто."""
+    if not (sold and model):
+        return ""
+    return "🧾 " + t(lang, "sales", model=html.escape(model), list=" · ".join(_num(p) for p, _ in sold), ago=_ago(lang, sold[0][1]))
+
+
+def _average(lang: str | None, u: Usual | None) -> str:
+    """«средняя цена продаж 48 GRAM · за неделю: 3» (usual.py); продаж мало или не узнали — ничего не пишем."""
+    if u is None or u.price is None:
+        return ""
+    p = _num(u.price.quantize(Decimal("1" if u.price >= 100 else "0.1")))      # оценка — без лишних знаков
+    return t(lang, "avg", p=p) + (" · " + t(lang, "avg_week", n=u.week) if u.week else "")
 
 
 def _ago(lang: str | None, ts: float) -> str:
@@ -293,14 +300,15 @@ class CardSpec:
     urls: list
 
 
-def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None) -> CardSpec:
+def _card_spec(w: dict, lots: list[NFTListing], idx: LotIndex | None, worth: dict[str, Usual] | None = None) -> CardSpec:
     """Что будет на карточке — без рисования и без скачивания картинок."""
     shown = lots[:4]
     cards = [_card_lot(w, lot, None) for lot in shown]
     words = (w.get("lang") or "en") in alertcard.CARD_LANGS
     if len(lots) == 1:
         big, what = _headline(w, lots[0], context(w, lots[0], idx) if idx else {})
-        kind, card = "lot", alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards)
+        more = _average(w.get("lang"), (worth or {}).get(lots[0].nft_address)) if words else ""
+        kind, card = "lot", alertcard.Card(w.get("tool", "sniper"), big, what if words else "", cards, more=more)
     else:
         for lot, c in zip(shown, cards, strict=True):
             r = idx.rarity.get(lot.model or "") if idx else None
