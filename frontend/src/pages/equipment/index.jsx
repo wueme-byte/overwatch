@@ -157,10 +157,13 @@ export default function Equipment() {
         )}
 
         {/* 25.12 (решение владельца): Bot Buy, Number Sniper и Portfolio — кнопками в один ряд, Portfolio справа.
-            Первых двух у человека нет — Portfolio прежней строкой во всю ширину */}
-        {strike || numbers ? (
+            Первых двух у человека нет — Portfolio прежней строкой во всю ширину. Ещё грузятся — место занято заранее,
+            чтобы ряд не прыгал */}
+        {strike !== null || numbers !== null ? (
           <div className="eq-row">
+            {strike === undefined && <span className="eq-q eq-q-wait" aria-hidden="true" />}
             {strike && <StrikeEntry data={strike} open={strikeOpen} onOpen={() => setStrikeOpen(true)} />}
+            {numbers === undefined && <span className="eq-q eq-q-wait" aria-hidden="true" />}
             {numbers && <NumberSniperEntry data={numbers} onOpen={() => setNumbersOpen(true)} />}
             <button onClick={openPortfolio} className="eq-q eq-q-pf">
               <span className="eq-scan" ref={fpRef}><Fingerprint /></span>

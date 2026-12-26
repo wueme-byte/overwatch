@@ -1,4 +1,4 @@
-export default function HomeCard({ card, position, dragOffset, isTouching, onClick }) {
+export default function HomeCard({ card, position, dragOffset, isTouching, opening, onClick }) {
   const dragging = dragOffset !== 0
   const pressing = isTouching && !dragging
 
@@ -24,7 +24,7 @@ export default function HomeCard({ card, position, dragOffset, isTouching, onCli
 
   return (
     <div
-      className={`carousel-card ${position}`}
+      className={`carousel-card ${position}${opening ? ' opening' : ''}`}
       onClick={onClick}
       style={{
         background: card.bg,

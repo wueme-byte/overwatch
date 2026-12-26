@@ -1,9 +1,13 @@
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import HomeCard from './HomeCard'
+import useOpening from '../useOpening'
 
 /* Карусель карточек главной и точки под ней. Состояние и жест — useCarousel.js, size — размеры экрана. */
 export default function Carousel({ cards, size, active, setActive, dragOffset, isTouching, boxRef, touch }) {
   const navigate = useNavigate()
+  const { opening, open } = useOpening(active, navigate)
+  useEffect(() => { cards[active].prepare?.() }, [cards, active])      // карточка в центре — данные её экрана грузим заранее
   const positionOf = i => {
     if (i === active) return 'active'
     return i === (active + 1) % cards.length ? 'next' : 'prev'
@@ -29,7 +33,8 @@ export default function Carousel({ cards, size, active, setActive, dragOffset, i
             position={positionOf(i)}
             dragOffset={dragOffset}
             isTouching={isTouching}
-            onClick={() => (i === active ? navigate(card.path) : setActive(i))}
+            opening={opening === card.id}
+            onClick={() => (i === active ? open(card) : setActive(i))}
           />
         ))}
       </div>

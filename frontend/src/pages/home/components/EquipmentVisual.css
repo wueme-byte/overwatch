@@ -27,6 +27,17 @@
 .eqv-id { width: 16px; text-align: right; font: 700 6.5px 'JetBrains Mono', ui-monospace, monospace; color: rgba(255,255,255,.2); }
 .eqv-slot.on .eqv-id { color: var(--c); }
 
+/* запуск по нажатию (useOpening.js): слоты стойки загораются по очереди, по карточке проходит луч; дальше огоньки
+   мигают, пока экран не готов */
+.eqv-bar { position: relative; }
+.eqv-bar i { position: absolute; inset: 0; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c); transform: scaleX(0); transform-origin: 0 50%; }
+.eqv-scan { position: absolute; left: 0; right: 0; top: 0; height: 70px; opacity: 0; background: linear-gradient(180deg, transparent, rgba(255,181,71,.2) 92%, #ffb547 99%, transparent); }
+.opening .eqv-bar i { animation: eqvGo .22s ease-out calc(var(--i) * 42ms) forwards, eqvWait .5s ease-in-out .75s infinite alternate; }
+.opening .eqv-scan { animation: eqvScan .65s ease-in-out both; }
+@keyframes eqvGo { to { transform: scaleX(1); } }
+@keyframes eqvWait { to { opacity: .45; } }
+@keyframes eqvScan { 0% { opacity: 0; transform: translateY(-70px); } 20%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(250px); } }
+
 .carousel-card:not(.active) .eqv * { animation-play-state: paused; }
 
 @keyframes eqvType { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }

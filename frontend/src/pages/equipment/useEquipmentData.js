@@ -1,27 +1,28 @@
 import { useEffect, useState } from 'react'
-import { strikeList } from '../../api/strike'
-import { numberSniperMe } from '../../api/numberSniper'
-import { canWatch, listWatches } from '../../api/watches'
-import { isWorking } from './strike/orders'
+import { canWatch } from '../../api/watches'
+import { known, load, loadSoon, remember } from './preload'
 
-/* Что экран Equipment знает от сервера: Bot Buy (strike), Number Sniper (numbers) и слежки. */
+/* Что экран Equipment знает от сервера: Bot Buy (strike), Number Sniper (numbers) и слежки.
+   Показываем то, что успела загрузить главная (preload.js), и обновляем в фоне.
+   strike и numbers: undefined — ещё грузится, null — закрыт человеку или не ответил. */
 export default function useEquipmentData() {
-  // Strike — только тем, кому открыт Vault (сервер отвечает 403 остальным): null — не знаем/закрыт
-  const [strike, setStrike] = useState(null)
-  const loadStrike = () => strikeList().then(d => {
-    const now = Date.now()
-    setStrike({ ...d, at: now, armed: d.strikes.filter(x => isWorking(x, now)).length })
-  })
-  useEffect(() => { loadStrike().catch(() => setStrike(null)) }, [])
-  // Number Sniper (23.12): null — закрыт или Telegram не ответил, плашки нет
-  const [numbers, setNumbers] = useState(null)
-  useEffect(() => { numberSniperMe().then(setNumbers).catch(() => setNumbers(null)) }, [])
+  const [strike, setStrike] = useState(() => known('strike'))
+  const [numbers, setNumbers] = useState(() => known('numbers'))
   // слежки с сервера (12.12): и «Your overwatches», и какие инструменты горят (Model floor,
   // Black hunter, Sniper — если у человека есть включённая слежка этого инструмента)
-  const [watchItems, setWatchItems] = useState(null)
-  const [watchMax, setWatchMax] = useState(5)              // мест для слежек: 5, у владельца 10 (сервер)
-  const reloadWatches = () => listWatches().then(r => { setWatchItems(r.items); setWatchMax(r.max || 5) }).catch(() => setWatchItems(w => w || []))
-  useEffect(() => { if (canWatch()) reloadWatches() }, [])
+  const [watchItems, setWatchItems] = useState(() => known('watches')?.items ?? null)
+  const [watchMax, setWatchMax] = useState(() => known('watches')?.max || 5)      // мест для слежек: 5, у владельца 10 (сервер)
+  const showWatches = r => { setWatchItems(r?.items || []); setWatchMax(r?.max || 5) }
+  const loadStrike = () => load('strike').then(setStrike)
+  const reloadWatches = () => load('watches').then(showWatches)
+  useEffect(() => {
+    loadSoon('strike').then(setStrike)
+    loadSoon('numbers').then(setNumbers)
+    if (canWatch()) loadSoon('watches').then(showWatches)
+  }, [])
+  // правки на экране — тоже в запас: вернулись сюда, а удалённое не мелькает
+  useEffect(() => remember('numbers', numbers), [numbers])
+  useEffect(() => { if (watchItems) remember('watches', { items: watchItems, max: watchMax }) }, [watchItems, watchMax])
 
   return { strike, loadStrike, numbers, setNumbers, watchItems, setWatchItems, watchMax, reloadWatches }
 }

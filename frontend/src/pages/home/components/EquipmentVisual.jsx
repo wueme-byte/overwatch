@@ -26,6 +26,7 @@ export default function EquipmentVisual() {
     <div className="eqv" aria-hidden="true">
       <div className="eqv-glow" />
       <div className="eqv-lines" />
+      <div className="eqv-scan" />
       <div className="eqv-panes">
         <div className="eqv-pane eqv-term">
           <div className="eqv-hd">{loginOf()}://CONSOLE</div>
@@ -54,7 +55,7 @@ export default function EquipmentVisual() {
                 <div key={i} className={`eqv-slot${t ? ' on' : ''}`}
                   style={t ? { '--c': t.color, '--t': `${0.7 + i * 0.27}s` } : undefined}>
                   <i className="eqv-led" />
-                  <span className="eqv-bar" />
+                  <span className="eqv-bar"><i style={{ '--c': TOOLS[i % TOOLS.length].color, '--i': i }} /></span>
                   <span className="eqv-id">{t ? t.short : String(i + 1).padStart(2, '0')}</span>
                 </div>
               )

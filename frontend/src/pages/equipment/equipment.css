@@ -424,6 +424,8 @@
   -webkit-tap-highlight-color: transparent; transition: transform .15s;
 }
 .eq-q:active { transform: scale(.97); }
+.eq-q-wait { border-radius: 14px; background: rgba(255,255,255,.05); animation: eqWait .8s ease-in-out infinite alternate; }
+@keyframes eqWait { to { opacity: .4; } }
 .eq-q > b { font: 700 14px/1.05 'Chakra Petch', sans-serif; letter-spacing: .05em; white-space: nowrap; }
 .eq-q > small { margin-top: 3px; font: 600 11px/1.25 'Manrope Variable', Manrope, sans-serif; color: rgba(255,255,255,.72); white-space: nowrap; }
 .eq-q.live > small { color: #5dffa6; }
