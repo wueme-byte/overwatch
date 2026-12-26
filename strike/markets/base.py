@@ -5,6 +5,7 @@ Portals — portals.py, GetGems — getgems.py, MRKT (через GetGems) — mr
 доставка, касса) от площадки не зависит.
 """
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 
 @dataclass
@@ -25,6 +26,13 @@ class Delivery:
     reason: str = ""          # из WAITING — это не сбой: engine.resolve попробует ещё
     note: str = ""            # что написать человеку вместо обычного текста
     ask: str = ""             # что нужно сделать владельцу Overwatch, чтобы доставка пошла дальше
+    unsure: bool = False      # ответ потерялся: могла отправить, могла нет — перед повтором спросим Market.gone
+    track: bool = False       # площадка приняла, но ещё не отправила — итог узнаём по ref (Market.landed)
+    again_at: float = 0       # unix: раньше пробовать незачем (Telegram пока не даёт передать подарок)
+
+
+# Чем кончилась принятая отправка (Market.landed)
+ARRIVED, RETURNED, AT_MARKET, STUCK = "arrived", "returned", "at_market", "stuck"
 
 
 NO_WALLET = "no_wallet"      # подарок отдают на кошелёк, а он не подключён
@@ -32,6 +40,12 @@ NOT_HERE = "not_here"        # куплен, но ещё не пришёл на 
 NO_CHAT = "no_chat"          # человек ни разу не писал курьеру — Telegram не даст отправить
 TROUBLE = "trouble"          # Telegram не ответил, кончились Stars и т. п. — подарок цел, пробуем дальше
 WAITING = (NO_WALLET, NOT_HERE, NO_CHAT, TROUBLE)
+
+
+def locked(until: float) -> str:
+    """Человеку: Telegram пока не даёт передать подарок."""
+    day = datetime.fromtimestamp(until, UTC)
+    return f"Telegram lets this gift move from {day:%b} {day.day}. We'll send it then"
 
 
 class Market:
@@ -50,6 +64,15 @@ class Market:
     async def buy(self, lot_id: str, price: str) -> Fill: ...
     async def bought(self, lot_id: str, since: float) -> bool: ...   # покупали ли МЫ этот лот после since (unix)
     async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery: ...
+    async def first(self, tg_user_id: int) -> str:            # что человеку сделать один раз, чтобы подарки доходили; "" — ничего
+        return ""
+
+    async def gone(self, gift_id: str) -> bool:               # подарка на нашей кассе уже нет (ответ на отправку потерялся)
+        return False
+
+    async def landed(self, ref: str) -> str:                  # итог принятой отправки; "" — ещё в пути
+        return ARRIVED
+
     async def balance(self) -> int: ...                       # свободные деньги на кассе площадки
     async def funds(self) -> int: ...                         # все деньги на кассе, с замороженными (сверка)
     async def refresh_config(self) -> None: ...               # комиссии площадки — при старте и раз в час

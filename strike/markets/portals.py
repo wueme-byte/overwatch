@@ -20,14 +20,18 @@ from decimal import Decimal, InvalidOperation
 import aiohttp
 
 from fetchers.portals import slug_of
-from strike.markets.base import NO_WALLET, Delivery, Fill, Market
+from strike.markets.base import (
+    ARRIVED, AT_MARKET, NO_CHAT, NO_WALLET, NOT_HERE, RETURNED, STUCK, TROUBLE, Delivery, Fill, Market, locked,
+)
 from models.money import NANO
 
 log = logging.getLogger("strike.portals")
 
 BASE = "https://portal-market.com/partners"
 GAP = 1.05               # с — между вызовами (кроме покупки)
+COURIER_LATE = 1800      # с — столько подарок идёт к курьеру; дольше — говорим владельцу и просим отправку снова
 TRIES = 3                # попыток при 429
+RELAYER = "GiftsToPortals"       # аккаунт Portals, который передаёт подарки (user_bot); обычно они называют его сами
 CLOCK_SKEW = 30          # с — на столько часы Portals могут расходиться с нашими
 
 
@@ -35,6 +39,14 @@ def _nano(v) -> int:
     try:
         return int(Decimal(str(v)) * NANO)
     except (InvalidOperation, TypeError, ValueError):
+        return 0
+
+
+def when(iso) -> float:
+    """Время от Portals → unix; нет или непонятно — 0."""
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
         return 0
 
 
@@ -47,8 +59,10 @@ class PortalsError(Exception):
 class Portals(Market):
     name = "portals"
 
-    def __init__(self, key: str):
+    def __init__(self, key: str, courier=None):
         self.key = key
+        self.courier = courier                      # strike/courier.py: передаёт подарок тому, кого не знает релеер Portals
+        self._hand: dict[str, float] = {}           # подарок → когда попросили отправить его курьеру
         self.delivery_fee = 60 * NANO // 100        # 0.6 GRAM (23.12.2026); точное — refresh_config
         self.keep = 10 * NANO                       # меньше — бесплатный ключ отключится
         self._last = 0.0                            # когда был последний вызов
@@ -136,7 +150,22 @@ class Portals(Market):
     # ── доставка в Telegram ──
     async def deliver(self, gift_id: str, tg_user_id: int, wallet: str | None = None, gift: str = "") -> Delivery:
         """Обычный подарок уходит в Telegram; выпущенный в блокчейне (NFT) Portals шлёт только на
-        TON-адрес — wallet, кошелёк человека из Vault (первая живая покупка 23.12.2026)."""
+        TON-адрес — wallet, кошелёк человека из Vault (первая живая покупка 23.12.2026).
+
+        Подарок, пришедший на Portals через их аккаунт-релеер (user_bot), дойдёт, только если человек этому
+        аккаунту знаком, — проверяем заранее, иначе Portals через 15 минут вернёт его нам (26.12.2026).
+        Незнакомому подарок передаёт курьер: Portals → курьер → человек, от него самого ничего не нужно."""
+        try:
+            item = await self._ours(gift_id)
+            if self.courier and item is None:             # уже у курьера, в пути к нему — или Portals его ещё не показал
+                return await self._from_courier(gift_id, tg_user_id, gift)
+            wait = await self._not_yet(item or {}, tg_user_id, wallet)
+            if self.courier and wait and wait.reason == NO_CHAT:
+                return await self._to_courier(gift_id, gift)
+        except Exception as e:                            # не узнали — ничего ещё не отправляли, попробуем позже
+            return self._trouble(gift, e)
+        if wait:
+            return wait
         body = {"gift_ids": [gift_id], "recipient_id": int(tg_user_id)}
         if wallet:
             body["onchain_destination"] = wallet          # для обычных подарков Portals его не смотрит
@@ -145,13 +174,97 @@ class Portals(Market):
         except PortalsError as e:
             if e.code == "ONCHAIN_DESTINATION_REQUIRED" and not wallet:
                 return Delivery(False, reason=NO_WALLET)
-            return Delivery(False, reason=str(e))
-        except Exception as e:
-            return Delivery(False, reason=f"{type(e).__name__}: {e}")
+            return self._trouble(gift, e, unsure=e.status >= 500)      # 4xx — точно не отправлено
+        except aiohttp.ClientConnectorError as e:
+            return self._trouble(gift, e)                 # не соединились — запрос не ушёл
+        except Exception as e:                            # таймаут, обрыв: запрос мог дойти
+            return self._trouble(gift, e, unsure=True)
         onchain = d.get("onchain_withdrawal_ids") or []
         ids = onchain or d.get("withdrawals_ids") or []
         hold = d.get("onchain_hold_until" if onchain else "hold_until")
-        return Delivery(True, ref=str(ids[0]) if ids else "", hold_until=str(hold or ""), onchain=bool(onchain))
+        if not ids:
+            return self._trouble(gift, "пустой ответ", unsure=True)
+        return Delivery(True, ref=str(ids[0]), hold_until=str(hold or ""), onchain=bool(onchain), track=not onchain)
+
+    @staticmethod
+    def _trouble(gift: str, why, unsure: bool = False) -> Delivery:
+        what = f"{type(why).__name__}: {why}" if isinstance(why, Exception) else why
+        log.warning("доставка %s: %s", gift, what)
+        return Delivery(False, reason=TROUBLE, unsure=unsure, ask=f"Portals не отправляет {gift}: {what}"[:300])
+
+    async def _ours(self, gift_id: str) -> dict | None:
+        """Подарок на нашей кассе; None — его там нет."""
+        d = await self._call("GET", "/nfts/owned", params={"ids": gift_id, "limit": "1"})
+        return next((n for n in d["nfts"] or [] if n.get("id") == gift_id and n.get("status") != "withdrawn"), None)
+
+    # ── через курьера ──
+    async def _to_courier(self, gift_id: str, gift: str) -> Delivery:
+        """Отправить подарок курьеру. Просим один раз: пока он идёт, resolve спрашивает снова каждые 15 с."""
+        now = time.time()
+        if now - self._hand.get(gift_id, 0) < COURIER_LATE:
+            return Delivery(False, reason=NOT_HERE)
+        todo = await self._stranger(self.courier.me)
+        if todo:
+            return Delivery(False, reason=TROUBLE, ask=f"с аккаунта курьера один раз: {todo} — иначе Portals не отдаёт ему подарки")
+        self._hand[gift_id] = now                         # до отправки: ответ может потеряться, а подарок — уйти
+        try:
+            await self._call("POST", "/nfts/withdraw", json={"gift_ids": [gift_id], "recipient_id": self.courier.me})
+        except PortalsError as e:
+            if e.status < 500:                            # точно не отправлено
+                del self._hand[gift_id]
+            return self._trouble(gift, e)
+        except aiohttp.ClientConnectorError as e:
+            del self._hand[gift_id]
+            return self._trouble(gift, e)
+        except Exception as e:                            # мог и уйти — увидим по тому, где подарок
+            return self._trouble(gift, e)
+        return Delivery(False, reason=NOT_HERE)
+
+    async def _from_courier(self, gift_id: str, uid: int, gift: str) -> Delivery:
+        d = await self.courier.deliver(gift, uid)
+        since = self._hand.setdefault(gift_id, time.time())
+        if d.ok:
+            del self._hand[gift_id]
+        elif d.reason == NOT_HERE and time.time() - since > COURIER_LATE:
+            d.ask = f"{gift} куплен на Portals, но уже полчаса не приходит курьеру — проверь аккаунт и Portals"
+        return d
+
+    async def _not_yet(self, n: dict, uid: int, wallet: str | None) -> Delivery | None:
+        """Чего не хватает, чтобы отправить; None — можно (или подарка ещё не видно — решит сам Portals)."""
+        opens = when(n.get("unlocks_at"))
+        if opens > time.time():
+            return Delivery(False, reason=TROUBLE, again_at=opens, note=locked(opens))
+        if n.get("import_source") == "onchain" and not wallet:
+            return Delivery(False, reason=NO_WALLET)
+        if n.get("import_source") == "user_bot":
+            todo = await self._stranger(uid)
+            if todo:
+                return Delivery(False, reason=NO_CHAT, note=f"To get it, {todo}. We'll send the gift right after")
+        return None
+
+    async def first(self, tg_user_id: int) -> str:
+        return "" if self.courier else await self._stranger(tg_user_id)
+
+    async def _stranger(self, tg_user_id: int) -> str:
+        """Что сделать, чтобы релеер Portals его узнал; "" — уже знаком.
+        Релеер Portals шлёт подарки только знакомым; 26.12.2026 через него шли 49 из 50 новых лотов.
+        Кого нет на Portals, тот для них незнаком всегда — такому сначала открыть Portals."""
+        who = await self._call("GET", f"/users/{int(tg_user_id)}")
+        if who.get("relayer_chat"):
+            return ""
+        sticker = f"send any sticker to https://t.me/{who.get('relayer') or RELAYER}"
+        return sticker if who.get("exists") else f"open https://t.me/portals once and {sticker}"
+
+    async def gone(self, gift_id: str) -> bool:
+        return await self._ours(gift_id) is None
+
+    async def landed(self, ref: str) -> str:
+        """Итог отправки в Telegram. recovered — Portals вернул подарок: нам или на аккаунт человека на Portals."""
+        d = await self._call("GET", "/nfts/withdrawals/statuses", params={"ids": ref})
+        s = next((x for x in d["statuses"] or [] if str(x.get("id")) == ref), {})
+        if s.get("status") == "recovered":
+            return AT_MARKET if "returned to recipient" in str(s.get("details")) else RETURNED
+        return {"completed": ARRIVED, "errored": STUCK}.get(s.get("status"), "")
 
     # ── касса ──
     async def balance(self) -> int:

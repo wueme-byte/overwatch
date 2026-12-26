@@ -357,6 +357,8 @@ def portals_with(answer):
     p = Portals("k")
 
     async def call(method, path, **kw):
+        if path == "/nfts/owned":
+            return {"nfts": []}
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -377,7 +379,7 @@ def test_portals_knows_when_it_is_unsure(answer, unsure):
 async def test_portals_call_waits_its_turn_and_retries_429(monkeypatch):
     from strike.markets import portals
     monkeypatch.setattr(portals, "GAP", 0.05)
-    p, at, answers = portals.Portals("k"), [], [{}, PortalsError(429, "RATE_LIMITED"), {"withdrawals_ids": [7]}]
+    p, at, answers = portals.Portals("k"), [], [{}, {"nfts": []}, PortalsError(429, "RATE_LIMITED"), {"withdrawals_ids": [7]}]
 
     async def send(method, path, **kw):
         at.append(time.monotonic())
@@ -389,7 +391,7 @@ async def test_portals_call_waits_its_turn_and_retries_429(monkeypatch):
     await p.buy("L1", "10")                                          # покупка — сразу
     d = await p.deliver("G1", 1)                                     # доставка — после паузы и повтора
     assert d.ok and d.ref == "7"
-    assert all(b - a >= 0.045 for a, b in itertools.pairwise(at)) and len(at) == 3
+    assert all(b - a >= 0.045 for a, b in itertools.pairwise(at)) and len(at) == 4
 
 
 @sync
@@ -429,7 +431,8 @@ def test_portals_sends_onchain_gift_to_wallet():
         inner = p._call
 
         async def call(method, path, **kw):
-            sent.append(kw["json"])
+            if "json" in kw:
+                sent.append(kw["json"])
             return await inner(method, path, **kw)
         p._call = call
         return asyncio.run(p.deliver("G1", 1, wallet))
@@ -496,7 +499,9 @@ async def test_portals_over_http():
         ("POST", "/nfts"): {"purchase_results": [{"status": "success", "id": "G1"}], "total_spent": "9.5"},
         ("GET", "/users/actions"): {"actions": [{"type": "purchase", "nft_id": "L1", "initiator_user_id": 5, "created_at": now},
                                                 {"type": "purchase", "nft_id": "L2", "created_at": now}]},
-        ("POST", "/nfts/withdraw"): {"withdrawals_ids": ["w1"]},
+        ("GET", "/nfts/owned"): {"nfts": [{"id": "G1", "status": "unlisted", "import_source": "bot"}]},
+        ("GET", "/nfts/withdrawals/statuses"): {"statuses": [{"id": 71, "status": "completed"}]},
+        ("POST", "/nfts/withdraw"): {"withdrawals_ids": [71]},
         ("GET", "/users/wallets/"): {"balance": "12.5", "frozen_funds": "1"},
         ("GET", "/market/config"): {"deposit_wallet": "UQp", "withdrawal_fee": "0.6"},
         ("POST", "/deposits"): {"id": 77}}
@@ -516,7 +521,8 @@ async def test_portals_over_http():
             assert fill.ok and fill.gift_id == "G1" and fill.spent == 9_500_000_000
             assert await p.bought("L1", 0) and not await p.bought("L2", 0)     # L2 купили не мы
             d = await p.deliver("G1", 1)
-            assert d.ok and d.ref == "w1" and not d.onchain
+            assert d.ok and d.ref == "71" and d.track and not d.onchain
+            assert await p.landed("71") == "arrived"
             assert (await p.balance(), await p.funds()) == (12_500_000_000, 13_500_000_000)
             assert await p.deposit_target() == ("UQp", "77") and p.delivery_fee == 600_000_000
             with pytest.raises(PortalsError):

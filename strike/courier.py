@@ -1,6 +1,8 @@
-"""Курьер Autobuy (24.12.2026): отдельный Telegram-аккаунт владельца, через который подарки с MRKT идут людям.
+"""Курьер Autobuy (24.12.2026): отдельный Telegram-аккаунт владельца, через который подарки с MRKT и Portals идут людям.
 
-Касса купила подарок → он выведен из GetGems на этот аккаунт → курьер передаёт его человеку (25 Stars, без ожидания).
+Касса купила подарок → площадка вывела его на этот аккаунт → курьер передаёт его человеку (25 Stars, без ожидания).
+Человеку для этого никуда заходить не нужно (26.12.2026): Telegram не даёт аккаунту писать незнакомым, поэтому
+курьер находит его по имени пользователя, а если имени нет — по упоминанию, которое присылает ему наш бот (_meet).
 Чей подарок сейчас, спрашиваем у Telegram (GetUniqueStarGift), а не помним: поэтому после потерянного ответа или
 перезапуска второй раз не платим и не шлём.
 
@@ -15,7 +17,7 @@ import re
 import time
 
 from fetchers.telegram import _load_env_file
-from strike.markets.base import NO_CHAT, NOT_HERE, TROUBLE, Delivery
+from strike.markets.base import NO_CHAT, NOT_HERE, TROUBLE, Delivery, locked
 
 log = logging.getLogger("strike.courier")
 
@@ -55,6 +57,7 @@ class Courier:
         self._one = asyncio.Lock()
         self._last = self._rest = 0.0
         self._why = ""
+        self.bot = None          # vault.cashier.Cashier: знает имя человека (username) и умеет его упомянуть (mention)
 
     async def start(self) -> None:
         await self.client.start()
@@ -76,8 +79,8 @@ class Courier:
         r = await self._ask(raw.functions.payments.GetUniqueStarGift(slug=slug(gift)))
         return getattr(getattr(r.gift, "owner_id", None), "user_id", None)
 
-    async def _message(self, gift: str) -> int | None:
-        """Номер сообщения, которым подарок пришёл на аккаунт, — по нему его передают."""
+    async def _saved(self, gift: str):
+        """Подарок в профиле аккаунта: msg_id (по нему передают), цена передачи и с какого времени её разрешат."""
         from pyrogram import raw
         offset = ""
         while True:
@@ -85,19 +88,52 @@ class Courier:
                 peer=raw.types.InputPeerSelf(), offset=offset, limit=100, exclude_unlimited=True))
             for g in r.gifts:
                 if getattr(g.gift, "slug", None) == slug(gift):
-                    return g.msg_id
+                    return g
             offset = r.next_offset
             if not offset:
                 return None
 
     async def _peer(self, uid: int):
         """Человек, которому Telegram разрешит нам отправить: аккаунт должен его знать."""
-        try:
-            return await self.client.resolve_peer(uid)
-        except Exception:
-            async for _ in self.client.get_dialogs(limit=200):      # написал недавно — узнаём его отсюда
-                pass
-            return await self.client.resolve_peer(uid)
+        for meet in (self._known, self._by_name, self._meet, self._wrote):
+            try:
+                peer = await meet(uid)
+            except Exception as e:
+                log.info("%s %s: %s", meet.__name__, uid, type(e).__name__)
+                continue
+            if peer is not None and peer.user_id == uid:     # имя мог занять другой — подарок только ему самому
+                return peer
+        raise LookupError(uid)
+
+    async def _known(self, uid: int):
+        return await self.client.resolve_peer(uid)
+
+    async def _by_name(self, uid: int):
+        name = await self.bot.username(uid) if self.bot else ""
+        return await self.client.resolve_peer(name) if name else None
+
+    async def _meet(self, uid: int):
+        """Бот присылает нам сообщение с упоминанием человека — так Telegram и знакомит (core.telegram.org/api/min)."""
+        from pyrogram import raw
+        if not self.bot:
+            return None
+        me = await self.bot.username(0)
+        if not await self.bot.mention(self.me, uid):                 # боту нельзя писать нам первым — открываем чат
+            await self.client.send_message(me, "/start")
+            if not await self.bot.mention(self.me, uid):
+                return None
+        chat = await self.client.resolve_peer(me)
+        r = await self._ask(raw.functions.messages.GetHistory(
+            peer=chat, offset_id=0, offset_date=0, add_offset=0, limit=10, max_id=0, min_id=0, hash=0))
+        for m in r.messages:
+            if any(getattr(e, "user_id", None) == uid for e in getattr(m, "entities", None) or []):
+                return raw.types.InputPeerUserFromMessage(peer=chat, msg_id=m.id, user_id=uid)
+        return None
+
+    async def _wrote(self, uid: int):
+        async for _ in self.client.get_dialogs(limit=200):           # написал недавно — узнаём его отсюда
+            pass
+        return await self.client.resolve_peer(uid)
 
     async def deliver(self, gift: str, uid: int) -> Delivery:
         async with self._one:
@@ -107,27 +143,35 @@ class Courier:
                 who = await self.owner(gift)
                 if who == uid:
                     return Delivery(True, ref=slug(gift), note=DONE)
-                msg = await self._message(gift) if who == self.me else None
-                if msg is None:
+                saved = await self._saved(gift) if who == self.me else None
+                if saved is None:
                     return Delivery(False, reason=NOT_HERE)
+                if (opens := getattr(saved, "can_transfer_at", None) or 0) > time.time():
+                    return Delivery(False, reason=TROUBLE, again_at=opens, note=locked(opens))
                 try:
                     peer = await self._peer(uid)
                 except Exception as e:
                     log.info("человек %s аккаунту незнаком: %s", uid, type(e).__name__)
                     return Delivery(False, reason=NO_CHAT,
                                     note=f"To get it, say hi to our courier once: https://t.me/{self.username}")
-                await self._pay(msg, peer)
+                await self._send(saved, peer)
                 return Delivery(True, ref=slug(gift), note=DONE)
             except Exception as e:                   # сеть, FLOOD_WAIT, кончились Stars
+                if "DISALLOWED" in str(e):           # дело в настройках человека — других не задерживаем
+                    return Delivery(False, reason=NO_CHAT, note="Your Telegram doesn't accept gifts. Allow them in "
+                                    "Settings → Privacy → Gifts and we'll send it")
                 log.warning("%s → %s: %s: %s", gift, uid, type(e).__name__, e)
                 self._rest = time.monotonic() + REST
                 self._why = f"курьер не может передать {gift}: {type(e).__name__}: {e}"[:300]
                 return Delivery(False, reason=TROUBLE, ask=self._why)
 
-    async def _pay(self, msg: int, peer) -> None:
+    async def _send(self, saved, peer) -> None:
         from pyrogram import raw
-        invoice = raw.types.InputInvoiceStarGiftTransfer(
-            stargift=raw.types.InputSavedStarGiftUser(msg_id=msg), to_id=peer)
+        gift = raw.types.InputSavedStarGiftUser(msg_id=saved.msg_id)
+        if not getattr(saved, "transfer_stars", None):               # цены нет — Telegram передаёт бесплатно
+            await self._ask(raw.functions.payments.TransferStarGift(stargift=gift, to_id=peer))
+            return
+        invoice = raw.types.InputInvoiceStarGiftTransfer(stargift=gift, to_id=peer)
         form = await self._ask(raw.functions.payments.GetPaymentForm(invoice=invoice))
         stars = sum(p.amount for p in form.invoice.prices)
         if form.invoice.currency != "XTR" or stars > MAX_STARS:

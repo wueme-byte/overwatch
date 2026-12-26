@@ -22,6 +22,7 @@ from vault.http import build_app
 from models.money import NANO
 from vault.ledger import Ledger
 from config.settings import settings
+from strike import courier
 from strike.offer import CHANNEL, Offer
 from strike.prices import unseal
 from logsetup import rarely
@@ -73,16 +74,31 @@ class Cashier:
 
     # ── сообщения ──
     async def tell(self, chat: int, text: str, **extra) -> bool:
-        if not (self.bot_token and chat):
-            return False
+        return bool(chat) and await self._bot("sendMessage", chat_id=chat, text=text, **extra) is not None
+
+    async def _bot(self, method: str, **params) -> dict | None:
+        """Вызов Bot API; None — не вышло."""
+        if not self.bot_token:
+            return None
         try:
             async with aiohttp.ClientSession() as s, s.post(
-                    f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
-                    json={"chat_id": chat, "text": text, **extra}, timeout=aiohttp.ClientTimeout(total=15)) as r:
-                return r.status == 200
+                    f"https://api.telegram.org/bot{self.bot_token}/{method}",
+                    json=params, timeout=aiohttp.ClientTimeout(total=15)) as r:
+                return (await r.json())["result"] if r.status == 200 else None
         except Exception as e:
-            log.warning("tell %s: %s", chat, type(e).__name__)      # в тексте ошибки может быть адрес с токеном
-            return False
+            log.warning("%s: %s", method, type(e).__name__)         # в тексте ошибки может быть адрес с токеном
+            return None
+
+    # ── для курьера (strike/courier.py): познакомить его с человеком ──
+    async def username(self, uid: int) -> str:
+        """Имя пользователя человека; 0 — самого бота. Нет имени — ""."""
+        d = await self._bot("getChat", chat_id=uid) if uid else await self._bot("getMe")
+        return (d or {}).get("username") or ""
+
+    async def mention(self, chat: int, uid: int) -> bool:
+        """Написать в chat упоминание человека. Он сам об этом не узнаёт."""
+        return await self.tell(chat, "🎁", disable_notification=True, entities=[
+            {"type": "text_mention", "offset": 0, "length": 2, "user": {"id": uid, "is_bot": False, "first_name": "-"}}])
 
     async def ask(self, chat: int, text: str, what: str, number: int) -> bool:
         """Вопрос с кнопками «да / нет»: what — w вывод, s заявка, a разрешение владельца. Ответ приносит бот (/confirm)."""
@@ -376,11 +392,21 @@ class Cashier:
                 "min": MIN_WITHDRAW, "max": MAX_WITHDRAW, "confirm_from": CONFIRM_FROM, "paused": self.halted(),
                 "hold_until": None if self.led.payout_wallet(uid) else a["hold_until"]}
 
+    async def before_first_gift(self, uid: int, markets: list[str]) -> str:
+        """Чего не хватает, чтобы купленное дошло, — говорим, когда заявку включают, а не после покупки."""
+        todo = []
+        for n in markets:
+            try:
+                todo.append(await asyncio.wait_for(self.markets[n].first(uid), 5))
+            except Exception as e:                    # не узнали — скажем при доставке
+                log.info("%s: знаком ли человек, не узнали: %s", n, type(e).__name__)
+        return "".join(f"\n\n❗ So gifts can reach you, {t}. Once is enough." for t in todo if t)
+
     def strike_view(self, uid: int) -> dict:
         return {"strikes": self.led.strikes(uid), "shots": self.led.last_shots(uid), "balance": self.led.balance(uid),
                 "delivery_fee": max((m.delivery_fee for m in self.markets.values()), default=0),
                 "fees": {n: m.delivery_fee for n, m in self.markets.items()},
-                "markets": list(self.markets), "paused": self.halted()}
+                "markets": list(self.markets), "paused": self.halted(), "wallet": bool(self.led.account(uid)["wallet"])}
 
     async def change_wallet(self, uid: int, wallet: str) -> None:
         """Новый подтверждённый кошелёк. Был другой — вывод на паузе, и человек об этом узнаёт."""
@@ -423,15 +449,22 @@ async def main() -> None:
     led = Ledger(os.getenv("VAULT_DB", "/vault/vault.db"))
     # Strike: площадка подключается, если в папке кассира лежит ключ её кассы
     markets = {}
+    hand, broken = None, ""
+    if courier.ready():
+        hand = courier.Courier()
+        try:
+            await hand.start()
+        except Exception as e:                       # вышли из аккаунта, сеть — касса работает и без курьера
+            hand, broken = None, f"курьер не запустился: {type(e).__name__}. Подарки пойдут людям напрямую."
+            log.warning(broken)
     pt_key = os.getenv("PORTALS_KEY_FILE", "/vault/portals.key")
     if os.path.exists(pt_key):
         from strike.markets.portals import Portals
         with open(pt_key) as f:
-            markets["portals"] = Portals(f.read().strip())
+            markets["portals"] = Portals(f.read().strip(), hand)
     gg_key = os.getenv("GETGEMS_KEY_FILE", "/vault/getgems.key")
     if os.path.exists(gg_key):
         import net
-        from strike import courier
         from strike.markets.getgems import GetGems
         from strike.markets.mrkt import Mrkt
         # все запросы кассира к GetGems — покупки Autobuy: выше фона и слежки, место в лимите долго не ждём
@@ -441,14 +474,16 @@ async def main() -> None:
             desk = Chain(f.read().strip(), os.getenv("TONCENTER_KEY"))
         await desk.start()
         markets["getgems"] = GetGems(desk)
-        if courier.ready():                          # без курьера отдать подарок с MRKT некому — не покупаем
-            hand = courier.Courier()
-            await hand.start()
+        if hand:                                     # без курьера отдать подарок с MRKT некому — не покупаем
             markets["mrkt"] = Mrkt(markets["getgems"], hand)
         log.info("getgems desk %s", desk.address)
     c = Cashier(led, chain, bot_token=os.getenv("BOT_TOKEN", ""), owner=int(os.getenv("ADMIN_CHAT_ID") or 0),
                 secret=os.getenv("VAULT_SECRET", ""), markets=markets, users=settings.VAULT_USERS, dev_user=settings.HQ_DEV_USER,
                 bot_secret=os.getenv("VAULT_BOT_SECRET", ""))
+    if hand:
+        hand.bot = c
+    if broken:
+        await c.alarm("courier", broken, 0)
     log.info("treasury %s · strike markets: %s", chain.address, ", ".join(markets) or "none")
     runner = web.AppRunner(build_app(c))
     await runner.setup()

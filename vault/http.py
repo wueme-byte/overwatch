@@ -138,9 +138,10 @@ def build_app(c) -> web.Application:
                                markets=markets, expires=expires, under_pct=under if 0 < under < 90 else None, rid=rid, confirm=big)
         price = f"{under:g}% below floor" if 0 < under < 90 else f"up to {max_price / NANO:,.2f} GRAM"
         what = f"⚡ BOT BUY: {collection}, {price} × {qty}"
+        todo = await c.before_first_gift(uid, markets)
         if not big:
-            await c.tell(uid, f"{what} is on.\nWasn't you? Turn it off in Overwatch.")
-        elif not await c.ask(uid, f"{what}. Turn it on?", "s", sid):
+            await c.tell(uid, f"{what} is on.{todo}\nWasn't you? Turn it off in Overwatch.")
+        elif not await c.ask(uid, f"{what}. Turn it on?{todo}", "s", sid):
             c.led.confirm_strike(uid, sid, False)
             return refuse("no_chat", 409)
         c.engine.reload()

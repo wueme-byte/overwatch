@@ -7,7 +7,7 @@ import CollectionPicker from '../CollectionPicker'
 import ModelPicker from '../ModelPicker'
 import BackdropPick from './BackdropPick'
 import Bolt from './Bolt'
-import { MarketPick, PayRule, StrikeTotal } from './StrikeForm'
+import { MarketPick, PayRule, StrikeTotal, WhereItArrives } from './StrikeForm'
 import { useStrikeFloors } from './useStrikeFloors'
 
 // Настройка новой заявки Bot Buy: подарок, где покупать, сколько платить, сколько работать
@@ -107,6 +107,7 @@ export default function StrikeNew({ data, onDone }) {
       </div>
 
       <StrikeTotal qty={qty} maxNano={maxNano} fee={fee} balance={data.balance} />
+      <WhereItArrives wallet={data.wallet} />
 
       {err && <p className="stk-note warn">{err}</p>}
       <button className="stk-arm" disabled={!ready || busy} onClick={arm}><Bolt size={18} color="#0b0716" />{busy ? 'STARTING…' : 'START BOT BUY'}</button>

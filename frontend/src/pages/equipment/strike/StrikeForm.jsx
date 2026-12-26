@@ -79,6 +79,15 @@ function Enough({ set, covers, qty }) {
   return <>enough for <b className="g">{qty} {qty === 1 ? 'gift' : 'gifts'}</b></>
 }
 
+// подарок из блокчейна приходит на кошелёк; нет кошелька — такие не покупаем, и говорить о них незачем (26.12.2026)
+export function WhereItArrives({ wallet }) {
+  return (
+    <p className="stk-note">
+      Gifts come straight to your Telegram.{wallet && ' On-chain ones go to your TON wallet.'}
+    </p>
+  )
+}
+
 export function StrikeTotal({ qty, maxNano, fee, balance }) {
   const total = (maxNano + fee) * qty
   const covers = maxNano > 0 ? Math.floor(balance / (maxNano + fee)) : 0

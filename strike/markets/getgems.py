@@ -19,7 +19,7 @@ from pytoniq_core import Cell
 from tonutils.contracts.nft.tlb import NFTTransferBody
 
 from fetchers import getgems as api
-from strike.markets.base import NO_WALLET, Delivery, Fill, Market
+from strike.markets.base import NO_WALLET, TROUBLE, Delivery, Fill, Market
 from strike.offer import Offer
 from vault.chain import Chain, same_address
 from models.money import NANO
@@ -197,7 +197,7 @@ class GetGems(Market):
             for _ in range(2):                       # вторая попытка — если сеть не приняла первую
                 owner = await self._owner(gift_id, lambda o: ours(o) or theirs(o))
                 if owner is None:
-                    return Delivery(False, reason="gift is not on our wallet")
+                    return self._later(gift, "подарка нет ни на кассе, ни у человека")
                 if not theirs(owner):
                     body = NFTTransferBody(destination=wallet, response_address=self.chain.address,
                                            forward_amount=1).serialize()
@@ -206,9 +206,15 @@ class GetGems(Market):
                     if not landed or not await self._owner(gift_id, theirs):
                         continue
                 return Delivery(True, ref=gift_id, onchain=True)
-            return Delivery(False, reason="transfer not seen in the network")
+            return self._later(gift, "передачи не видно в сети")
         except Exception as e:
-            return Delivery(False, reason=f"{type(e).__name__}: {e}")
+            return self._later(gift, f"{type(e).__name__}: {e}")
+
+    @staticmethod
+    def _later(gift: str, why: str) -> Delivery:
+        """Повторить безопасно: deliver каждый раз сначала смотрит в сети, чей подарок."""
+        log.warning("доставка %s: %s", gift, why)
+        return Delivery(False, reason=TROUBLE, ask=f"GetGems: {gift} не доставлен: {why}"[:300])
 
     # ── касса ──
     async def balance(self) -> int:

@@ -200,8 +200,11 @@ class FakeTelegram:
     """Аккаунт курьера (id 500) и один подарок."""
     def __init__(self):
         self.owner_id, self.known, self.stars, self.paid, self.fail = 500, True, 25, 0, None
+        self.opens, self.names, self.history, self.said = None, {}, [], []
 
     async def resolve_peer(self, uid):
+        if isinstance(uid, str):
+            return NS(user_id=self.names[uid])
         if not self.known:
             raise KeyError(uid)
         return NS(user_id=uid)
@@ -210,13 +213,21 @@ class FakeTelegram:
         for d in ():
             yield d
 
+    async def send_message(self, chat, text):
+        self.said.append((chat, text))
+
     async def invoke(self, q):
+        if isinstance(q, raw.functions.messages.GetHistory):
+            return NS(messages=self.history)
+        if isinstance(q, raw.functions.payments.TransferStarGift):
+            self.owner_id = q.to_id.user_id
+            return
         if isinstance(q, raw.functions.payments.GetUniqueStarGift):
             assert q.slug == "PrettyPosy-59621"
             return NS(gift=NS(owner_id=NS(user_id=self.owner_id) if self.owner_id else None))
         if isinstance(q, raw.functions.payments.GetSavedStarGifts):
             page = {"": (["PrettyPosy-1"], "2"), "2": (["PrettyPosy-59621"], None)}[q.offset]
-            return NS(gifts=[NS(gift=NS(slug=s), msg_id=int(s.split("-")[1])) for s in page[0]], next_offset=page[1])
+            return NS(gifts=[NS(gift=NS(slug=s), msg_id=int(s.split("-")[1]), transfer_stars=self.stars, can_transfer_at=self.opens) for s in page[0]], next_offset=page[1])
         if isinstance(q, raw.functions.payments.GetPaymentForm):
             assert q.invoice.stargift.msg_id == 59621
             return NS(form_id=1, invoice=NS(currency="XTR", prices=[NS(amount=self.stars)]))
@@ -266,6 +277,59 @@ async def test_courier_does_not_overpay_and_rests_after_an_error(hand, monkeypat
     assert d.reason == TROUBLE and "500" in d.ask and tg.paid == 0
     tg.stars = 25
     assert (await c.deliver(GIFT, 7)).reason == TROUBLE and tg.paid == 0
+
+
+class FakeBot:
+    """Наш бот: знает имя человека и упоминает его — но только тому, кто боту уже писал."""
+    def __init__(self, tg, name=""):
+        self.tg, self.name = tg, name
+
+    async def username(self, uid):
+        return self.name if uid else "overwatch_bot"
+
+    async def mention(self, chat, uid):
+        if not self.tg.said:
+            return False
+        self.tg.history = [NS(id=3, entities=None), NS(id=4, entities=[NS(user_id=uid)])]
+        return True
+
+
+@sync
+async def test_courier_finds_a_stranger_by_name(hand):
+    tg, c = hand
+    tg.known, tg.names, c.bot = False, {"vasya": 7}, FakeBot(tg, "vasya")
+    assert (await c.deliver(GIFT, 7)).ok and tg.owner_id == 7 and tg.said == []
+
+
+@sync
+async def test_courier_meets_a_stranger_through_the_bot(hand):
+    """Имени нет — или его уже занял другой: подарок чужому не уходит."""
+    for name in ("", "stolen"):
+        tg, c = hand
+        tg.owner_id, tg.said, tg.known, tg.names = 500, [], False, {"stolen": 666, "overwatch_bot": 1}
+        c.bot = FakeBot(tg, name)
+        assert (await c.deliver(GIFT, 7)).ok and tg.owner_id == 7
+        assert tg.said == [("overwatch_bot", "/start")]
+
+
+@sync
+async def test_courier_free_locked_and_forbidden(hand):
+    tg, c = hand
+    tg.opens = 4_000_000_000
+    d = await c.deliver(GIFT, 7)
+    assert d.reason == TROUBLE and d.again_at == tg.opens and tg.owner_id == 500
+    tg.opens, tg.fail = None, RuntimeError("USER_DISALLOWED_STARGIFTS")
+    tg.owner_id = 500
+
+    async def refuse(q, was=tg.invoke):
+        if isinstance(q, raw.functions.payments.SendStarsForm):
+            raise tg.fail
+        return await was(q)
+    ok, tg.invoke = tg.invoke, refuse
+    d = await c.deliver(GIFT, 7)
+    assert d.reason == NO_CHAT and "Privacy" in d.note and c._rest == 0
+    tg.invoke, tg.stars = ok, None
+    assert (await c.deliver(GIFT, 7)).ok and tg.owner_id == 7 and tg.paid == 0
 
 
 # ── касса на две площадки ──

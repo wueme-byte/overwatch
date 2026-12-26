@@ -109,7 +109,8 @@ async def strike_publish(redis, ev: dict, nft: dict, collection: str, lot, ts: f
         await redis.publish(CHANNEL, seal(Offer(
             market="portals", lot_id=str(nft["id"]), price=str(raw), gift=lot.name, collection=collection,
             model=a.get("Model"), backdrop=a.get("Backdrop"), symbol=a.get("Symbol"),
-            number=int(nft.get("external_collection_number") or 0) or None, listed_at=ts).dumps()))
+            number=int(nft.get("external_collection_number") or 0) or None, listed_at=ts,
+            onchain=nft.get("import_source") == "onchain").dumps()))
     except Exception as e:
         log.info(f"strike publish: {e!r}")
 

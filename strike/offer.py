@@ -25,6 +25,7 @@ class Offer:
     backdrop: str | None = None
     symbol: str | None = None
     number: int | None = None
+    onchain: bool = False    # подарок в блокчейне: отдать его можно только на TON-кошелёк
     listed_at: float = 0.0   # когда лот появился на площадке (по её часам)
     seen_at: float = field(default_factory=time.time)    # когда узнали мы
 

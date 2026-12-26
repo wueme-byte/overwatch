@@ -26,7 +26,10 @@ from decimal import Decimal
 
 from strike.book import Book, Strike, norm
 from strike.fair import MAX_OVER, Fair
-from strike.markets.base import NO_WALLET, NOT_HERE, TROUBLE, WAITING, Fill, Market
+from strike.markets.base import (
+    ARRIVED, AT_MARKET, NO_WALLET, NOT_HERE, RETURNED, STUCK, TROUBLE, WAITING, Delivery, Fill, Market,
+)
+from strike.markets.portals import when
 from strike.offer import Offer
 from strike.prices import FAIR_KEY, WANTED_KEY, unseal
 from models.money import NANO
@@ -42,6 +45,10 @@ HOLDUPS = {             # чего ждёт доставка — для чело
     TROUBLE: "On its way to your Telegram",
 }
 NEW_WALLET = "Your wallet was changed recently — we'll send the gift there when withdrawals to it open"
+AGAIN_MAX = 300         # с — между попытками доставки: 15, 30, 60… но не реже этого
+TROUBLE_TELL = 3        # столько неудач подряд — пора сказать владельцу (одиночный сбой пройдёт сам)
+RETURN_WAIT = 900       # с — площадка вернула подарок: пауза перед новой отправкой, каждый раз вчетверо длиннее
+RETURN_MAX = 6 * 3600
 PRICEY_EVERY = 86400    # с — об одной заявке «пропустил дорогой лот» пишем не чаще
 PRICES_EVERY = 30       # с — обновляем цены для сравнения
 LIVE_S = 15 * 60        # с — сколько помним дешёвые лоты из ленты для «живого» флора
@@ -94,7 +101,7 @@ class Engine:
         self._remember(col, o)                  # каждый лот — в живой минимум, ПОСЛЕ сравнения: не сравниваем с собой
         if self.halted() or o.market not in self.markets:
             return None
-        cands = self.book.match(o, floors)
+        cands = [s for s in self.book.match(o, floors) if not o.onchain or self.led.account(s.uid)["wallet"]]
         if not cands:
             return None
         similar = self.fair.similar(o)
@@ -183,24 +190,79 @@ class Engine:
                        left: str = "", about: str = "", waited: str = "") -> None:
         """Куплено → отправить подарок (в Telegram или, если он в блокчейне, на кошелёк) и написать человеку.
         waited — чего доставка ждала в прошлый раз: об одном и том же дважды не пишем."""
-        d = await m.deliver(gift_id, uid, self.led.payout_wallet(uid), gift=gift)
+        x = self.led.meta(entry)
+        if x.get("unsure") and await self._gone(m, gift_id):      # тогда ответ потерялся, но подарок ушёл
+            d = Delivery(True)
+            await self.alarm(f"noref:{entry}", f"{m.name}: {gift} ушёл человеку {uid}, но номера отправки нет — за ней не слежу", 0)
+        else:
+            d = await m.deliver(gift_id, uid, self.led.payout_wallet(uid), gift=gift)
+        tries = x.get("tries", 0) + 1
         paid = f"⚡ BOT BUY · BOUGHT\n{gift}\n{about}Paid {price / NANO:,.2f} + {fee / NANO:.2f} delivery{left}\n"
         if d.reason in WAITING:
-            self.led.mark(entry, "done", waiting=d.reason)       # delivered нет — resolve попробует ещё
+            pause = 0 if d.reason in (NO_WALLET, NOT_HERE) else min(AGAIN_MAX, RESOLVE_EVERY * 2 ** min(tries - 1, 10))
+            self.led.mark(entry, "done", waiting=d.reason, tries=tries, unsure=d.unsure or bool(x.get("unsure")),
+                          again_at=max(d.again_at, time.time() + pause))      # delivered нет — resolve попробует ещё
             text = d.note or HOLDUPS[d.reason]
             if d.reason == NO_WALLET and self.led.account(uid)["wallet"]:
                 text = NEW_WALLET                                # подключён, но на паузе после смены
             if d.reason != waited and text != HOLDUPS.get(waited):
                 await self.tell(uid, paid + text)
-            if d.ask:
+            if d.ask and (d.reason != TROUBLE or tries >= TROUBLE_TELL):
                 await self.alarm(f"wait:{entry}", d.ask, 6 * 3600)
             return
         self.led.mark(entry, "done", delivery=d.ref, hold_until=d.hold_until, delivered=d.ok, delivery_error=d.reason,
-                      onchain=d.onchain, waiting="")
+                      onchain=d.onchain, waiting="", unsure=False, tries=0, tracking=d.ok and d.track,
+                      again_at=max(when(d.hold_until), time.time() + RESOLVE_EVERY))
         if not d.ok:
             await self.alarm(f"deliver:{entry}", f"куплен {gift}, но не доставлен человеку {uid}: {d.reason}", 0)
         where = "wallet" if d.onchain else "Telegram"
-        await self.tell(uid, paid + ((d.note or f"On its way to your {where}") if d.ok else "Delivery is being sorted out"))
+        hours = round((when(d.hold_until) - time.time()) / 3600)
+        soon = f" in about {hours} h: the market holds the first gift to a new address" if hours > 0 else ""
+        await self.tell(uid, paid + ((d.note or f"On its way to your {where}{soon}") if d.ok else "Delivery is being sorted out"))
+
+    async def _gone(self, m: Market, gift_id: str) -> bool:
+        try:
+            return await m.gone(gift_id)
+        except Exception as e:                       # не узнали: повторная отправка того же подарка безвредна — откажут
+            log.info("%s: не узнали, ушёл ли: %s", gift_id, type(e).__name__)
+            return False
+
+    # ── принятые отправки: дошли ли ──
+    async def follow(self) -> None:
+        """Площадка приняла подарок к отправке — следим, пока он не дойдёт. Вернула — отправим снова."""
+        for e in self.led.on_the_way():
+            x, m = e["meta"], self.markets.get(e["meta"]["market"])
+            if m is None or time.time() < x.get("again_at", 0):
+                continue
+            try:
+                end = await m.landed(x["delivery"])
+            except Exception as err:
+                log.info("%s: итог отправки не узнали: %s", x["gift"], type(err).__name__)
+                end = ""
+            if end == RETURNED:
+                await self._returned(e)
+            elif end in (ARRIVED, AT_MARKET):
+                self.led.mark(e["id"], "done", tracking=False, tries=0)
+                where = "in your Telegram" if end == ARRIVED else f"in your {m.name.capitalize()} account, take it from there"
+                await self.tell(e["uid"], f"🎁 {x['gift']} is {where}")
+            else:
+                tries = x.get("tries", 0) + 1
+                self.led.mark(e["id"], "done", tries=tries, again_at=time.time() + min(AGAIN_MAX, RESOLVE_EVERY * 2 ** min(tries, 10)))
+                if end == STUCK:
+                    await self.alarm(f"stuck:{e['id']}", f"{m.name} не смог отправить {x['gift']} человеку {e['uid']} "
+                                                         f"(отправка {x['delivery']}). Напиши в их поддержку.", 6 * 3600)
+
+    async def _returned(self, e: dict) -> None:
+        x = e["meta"]
+        times = x.get("returns", 0) + 1
+        self.led.mark(e["id"], "done", delivered=None, tracking=False, waiting="", returns=times, tries=0,
+                      again_at=time.time() + min(RETURN_MAX, RETURN_WAIT * 4 ** min(times - 1, 5)))
+        log.warning("%s вернулся на кассу (%d раз)", x["gift"], times)
+        if times == 1:
+            await self.tell(e["uid"], f"🎁 {x['gift']} didn't get through. Check that Telegram lets you receive gifts "
+                                      "(Settings → Privacy → Gifts). We'll try again soon.")
+        elif times >= TROUBLE_TELL:
+            await self.alarm(f"returns:{e['id']}", f"{x['gift']} возвращается от человека {e['uid']} уже {times} раз.", 6 * 3600)
 
     # ── покупки без итога ──
     async def resolve(self) -> None:
@@ -212,6 +274,8 @@ class Engine:
                 continue
             if x.get("waiting") == NO_WALLET and not self.led.payout_wallet(e["uid"]):
                 continue                               # кошелёк ещё не подключён или на паузе после смены
+            if e["status"] == "done" and time.time() < x.get("again_at", 0):
+                continue                               # недавно пробовали
             if e["status"] == "pending":
                 ok = await m.bought(lot, e["created"])
                 if not ok and time.time() - e["created"] < m.give_up:
@@ -230,6 +294,7 @@ class Engine:
             await self._deliver(m, e["id"], e["uid"], x.get("gift_id") or lot, gift=x["gift"], price=x["price"], fee=x["fee"],
                                 waited=x.get("waiting") or "")
             self._open.discard(lot)
+        await self.follow()
 
     # ── касса площадки ──
     def need(self, market: str) -> int:

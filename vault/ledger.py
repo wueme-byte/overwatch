@@ -271,6 +271,9 @@ class Ledger:
             "SELECT * FROM entries WHERE kind='withdraw' AND status='sent' ORDER BY id LIMIT 1").fetchone()
         return {**dict(row), "meta": json.loads(row["meta"])} if row else None
 
+    def meta(self, entry_id: int) -> dict:
+        return json.loads(self.db.execute("SELECT meta FROM entries WHERE id=?", (entry_id,)).fetchone()["meta"] or "{}")
+
     def mark(self, entry_id: int, status: str, **meta) -> None:
         row = self.db.execute("SELECT meta FROM entries WHERE id=?", (entry_id,)).fetchone()
         m = {**json.loads(row["meta"] or "{}"), **meta}
@@ -388,6 +391,12 @@ class Ledger:
         не начинали (done без delivered) — после потерянного ответа или перезапуска кассира."""
         rows = self.db.execute("SELECT * FROM entries WHERE kind='buy' AND (status='pending' OR (status='done' "
                                "AND json_extract(meta, '$.delivered') IS NULL)) ORDER BY id").fetchall()
+        return [{**dict(r), "meta": json.loads(r["meta"])} for r in rows]
+
+    def on_the_way(self) -> list[dict]:
+        """Подарки, которые площадка приняла к отправке, а чем кончилось — ещё не знаем."""
+        rows = self.db.execute("SELECT * FROM entries WHERE kind='buy' AND status='done' "
+                               "AND json_extract(meta, '$.tracking') = 1 ORDER BY id").fetchall()
         return [{**dict(r), "meta": json.loads(r["meta"])} for r in rows]
 
     def open_shot(self, strike_id: int, lot_id: str) -> int | None:
