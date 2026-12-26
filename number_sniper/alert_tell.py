@@ -24,7 +24,9 @@ async def say(kind: str, a: dict) -> dict:
         body["disable_notification"] = False
     if kind in ("set", "ready"):
         body["reply_markup"] = {"inline_keyboard": [[{"text": "NUMBER SNIPER", "url": APP_LINK.format(param="sniper")}]]}
+    began = time.monotonic()
     r = await alert_send._bot("sendMessage", body)
+    alerts.sent(time.monotonic() - began)
     if not r.get("ok"):
         log.warning("сигнал %s (%s): Telegram отказал: %s", a.get("id"), kind, r.get("error_code"))
     return r

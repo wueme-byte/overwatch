@@ -188,10 +188,11 @@ def test_people_without_the_gift_do_not_hold_numbers(said, monkeypatch):
     assert alerts.add(12, c, 5000, "en")
 
 
-def test_when_numbers_fly_the_call_comes_earlier(said):
+def test_when_numbers_fly_the_call_comes_earlier(said, monkeypatch):
     """10 номеров в секунду: сообщение идёт секунды, «следующий — твой» звать уже поздно."""
     young(now=100)
     call_for(20_000)
+    monkeypatch.setattr(alerts, "_delay", 1.0)
 
     def go(now):
         return [k for k, _ in alerts.sync([{"gift_id": "2", "now": now, "rate": 10.0}])[1]]
@@ -234,3 +235,12 @@ def test_owner_preview_looks_like_having_the_gift_but_holds_nothing(said, monkey
     assert [(g["name"], g["count"], g["ready"]) for g in ask()] == [("Creamy Bowl", 1, True)]
     call_for(777)
     assert alerts.add(8, hunts.counters["2"], 777, "en")["number"] == 777      # настоящему хозяину номер не занят
+
+
+def test_slow_telegram_moves_the_call_earlier(monkeypatch):
+    monkeypatch.setattr(alerts, "_delay", 1.0)
+    assert alerts.stage_of(50, 10.0)[1] == "now" and alerts.stage_of(70, 10.0)[1] == "ready"
+    for _ in range(10):
+        alerts.sent(60)
+    assert alerts.stage_of(70, 10.0)[1] == "now"                     # Telegram тормозит — зовём раньше
+    assert alerts.stage_of(1, 0.0003)[1] == "ready"                  # медленная коллекция: только когда номер следующий

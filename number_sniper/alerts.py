@@ -14,8 +14,10 @@ MAX_AGE = 30 * 86400
 MAX_MINE, MAX_ALL = 5, 300
 SHOW_ENDED = 86400            # с — столько итог ещё виден в списке, если его не закрыли
 # осталось номеров не больше (или столько выйдет за столько секунд) → ступень и сообщение
-# «жми»: проверка счётчика, доставка сообщения, взгляд и нажатие — вместе около 5 секунд
-STAGES = ((0, 5, 3, "now"), (2, 60, 2, "ready"), (5, 600, 1, "soon"))
+STAGES = ((0, 0, 3, "now"), (2, 60, 2, "ready"), (5, 600, 1, "soon"))
+HUMAN = 4.0                   # с — увидеть «жми», нажать цену, и Telegram улучшит подарок
+MAX_DELAY = 5.0
+_delay = 1.0                  # с — сколько сейчас идёт сообщение до Telegram, меряем на каждом (sent)
 FAST, QUICK = 1 / 30, 1 / 300                                # номеров в секунду: человек почти не успевает / успевает не всегда
 
 SCHEMA = """
@@ -49,6 +51,18 @@ def _connect() -> sqlite3.Connection:
     if "guest" not in {r["name"] for r in con.execute("PRAGMA table_info(alerts)")}:      # таблица до 26.12.2026
         con.execute("ALTER TABLE alerts ADD COLUMN guest INTEGER NOT NULL DEFAULT 0")
     return con
+
+
+def sent(seconds: float) -> None:
+    """Сообщение дошло до Telegram за столько: тормозит он — зовём раньше."""
+    global _delay
+    _delay = 0.6 * _delay + 0.4 * min(MAX_DELAY, seconds)
+
+
+def stage_of(left: int, rate: float) -> tuple[int, str]:
+    """О чём пора сказать, если осталось left номеров, а идут они со скоростью rate в секунду."""
+    lead = {"now": HUMAN + _delay}
+    return next(((s, k) for most, sec, s, k in STAGES if left <= max(most, rate * lead.get(k, sec))), (0, ""))
 
 
 def chance(number: int, rate: float) -> str:
@@ -127,7 +141,7 @@ def sync(reports: list[dict]) -> tuple[list[dict], list[tuple[str, dict]]]:
                 con.execute("UPDATE alerts SET status = 'passed', now = ?, ended = ? WHERE id = ?", (now, t, r["id"]))
                 news.append(("passed", dict(r) | {"now": now}))
                 continue
-            stage, kind = next(((s, k) for most, sec, s, k in STAGES if left <= max(most, rate * sec)), (0, ""))
+            stage, kind = stage_of(left, rate)
             if stage > r["stage"]:
                 news.append((kind, dict(r) | {"now": now, "left": left}))
             if now != r["now"] or stage > r["stage"]:
