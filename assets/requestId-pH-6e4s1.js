@@ -1,0 +1,1 @@
+function e(e,t){return e.current?.what!==t&&(e.current={what:t,id:`${Date.now()}-${Math.random().toString(36).slice(2)}`}),e.current.id}export{e as t};
